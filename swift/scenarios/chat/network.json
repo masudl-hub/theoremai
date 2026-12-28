@@ -1,0 +1,954 @@
+[
+  {
+    "name": "a cut reply the host finished shows whole, with no failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply whose connection breaks shows whole once read",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "fail": "gone"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply cut inside a line shows whole once read",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "end": true,
+        "text": "{\"type\":\"text\",\"te"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that goes quiet past its keep-alive is given up and read",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ],
+        "headers": {
+          "x-theorem-keep-alive": "1000"
+        }
+      },
+      {
+        "clock": 2999
+      },
+      {
+        "host": "turn",
+        "text": "\n"
+      },
+      {
+        "clock": 2999
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "streaming"
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a cut reply shows its failure until a later read brings the whole of it",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "errorKind": "network"
+            }
+          },
+          "said": [["user-text", "hello"]]
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a cut reply the host could not finish says so once it is read",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "fail": "gone"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, "
+            },
+            {
+              "id": "e1",
+              "kind": "error",
+              "message": "It failed."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "blocks": [
+              {
+                "kind": "user-text"
+              },
+              {
+                "kind": "text"
+              },
+              {
+                "kind": "error"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the failure of a cut reply ends with the next message, which shows its own",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "fail": "gone"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["two"]
+      },
+      {
+        "host": "turn",
+        "fail": "gone"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "draft": {
+                  "text": "two"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a whole reply from another device never hides that a message here was not sent",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "u1",
+            "kind": "user-text",
+            "text": "first"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["never arrives"]
+      },
+      {
+        "host": "turn",
+        "fail": "offline"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "first"
+            }
+          ]
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "first"
+            },
+            {
+              "id": "u2",
+              "kind": "user-text",
+              "text": "from my phone"
+            },
+            {
+              "id": "t",
+              "kind": "text",
+              "text": "Hi"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "first"], ["user-text", "from my phone"], ["text", "Hi"]],
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that lost the conversation to another message shows the loss",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First half, "
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "error",
+            "error": "Another message took over.",
+            "errorKind": "conflict",
+            "errorCopy": {
+              "key": "session.reply_lost"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "errorKind": "conflict"
+            },
+            "phase": "idle"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a character cut between two chunks is whole",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "text": "{\"type\":\"text\",\"text\":\"caf"
+      },
+      {
+        "host": "turn",
+        "bytes": "ww=="
+      },
+      {
+        "host": "turn",
+        "bytes": "qSDwnw=="
+      },
+      {
+        "host": "turn",
+        "bytes": "jLE="
+      },
+      {
+        "host": "turn",
+        "text": "\"}\n"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Hi"], ["text", "café 🌱"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a line that is not known, and one that fails its check, do not end the reply",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "before "
+          },
+          {
+            "type": "hologram",
+            "beam": 1
+          },
+          {
+            "type": "text",
+            "text": {
+              "secret": "s"
+            }
+          },
+          {
+            "text": "no kind"
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "text": "{not json\n"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "after"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "failure": {
+              "errorKind": "bad_response"
+            }
+          },
+          "told": {
+            "onTurnEvent": {
+              "$has": [
+                {
+                  "type": "unsupported",
+                  "received": "hologram"
+                },
+                {
+                  "type": "malformed"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a line separator inside a text does not split its line",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "text": "{\"type\":\"text\",\"text\":\"a bc\"}\r\n"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Hi"], ["text", "a bc"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a last line with no line end counts",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "end": true,
+        "text": "{\"type\": \"done\", \"stop\": {\"kind\": \"completed\"}}"
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refusal with a body that fails its check is a bad response",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "status": 500,
+        "json": {
+          "errorKind": "not-a-kind"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "bad_response"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refusal with a page of HTML is told by its status",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "host": "turn",
+        "end": true,
+        "status": 502,
+        "text": "<html>Bad gateway</html>"
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a profile that fails its check is a bad response, and the chat goes on loading",
+    "chat": {
+      "iface": null
+    },
+    "steps": [
+      {
+        "do": "describe",
+        "as": "d"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "text",
+            "id": "p"
+          }
+        }
+      },
+      {
+        "expect": {
+          "results": {
+            "d": {
+              "failed": {
+                "kind": "bad_response"
+              }
+            }
+          },
+          "state": {
+            "iface": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "each request carries the headers, the endpoint and the wire version the app set",
+    "chat": {
+      "iface": "text"
+    },
+    "http": {
+      "endpoint": "https://orchid.test/chat",
+      "headers": {
+        "authorization": "Bearer test"
+      },
+      "sendWireVersion": true,
+      "credentials": "omit"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "path": "https://orchid.test/chat/turn",
+                "credentials": "omit",
+                "headers": {
+                  "authorization": "Bearer test",
+                  "x-theorem-wire": {
+                    "$any": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

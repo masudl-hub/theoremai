@@ -1,0 +1,41 @@
+{
+"every event is told in order, and one that is not known or fails its check does not end the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"thought","text":"a"}},{"told":"onTurnEvent","value":{"type":"unsupported","received":"sparkle","raw":{"type":"sparkle"}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a 'text' line failed its wire check: text invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a line without a kind failed its wire check: type invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}},{"told":"onTurnEvent","value":{"type":"thought","text":"b"}}]},
+{}
+],
+"an envelope that is not known, broken or empty does not end the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"unsupported","received":"presence","raw":{"type":"presence"}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a line without a kind failed its wire check: (root) invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a line without a kind failed its wire check: (root) invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a 'ready' line failed its wire check: profile invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}]},
+{},
+{}
+],
+"captions are told with who spoke, and which are not final": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"input_transcription","interim":true},"text":"Hel"}},{"told":"onTranscript","value":["Hel",true,{"interim":true}]},{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"input_transcription"},"text":"Hello"}},{"told":"onTranscript","value":["Hello",true,{"interim":false}]},{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"output_transcription"},"text":"Hi"}},{"told":"onTranscript","value":["Hi",false,{"interim":false}]}]},
+{}
+],
+"a relay failure is told in its own words, and ends the call once": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onError","value":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"disconnected"}]},
+{}
+],
+"messages wait for the microphone in the order they came": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"output_transcription"},"text":"Hi"}},{"told":"onTranscript","value":["Hi",false,{"interim":false}]}]},
+{}
+]
+}

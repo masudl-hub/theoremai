@@ -1,0 +1,1996 @@
+[
+  {
+    "name": "a dropped call is taken up again with its handle, and tells how long it was away",
+    "live": {
+      "voiceIngress": false,
+      "context": {
+        "page": "/"
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                },
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-2"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "reconnecting"
+        }
+      },
+      {
+        "clock": 499
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 2
+          }
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "type": "open",
+              "resume": {
+                "providerState": {
+                  "data": {
+                    "liveHandle": "handle-2"
+                  }
+                },
+                "awayMs": 500
+              },
+              "context": {
+                "page": "/"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onCallEnded": {
+              "$absent": true
+            },
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a dropped call sends its history when it is taken up again",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  },
+                  "history": [
+                    {
+                      "role": "user",
+                      "content": "hello"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "history": [
+                {
+                  "role": "user",
+                  "content": "hello"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a broken socket is taken up again as a dropped one is",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": "breaks"
+      },
+      {
+        "expect": {
+          "status": "reconnecting"
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call with no handle ends when its socket breaks",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "network"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call with no handle ends as the agent when the relay closes it",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "agent"
+              }
+            ],
+            "onError": {
+              "$absent": true
+            }
+          },
+          "sockets": {
+            "$size": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "five tries that fail end the call, as failed, once",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 2000
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 4000
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 8000
+      },
+      {
+        "expect": {
+          "status": "reconnecting"
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "sockets": {
+            "$size": 6
+          },
+          "told": {
+            "onError": [
+              {
+                "kind": "network"
+              }
+            ],
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "network"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 6
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the call after one that could not reconnect takes it up again, with the whole time away",
+    "live": {
+      "voiceIngress": false,
+      "reconnectDelaysMs": []
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "error"
+        }
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "resume": {
+                "awayMs": 5000
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a handle the relay refuses starts a new call",
+    "live": {
+      "voiceIngress": false,
+      "reconnectDelaysMs": []
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "error",
+              "errorKind": "request",
+              "error": "Expired."
+            }
+          ]
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 3
+          },
+          "sent": [
+            {
+              "resume": {
+                "$absent": true
+              }
+            }
+          ],
+          "told": {
+            "onError": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "the call after a hang-up is a new one",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "resume": {
+                "$absent": true
+              },
+              "history": {
+                "$absent": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "the app sets the waits between tries",
+    "live": {
+      "voiceIngress": false,
+      "reconnectDelaysMs": [10, 20]
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 10
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 19
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 2
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 3
+          }
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "error"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call that is up again starts its waits from the first",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 4
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a try that hangs is given up at the connect timeout, and the next one waits its turn",
+    "live": {
+      "voiceIngress": false,
+      "connectTimeoutMs": 2000
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "clock": 2000
+      },
+      {
+        "expect": {
+          "status": "reconnecting",
+          "sockets": [
+            {},
+            {
+              "closed": {}
+            }
+          ]
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 3
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a hang-up while it reconnects ends the call, as the person, and stops the tries",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "sockets": {
+            "$size": 1
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "user"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the provider ends at its limit is taken up again when it has a handle",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "closing_soon",
+                    "timeLeftMs": 5000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "ended",
+                    "message": "Time is up.",
+                    "ended": {
+                      "cause": "go_away",
+                      "code": 1000,
+                      "closedAfterMs": 5000
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "reconnecting",
+          "told": {
+            "onSessionClosing": [5000],
+            "onSessionEnded": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the provider ends with no handle is over, and is no failure",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "ended",
+                    "message": "Time is up.",
+                    "ended": {
+                      "cause": "go_away",
+                      "code": 1000,
+                      "closedAfterMs": 5000
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onSessionEnded": {
+              "$size": 1
+            },
+            "onError": {
+              "$absent": true
+            },
+            "onCallEnded": [
+              {
+                "cause": "agent"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app may let a call end at the provider's limit, even with a handle",
+    "live": {
+      "voiceIngress": false,
+      "resumeOnEnded": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "ended",
+                    "message": "Time is up.",
+                    "ended": {
+                      "cause": "go_away",
+                      "code": 1000,
+                      "closedAfterMs": 5000
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "sockets": {
+            "$size": 1
+          },
+          "told": {
+            "onSessionEnded": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a handle the provider takes back is not used",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_warning",
+                  "warning": {
+                    "code": "provider_state_rebuilt",
+                    "reason": "version_changed"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "disconnected"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a changed option takes the open call up again with it",
+    "live": {
+      "voiceIngress": false,
+      "options": {
+        "tone": "warm"
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "setOptions",
+        "args": [
+          {
+            "tone": "warm"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          }
+        }
+      },
+      {
+        "do": "setOptions",
+        "args": [
+          {
+            "tone": "dry"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "status": "reconnecting"
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "options": {
+                "tone": "dry"
+              },
+              "resume": {
+                "$any": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onCallEnded": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a changed option waits for the next call when there is no handle",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "setOptions",
+        "args": [
+          {
+            "tone": "dry"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "status": "listening"
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "options": {
+                "tone": "dry"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "changed prompt lines take the open call up again with them",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "setStated",
+        "args": [
+          {
+            "traits": ["x"]
+          }
+        ]
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "stated": {
+                "traits": ["x"]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a context changed while the call is away goes with its next opening, once",
+    "live": {
+      "voiceIngress": false,
+      "context": 1
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "do": "setContext",
+        "args": [2]
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "type": "open",
+              "context": 2
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a session that failed is not taken up again",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "error",
+              "errorKind": "unavailable",
+              "error": "Down."
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1011,
+            "clean": true
+          }
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "status": "disconnected",
+          "told": {
+            "onError": [
+              {
+                "publicMessage": "Down."
+              }
+            ],
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "unavailable"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "one microphone and one sound output serve the call again after a drop",
+    "live": {},
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "device": {
+            "$last": {
+              "microphone": "stops"
+            }
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "opens": "running"
+            },
+            {
+              "microphone": "opens"
+            },
+            {
+              "microphone": "stops"
+            },
+            {
+              "microphone": "opens"
+            },
+            {
+              "microphone": "stops"
+            },
+            {
+              "closes": true
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

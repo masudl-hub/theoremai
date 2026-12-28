@@ -1,0 +1,99 @@
+{
+"an idle open chat redraws when a call in the background ends, with nothing sent": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"},{"id":"t1","kind":"text","text":"It ended."}]},"aborted":["notify.0"],"heard":1},
+{}
+],
+"the push is open only while someone listens and the host offers it": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{"aborted":["notify.0"]},
+{"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}]},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"},{"id":"t1","kind":"text","text":"It ended."}]},"aborted":["notify.1"],"heard":1},
+{}
+],
+"a push with a retry opens again after a cut, once the time the host gave has passed": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{},
+{},
+{"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}]},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"},{"id":"t1","kind":"text","text":"It ended."}]},"aborted":["notify.1"],"heard":1},
+{}
+],
+"a push with no retry stays closed after a cut, with no failure": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"},{"id":"t1","kind":"text","text":"It ended."}]},"heard":1},
+{}
+],
+"blank lines that keep the push alive say nothing": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{}
+],
+"a push that goes quiet past its keep-alive is dropped and opened again": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{},
+{},
+{"aborted":["notify.0"]},
+{"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}]},
+{}
+],
+"a chat with a result that waits wakes the conversation and draws the reply": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","effort":"normal"}}],"heard":1},
+{},
+{"state":{"phase":"streaming","streaming":true},"told":[{"onTurnEvent":{"type":"text","text":"It ended."}}],"heard":1},
+{"state":{"streamBlocks":[{"id":"turn-1","kind":"text","text":"It ended."}]},"heard":1},
+{},
+{"state":{"phase":"idle","streaming":false},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":1},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"},{"id":"turn-1","kind":"text","text":"It ended."}],"streamBlocks":[]},"heard":2},
+{}
+],
+"a wake the host has nothing for ends with nothing shown": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","effort":"normal"}}],"heard":1},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{"heard":2},
+{}
+],
+"a wake that breaks says why, and the chat goes on": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u1","kind":"user-text","text":"hello"}],"chatStarted":true},"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","effort":"normal"}}],"heard":1},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{"state":{"failure":{"error":"Down.","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":2},
+{},
+{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"Still there?"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Still there?"}],"status":"sending"}],"failure":null,"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"Still there?"}}}],"heard":2},
+{}
+]
+}

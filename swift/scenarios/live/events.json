@@ -1,0 +1,366 @@
+[
+  {
+    "name": "every event is told in order, and one that is not known or fails its check does not end the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "thought",
+                  "text": "a"
+                },
+                {
+                  "type": "sparkle"
+                },
+                {
+                  "type": "text",
+                  "text": {
+                    "secret": 1
+                  }
+                },
+                {
+                  "no": "kind"
+                },
+                {
+                  "type": "thought",
+                  "text": "b"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onTurnEvent": [
+              {
+                "text": "a"
+              },
+              {
+                "type": "unsupported",
+                "received": "sparkle"
+              },
+              {
+                "type": "malformed"
+              },
+              {
+                "type": "malformed"
+              },
+              {
+                "text": "b"
+              }
+            ],
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an envelope that is not known, broken or empty does not end the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "presence"
+            },
+            null,
+            [],
+            {
+              "type": "ready",
+              "profile": 7
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "text": "{not json"
+        }
+      },
+      {
+        "relay": {
+          "bytes": "AAEC"
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onTurnEvent": [
+              {
+                "type": "unsupported",
+                "received": "presence"
+              },
+              {
+                "type": "malformed"
+              },
+              {
+                "type": "malformed"
+              },
+              {
+                "type": "malformed"
+              },
+              {
+                "type": "malformed"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "captions are told with who spoke, and which are not final",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hel",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription",
+                    "interim": true
+                  }
+                },
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription"
+                  }
+                },
+                {
+                  "type": "evidence",
+                  "text": "Hi",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onTranscript": [
+              [
+                "Hel",
+                true,
+                {
+                  "interim": true
+                }
+              ],
+              [
+                "Hello",
+                true,
+                {
+                  "$any": true
+                }
+              ],
+              [
+                "Hi",
+                false,
+                {
+                  "$any": true
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a relay failure is told in its own words, and ends the call once",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "error",
+              "error": "The line is full.",
+              "errorKind": "rate_limit"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1011,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onError": [
+              {
+                "kind": "rate_limit",
+                "publicMessage": "The line is full."
+              }
+            ],
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "rate_limit"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "messages wait for the microphone in the order they came",
+    "live": {},
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hi",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onTranscript": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onTranscript": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+]

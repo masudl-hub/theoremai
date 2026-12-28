@@ -438,6 +438,8 @@ export class LiveSessionClient {
     this.openGeneration += 1;
     this.clearConnectTimeout();
     this.micActivating = false;
+    // why: The next connection's messages must not wait behind a microphone this one still asks for.
+    this.inboundChain = Promise.resolve();
     this.setConnectPhase(null);
     this.detachWebSocket(cut);
     this.cleanupAudio();
@@ -590,6 +592,7 @@ export class LiveSessionClient {
       }
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
+        if (generation !== this.openGeneration) return;
       }
 
       const protocol = globalThis.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -662,17 +665,27 @@ export class LiveSessionClient {
   private async activateMicrophone(): Promise<void> {
     if (this.micActivating || !this.opening) return;
     this.micActivating = true;
+    const generation = this.openGeneration;
     if (this.status === 'connecting') this.setConnectPhase('microphone');
 
     try {
       await this.ensureAudioContext();
-      this.micStream = await navigator.mediaDevices.getUserMedia({
+      if (generation !== this.openGeneration) return;
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: this.tuning.microphone,
       });
+      // why: The person may hang up while the browser asks; a microphone given after that is let go at once.
+      if (generation !== this.openGeneration) {
+        stopMediaTracks(stream);
+        return;
+      }
+      this.micStream = stream;
 
       await this.setupMicrophonePipeline();
+      if (generation !== this.openGeneration) return;
       this.becomeReady();
     } catch (err) {
+      if (generation !== this.openGeneration) return;
       const denied = isPermissionDeniedError(err);
       this.failSession(
         new TheoremError(denied ? 'auth' : 'internal', describeError(err), {
@@ -681,7 +694,7 @@ export class LiveSessionClient {
         }),
       );
     } finally {
-      this.micActivating = false;
+      if (generation === this.openGeneration) this.micActivating = false;
     }
   }
 
@@ -721,6 +734,7 @@ export class LiveSessionClient {
 
   private async setupMicrophonePipeline(): Promise<void> {
     if (!this.micStream || !this.audioContext) return;
+    const generation = this.openGeneration;
 
     this.micSource = this.audioContext.createMediaStreamSource(this.micStream);
     const silent = this.audioContext.createGain();
@@ -728,6 +742,7 @@ export class LiveSessionClient {
 
     if (!this.micWorkletModuleLoaded) {
       await this.audioContext.audioWorklet.addModule(micCaptureWorkletUrl());
+      if (generation !== this.openGeneration) return;
       this.micWorkletModuleLoaded = true;
     }
 
@@ -924,8 +939,10 @@ export class LiveSessionClient {
       }
       return;
     }
+    const generation = this.openGeneration;
     this.inboundChain = this.inboundChain
       .then(async () => {
+        if (generation !== this.openGeneration) return;
         // why: An envelope the client can't use reaches onTurnEvent like any event; the call goes on.
         if (payload.type === 'host') {
           this.options.onTurnEvent?.({ type: 'unsupported', received: 'host', raw: payload });

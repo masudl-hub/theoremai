@@ -1,0 +1,1882 @@
+[
+  {
+    "name": "a page tool answers its call, and any other call runs on the relay",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": [
+            {},
+            {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {
+                "target": "title"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "pageTool": [
+              {
+                "name": "highlight",
+                "args": {
+                  "target": "title"
+                },
+                "callId": "p",
+                "operationId": "op-p"
+              }
+            ]
+          },
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "grantId": "g1",
+              "output": {
+                "lit": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "settled"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "s",
+              "operationId": "op-s"
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "s",
+              "operationId": "op-s",
+              "status": "settled"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a relay that starts each call is sent nothing until it sends a step",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": [
+            {},
+            {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "grantId": "g1",
+              "output": {
+                "lit": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "settled"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a step for a call that no one made, or that ended, is a failure, and is not run",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "nobody",
+              "operationId": "op-nobody",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "x",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "told": {
+            "onError": [
+              {
+                "kind": "request"
+              },
+              {
+                "kind": "request"
+              }
+            ],
+            "onGate": {
+              "$absent": true
+            },
+            "pageTool": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a step no one asked for is left alone when the page starts the calls",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "told": {
+            "onError": {
+              "$absent": true
+            },
+            "pageTool": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call whose tool the page lacks is answered with no answer",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {}
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "grantId": "g1",
+              "unanswered": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a tool named as part of the language is not run",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "toString",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "grantId": "g1",
+              "unanswered": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a page tool that throws answers with no answer",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "throws": "broken"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "unanswered": true
+            }
+          },
+          "told": {
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a page tool that fails the call sends its failure, with no output",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "failed": {
+            "code": "no_camera",
+            "message": "No camera."
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "failed": {
+                "code": "no_camera"
+              },
+              "output": {
+                "$absent": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a permission is asked with the arguments that will run, and an approval goes on",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {
+                      "a": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "highlight",
+                "permission": "always_confirm",
+                "preparedArguments": {
+                  "a": 2
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onGate": [
+              {
+                "callId": "p",
+                "toolName": "highlight",
+                "input": {
+                  "a": 2
+                }
+              }
+            ]
+          },
+          "sent": {
+            "$size": 1
+          }
+        }
+      },
+      {
+        "settle": "gate",
+        "value": {
+          "decision": "approve"
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "decision": "approve"
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "output": {
+                "lit": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refused permission goes to the relay, and the page tool is not run",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "highlight",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "settle": "gate",
+        "value": {
+          "decision": "deny"
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "settled"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "decision": "deny"
+            }
+          },
+          "told": {
+            "pageTool": {
+              "$absent": true
+            },
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the model took back while its permission was open sends nothing",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "s",
+              "operationId": "op-s",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "send",
+                    "at": 1,
+                    "phase": "cancel"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "settle": "gate",
+        "value": "withdrawn"
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a sign-in sends the key the person typed once, with the approval",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "mail",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "s",
+              "operationId": "op-s",
+              "status": "gated",
+              "gate": {
+                "kind": "auth",
+                "tool": "mail",
+                "permission": "auto",
+                "authChallenge": {
+                  "service": "Mail",
+                  "slot": "mail",
+                  "authType": "api_key",
+                  "message": "Sign in to Mail."
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "settle": "gate",
+        "value": {
+          "decision": "approve",
+          "secret": "typed"
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "s",
+              "operationId": "op-s",
+              "decision": "approve",
+              "secret": "typed"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app with no way to ask refuses each permission",
+    "live": {
+      "voiceIngress": false,
+      "onGate": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "s",
+              "operationId": "op-s",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "s",
+              "operationId": "op-s",
+              "decision": "deny"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "two permissions are asked one at a time",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "b",
+                    "operationId": "op-b",
+                    "name": "two",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "a",
+              "operationId": "op-a",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "one",
+                "permission": "always_confirm"
+              }
+            },
+            {
+              "type": "executeToolResult",
+              "callId": "b",
+              "operationId": "op-b",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "two",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onGate": [
+              {
+                "callId": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "settle": "gate",
+        "value": {
+          "decision": "approve"
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onGate": [
+              {},
+              {
+                "callId": "b"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a page tool runs at once while another call waits on its permission",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "lit": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "highlight",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "a",
+              "operationId": "op-a",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "one",
+                "permission": "always_confirm"
+              }
+            },
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "grantId": "g1",
+              "output": {
+                "lit": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the relay refuses is told as a failure, and the next call goes on",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "b",
+                    "operationId": "op-b",
+                    "name": "two",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "a",
+              "operationId": "op-a",
+              "status": "refused",
+              "body": {
+                "error": "Too late.",
+                "errorKind": "request"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onError": [
+              {
+                "publicMessage": "Too late."
+              }
+            ]
+          },
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "b",
+              "operationId": "op-b"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "calls that were made and cancelled together are not started",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "at": 1,
+                    "phase": "cancel"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a lost socket fails a call that waits on the relay",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onError": {
+              "$has": [
+                {
+                  "kind": "network"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the app's own hang-up fails no call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "a",
+                    "operationId": "op-a",
+                    "name": "one",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "expect": {
+          "told": {
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what follows an answer runs once the relay has it, and never goes to the relay",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "go": {
+          "output": 1,
+          "afterDelivered": "told"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "go",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "afterDelivered": {
+              "$absent": true
+            }
+          },
+          "sent": {
+            "$last": {
+              "output": 1,
+              "afterDelivered": {
+                "$absent": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "settled"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "afterDelivered": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what follows an answer does not run when the answer is lost",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "go": {
+          "output": 1,
+          "afterDelivered": "told",
+          "afterHeard": "told"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "go",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "afterDelivered": {
+              "$absent": true
+            },
+            "afterHeard": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer that comes after the call was hung up goes nowhere",
+    "live": {
+      "voiceIngress": false,
+      "pageTools": {
+        "go": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "go",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "settle": "page",
+        "value": {
+          "output": 1
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "status": "disconnected"
+        }
+      }
+    ]
+  }
+]

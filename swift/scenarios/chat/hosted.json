@@ -1,0 +1,1102 @@
+[
+  {
+    "name": "a host that keeps the conversation is drawn from its ref once the reply ends",
+    "why": "The host names its blocks by its own ids; the block on the screen keeps the id it has, so it is not drawn again.",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hello"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "delivery": "sent",
+            "blocks": [
+              {
+                "kind": "user-text",
+                "id": {
+                  "$any": true
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": [
+              {
+                "body": {
+                  "conversation": "ref-1"
+                }
+              }
+            ]
+          },
+          "told": {
+            "onConversationChange": ["ref-1"]
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "Hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": [
+              {
+                "id": {
+                  "$not": "u1"
+                },
+                "kind": "user-text"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resumed conversation is drawn from the view the app already has",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "u9",
+            "kind": "user-text",
+            "text": "Earlier"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "chatStarted": true,
+            "blocks": [
+              {
+                "id": "u9"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["And now"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "conversation": "ref-1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a chat loads older pages in front of the newest, then knows the start",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "user-4",
+            "kind": "user-text",
+            "text": "message 4"
+          },
+          {
+            "id": "text-4",
+            "kind": "text",
+            "text": "answer 4"
+          },
+          {
+            "id": "user-5",
+            "kind": "user-text",
+            "text": "message 5"
+          },
+          {
+            "id": "text-5",
+            "kind": "text",
+            "text": "answer 5"
+          }
+        ],
+        "earlier": "text-3"
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "earlier": "more"
+          }
+        }
+      },
+      {
+        "together": [
+          {
+            "do": "loadEarlier"
+          },
+          {
+            "do": "loadEarlier"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "loading"
+          },
+          "sent": {
+            "conversation": [
+              {
+                "body": {
+                  "before": "text-3"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-2",
+              "kind": "user-text",
+              "text": "message 2"
+            },
+            {
+              "id": "text-2",
+              "kind": "text",
+              "text": "answer 2"
+            },
+            {
+              "id": "user-3",
+              "kind": "user-text",
+              "text": "message 3"
+            },
+            {
+              "id": "text-3",
+              "kind": "text",
+              "text": "answer 3"
+            }
+          ],
+          "earlier": "text-1"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "more",
+            "blocks": [
+              {
+                "id": "user-2"
+              },
+              {
+                "id": "text-2"
+              },
+              {
+                "id": "user-3"
+              },
+              {
+                "id": "text-3"
+              },
+              {
+                "id": "user-4"
+              },
+              {
+                "id": "text-4"
+              },
+              {
+                "id": "user-5"
+              },
+              {
+                "id": "text-5"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-0",
+              "kind": "user-text",
+              "text": "message 0"
+            },
+            {
+              "id": "text-0",
+              "kind": "text",
+              "text": "answer 0"
+            },
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "message 1"
+            },
+            {
+              "id": "text-1",
+              "kind": "text",
+              "text": "answer 1"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "none",
+            "blocks": [
+              {
+                "id": "user-0"
+              },
+              {
+                "id": "text-0"
+              },
+              {
+                "id": "user-1"
+              },
+              {
+                "id": "text-1"
+              },
+              {
+                "id": "user-2"
+              },
+              {
+                "id": "text-2"
+              },
+              {
+                "id": "user-3"
+              },
+              {
+                "id": "text-3"
+              },
+              {
+                "id": "user-4"
+              },
+              {
+                "id": "text-4"
+              },
+              {
+                "id": "user-5"
+              },
+              {
+                "id": "text-5"
+              }
+            ]
+          },
+          "sent": {
+            "conversation": [
+              {
+                "body": {
+                  "before": "text-3"
+                }
+              },
+              {
+                "body": {
+                  "before": "text-1"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an older page that fails leaves the older blocks to load again, with no error",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "user-1",
+            "kind": "user-text",
+            "text": "message 1"
+          },
+          {
+            "id": "text-1",
+            "kind": "text",
+            "text": "answer 1"
+          }
+        ],
+        "earlier": "text-0"
+      }
+    },
+    "steps": [
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "more",
+            "failure": null
+          }
+        }
+      },
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-0",
+              "kind": "user-text",
+              "text": "message 0"
+            },
+            {
+              "id": "text-0",
+              "kind": "text",
+              "text": "answer 0"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "none",
+            "blocks": [
+              {
+                "id": "user-0"
+              },
+              {
+                "id": "text-0"
+              },
+              {
+                "id": "user-1"
+              },
+              {
+                "id": "text-1"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a newer page drawn over loaded older ones keeps them and their ids",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "user-2",
+            "kind": "user-text",
+            "text": "message 2"
+          },
+          {
+            "id": "text-2",
+            "kind": "text",
+            "text": "answer 2"
+          },
+          {
+            "id": "user-3",
+            "kind": "user-text",
+            "text": "message 3"
+          },
+          {
+            "id": "text-3",
+            "kind": "text",
+            "text": "answer 3"
+          }
+        ],
+        "earlier": "text-1"
+      }
+    },
+    "steps": [
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-0",
+              "kind": "user-text",
+              "text": "message 0"
+            },
+            {
+              "id": "text-0",
+              "kind": "text",
+              "text": "answer 0"
+            },
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "message 1"
+            },
+            {
+              "id": "text-1",
+              "kind": "text",
+              "text": "answer 1"
+            }
+          ]
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-3",
+              "kind": "user-text",
+              "text": "message 3"
+            },
+            {
+              "id": "text-3",
+              "kind": "text",
+              "text": "answer 3"
+            },
+            {
+              "id": "user-4",
+              "kind": "user-text",
+              "text": "message 4"
+            },
+            {
+              "id": "text-4",
+              "kind": "text",
+              "text": "answer 4"
+            }
+          ],
+          "earlier": "text-2"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "none",
+            "blocks": [
+              {
+                "id": "user-0"
+              },
+              {
+                "id": "text-0"
+              },
+              {
+                "id": "user-1"
+              },
+              {
+                "id": "text-1"
+              },
+              {
+                "id": "user-2"
+              },
+              {
+                "id": "text-2"
+              },
+              {
+                "id": "user-3"
+              },
+              {
+                "id": "text-3"
+              },
+              {
+                "id": "user-4"
+              },
+              {
+                "id": "text-4"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a branch names the cut by the host block it keeps last, in a loaded older page",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "user-2",
+            "kind": "user-text",
+            "text": "message 2"
+          },
+          {
+            "id": "text-2",
+            "kind": "text",
+            "text": "answer 2"
+          }
+        ],
+        "earlier": "text-1"
+      }
+    },
+    "steps": [
+      {
+        "do": "loadEarlier"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-0",
+              "kind": "user-text",
+              "text": "message 0"
+            },
+            {
+              "id": "text-0",
+              "kind": "text",
+              "text": "answer 0"
+            },
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "message 1"
+            },
+            {
+              "id": "text-1",
+              "kind": "text",
+              "text": "answer 1"
+            }
+          ]
+        }
+      },
+      {
+        "do": "branch",
+        "args": [1]
+      },
+      {
+        "expect": {
+          "sent": {
+            "rewind": [
+              {
+                "body": {
+                  "conversation": "ref-1",
+                  "after": "text-0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "rewind",
+        "json": {
+          "conversation": "ref-2",
+          "view": {
+            "transcript": [
+              {
+                "id": "user-0",
+                "kind": "user-text",
+                "text": "message 0"
+              },
+              {
+                "id": "text-0",
+                "kind": "text",
+                "text": "answer 0"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "earlier": "none",
+            "blocks": [
+              {
+                "id": "user-0"
+              },
+              {
+                "id": "text-0"
+              }
+            ]
+          },
+          "told": {
+            "onConversationChange": ["ref-2"]
+          }
+        }
+      },
+      {
+        "do": "branch",
+        "args": [-1]
+      },
+      {
+        "expect": {
+          "sent": {
+            "rewind": {
+              "$last": {
+                "body": {
+                  "conversation": "ref-2",
+                  "after": null
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a branch the host refuses says why and changes nothing",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "user-0",
+            "kind": "user-text",
+            "text": "message 0"
+          },
+          {
+            "id": "text-0",
+            "kind": "text",
+            "text": "answer 0"
+          },
+          {
+            "id": "user-1",
+            "kind": "user-text",
+            "text": "message 1"
+          },
+          {
+            "id": "text-1",
+            "kind": "text",
+            "text": "answer 1"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "do": "branch",
+        "args": [1]
+      },
+      {
+        "host": "rewind",
+        "status": 400,
+        "json": {
+          "error": "Not here.",
+          "errorKind": "request"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": [
+              {
+                "id": "user-0"
+              },
+              {
+                "id": "text-0"
+              },
+              {
+                "id": "user-1"
+              },
+              {
+                "id": "text-1"
+              }
+            ],
+            "failure": {
+              "error": "Not here."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a branch of a chat the app keeps cuts it at once, and the next turn sends what is left",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["One"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "First"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "sendText",
+        "args": ["Two"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Second"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "branch",
+        "args": [1]
+      },
+      {
+        "expect": {
+          "sent": {
+            "rewind": {
+              "$absent": true
+            }
+          },
+          "said": [["user-text", "One"], ["text", "First"]]
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Three"]
+      },
+      {
+        "expect": {
+          "said": [["user-text", "One"], ["text", "First"], ["user-text", "Three"]],
+          "sent": {
+            "turn": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resumed conversation is read from the host once someone follows the chat",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "expect": {
+          "sent": {}
+        }
+      },
+      {
+        "together": [
+          {
+            "do": "subscribe"
+          },
+          {
+            "do": "subscribe"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u5",
+              "kind": "user-text",
+              "text": "Before"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": [
+              {
+                "id": "u5"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resumed conversation the host lost starts a new one, with no error",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "status": 404,
+        "json": {
+          "error": "gone",
+          "errorKind": "request",
+          "errorCopy": {
+            "key": "session.conversation_unknown"
+          }
+        }
+      },
+      {
+        "expect": {
+          "told": {
+            "onConversationChange": [null]
+          },
+          "state": {
+            "failure": null,
+            "blocks": []
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "conversation": {
+                    "$absent": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resumed conversation that cannot be read says why, and is read again",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "status": 503,
+        "json": {
+          "error": "Down.",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "error": "Down.",
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u5",
+              "kind": "user-text",
+              "text": "Before"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": [
+              {
+                "id": "u5"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "reads asked for while one is out become one more read",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": []
+      }
+    },
+    "steps": [
+      {
+        "together": [
+          {
+            "do": "refresh"
+          },
+          {
+            "do": "refresh"
+          },
+          {
+            "do": "refresh"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "a",
+              "kind": "user-text",
+              "text": "Old"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "b",
+              "kind": "user-text",
+              "text": "New"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          },
+          "said": [["user-text", "New"]]
+        }
+      }
+    ]
+  }
+]

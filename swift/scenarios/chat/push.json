@@ -1,0 +1,649 @@
+[
+  {
+    "name": "an idle open chat redraws when a call in the background ends, with nothing sent",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {}
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": [
+              {
+                "body": {}
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "It ended."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "It ended."]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "the push is open only while someone listens and the host offers it",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {}
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "It ended."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push with a retry opens again after a cut, once the time the host gave has passed",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {
+            "retryMs": 1000
+          }
+        }
+      },
+      {
+        "host": "notify",
+        "fail": "cut"
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "It ended."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "It ended."]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push with no retry stays closed after a cut, with no failure",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "fail": "cut"
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "failure": null
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "It ended."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "It ended."]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "blank lines that keep the push alive say nothing",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "text": "\n"
+      },
+      {
+        "host": "notify",
+        "text": "\n\n"
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push that goes quiet past its keep-alive is dropped and opened again",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "notify": {
+            "retryMs": 500
+          }
+        }
+      },
+      {
+        "host": "notify",
+        "text": "\n",
+        "headers": {
+          "x-theorem-keep-alive": "1000"
+        }
+      },
+      {
+        "clock": 2999
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "clock": 500
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a chat with a result that waits wakes the conversation and draws the reply",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "wake": true
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": [
+              {
+                "body": {
+                  "conversation": "ref-1"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "wake",
+        "lines": [
+          {
+            "type": "text",
+            "text": "It ended."
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streaming": true,
+            "phase": "streaming"
+          }
+        }
+      },
+      {
+        "host": "wake",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "It ended."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "It ended."]],
+          "state": {
+            "phase": "idle"
+          },
+          "sent": {
+            "wake": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a wake the host has nothing for ends with nothing shown",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "wake": true
+        }
+      },
+      {
+        "host": "wake",
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"]],
+          "state": {
+            "phase": "idle",
+            "failure": null
+          },
+          "sent": {
+            "wake": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a wake that breaks says why, and the chat goes on",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ],
+          "wake": true
+        }
+      },
+      {
+        "host": "wake",
+        "status": 503,
+        "json": {
+          "error": "Down.",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle"
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Still there?"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+]

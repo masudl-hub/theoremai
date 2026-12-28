@@ -699,6 +699,16 @@ function quietLimitMs(response: Response): number | undefined {
   return Number.isSafeInteger(limit) && limit > 0 && limit <= TIMER_MAX_MS ? limit : undefined;
 }
 
+/** `read` of a reply's body, or a `network` failure when the connection breaks on the way. */
+async function readBody<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    throw new TheoremError('network', describeError(err), { cause: err });
+  }
+}
+
 /** `read`, or a `network` failure once nothing has come for `limitMs`. */
 async function readWithin<T>(read: Promise<T>, limitMs: number | undefined): Promise<T> {
   if (limitMs === undefined) return read;
@@ -734,8 +744,8 @@ function isWholeJson(text: string): boolean {
 /**
  * Read an NDJSON reply, checking each line against `lines`: a kind it doesn't
  * list reaches `onLine` as `unsupported`, and a line that fails its check as
- * `malformed`; the stream goes on. An `error` line ends it. A stream that misses the
- * keep-alives its host promised, or closes inside a line, fails as `network`.
+ * `malformed`; the stream goes on. An `error` line ends it. A stream whose connection breaks,
+ * that misses the keep-alives its host promised, or closes inside a line, fails as `network`.
  */
 export async function readNdjsonStream<Line extends { type: string }>(
   response: Response,
@@ -757,7 +767,7 @@ export async function readNdjsonStream<Line extends { type: string }>(
   try {
     for (;;) {
       throwIfAborted(signal);
-      const { done, value } = await readWithin(reader.read(), limitMs);
+      const { done, value } = await readWithin(readBody(reader.read()), limitMs);
       if (done) break;
       buffer = flushNdjsonChunk(buffer + decoder.decode(value, { stream: true }), lines, onLine);
     }
@@ -808,7 +818,7 @@ async function failureFromResponse(
   response: Response,
   failed?: (body: unknown) => void,
 ): Promise<TheoremError | TheoremStreamError> {
-  const text = await response.text();
+  const text = await readBody(response.text());
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -900,7 +910,7 @@ export async function fetchJson(
       : { method: 'POST', body: JSON.stringify(init.body) };
   const response = await request(url, { ...method, signal: init.signal }, options);
   if (!response.ok) throw await failureFromResponse(response, init.failed);
-  return parseWireJson(await response.text());
+  return parseWireJson(await readBody(response.text()));
 }
 
 /** POST a conversation's read to `url`, and check the view the host answers. */
@@ -988,7 +998,7 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Theorem
       // labels-exempt: internal diagnostic; the user reads error.bad_response
       return checkWire(
         describedSchema,
-        parseWireJson(await response.text()),
+        parseWireJson(await readBody(response.text())),
         'the profile description',
       ).interface;
     },

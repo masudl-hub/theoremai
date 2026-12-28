@@ -1,0 +1,71 @@
+{
+"a chat the host holds sends nothing: its words and files stay, and only a stash is taken": [
+{"state":{"iface":{"$iface":"photos"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":{"message":"You have no messages left today."},"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"draftText":"My orchid has spots"}},
+{"state":{"pendingFiles":[{"$file":"leaf"}]}},
+{"again":["held"]},
+{"again":["held"]},
+{"again":["held"]},
+{"again":["held"]},
+{"results":{"button":{"value":null}},"again":["held"]},
+{},
+{"state":{"draftText":"","pendingFiles":[],"pendingMessages":[{"id":"00000000-0000-4000-8000-000000000001","kind":"stash","draft":{"text":"My orchid has spots","attachments":[{"name":"leaf.png","mimeType":"image/png","sizeBytes":3,"data":"cG5n"}]},"createdAt":1767225600000,"updatedAt":1767225600000}]}},
+{}
+],
+"each send a hold keeps back gives the hold again, so words the person hid show again": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":{"message":"You have no messages left today."},"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[{"id":"kept-1","draft":{"text":"Still here?"},"at":1,"status":"not_sent","failure":{"error":"Orchid could not be reached.","errorKind":"unavailable"},"blocks":[{"id":"user-00000000-0000-4000-8000-000000000001","kind":"user-text","text":"Still here?"}]}],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{},
+{},
+{},
+{},
+{"state":{"draftText":"My orchid has spots"},"heard":1},
+{"again":["held"],"heard":1},
+{},
+{"again":["held"],"heard":1},
+{},
+{"again":["held"],"heard":1},
+{},
+{"again":["held"],"heard":1},
+{},
+{"again":["held"],"heard":1},
+{},
+{"state":{"draftText":"","pendingMessages":[{"id":"00000000-0000-4000-8000-000000000002","kind":"stash","draft":{"text":"My orchid has spots"},"createdAt":1767225600000,"updatedAt":1767225600000}]},"heard":3},
+{},
+{"again":["held"],"heard":1},
+{},
+{"again":["held"],"heard":1},
+{},
+{"state":{"pendingMessages":[{"id":"00000000-0000-4000-8000-000000000002","kind":"stash","draft":{"text":"My orchid has spots"},"createdAt":1767225600000,"updatedAt":1767225600000},{"id":"asked","kind":"stash","draft":{"text":"Asked"},"createdAt":1,"updatedAt":1}]},"again":["held"],"heard":1},
+{},
+{}
+],
+"while the host holds sends, a Not sent message stays Not sent on Retry, and Edit still takes it back": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":{"message":"You have no messages left today."},"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[{"id":"kept-1","draft":{"text":"Still here?"},"at":1,"status":"not_sent","failure":{"error":"Orchid could not be reached.","errorKind":"unavailable"},"blocks":[{"id":"user-00000000-0000-4000-8000-000000000001","kind":"user-text","text":"Still here?"}]}],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{"again":["held"],"heard":1},
+{},
+{"state":{"draftText":"Still here?","outgoing":[]},"heard":2},
+{}
+],
+"a hold stashes what waited to send, and nothing sends on its own once it lifts": [
+{"state":{"iface":{"$iface":"text"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"held":{"message":"You have no messages left today."},"pendingMessages":[{"id":"q-1","kind":"stash","draft":{"text":"Queued"},"createdAt":1,"updatedAt":1},{"id":"asked","kind":"stash","draft":{"text":"Asked"},"createdAt":1,"updatedAt":1}]}},
+{},
+{"again":["held"]},
+{},
+{"state":{"held":null}},
+{},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000003","kind":"user-text","text":"Queued"}],"chatStarted":true,"pendingMessages":[{"id":"asked","kind":"stash","draft":{"text":"Asked"},"createdAt":1,"updatedAt":1}],"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000001","id":"q-1","effort":"normal","input":{"text":"Queued"}}}]},
+{}
+],
+"a reply that ends while the host holds sends sends nothing it queued": [
+{"state":{"iface":{"$iface":"text"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Plan a trip"}],"chatStarted":true,"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"Plan a trip"}}}]},
+{"state":{"pendingMessages":[{"id":"b","kind":"queue","draft":{"text":"Before"},"createdAt":1,"updatedAt":1}]}},
+{"state":{"held":{"message":"You have no messages left today."},"pendingMessages":[{"id":"b","kind":"stash","draft":{"text":"Before"},"createdAt":1,"updatedAt":1}]}},
+{"state":{"pendingMessages":[{"id":"b","kind":"stash","draft":{"text":"Before"},"createdAt":1,"updatedAt":1},{"id":"d","kind":"stash","draft":{"text":"During"},"createdAt":1,"updatedAt":1}]},"again":["held"]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Plan a trip"},{"id":"turn-1","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000}],"phase":"idle","delivery":"sent","streaming":false},"told":[{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}]},
+{}
+]
+}

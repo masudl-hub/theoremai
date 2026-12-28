@@ -1,0 +1,182 @@
+{
+"a call opens with its options, context and host message, and a changed context follows once": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"open","options":{"language":"fr"},"model":"fast","effort":"low","context":{"page":"/docs"},"host":{"type":"draft"}}}]},
+{},
+{},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"socket":0,"sent":{"type":"context","context":{"page":"/api"}}}]},
+{},
+{},
+{},
+{"log":[{"socket":0,"sent":{"type":"text","text":"hello"}}]},
+{}
+],
+"the default relay is on the page's own host, with the profile": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay?profile=voice%20agent"}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{}
+],
+"a page with no TLS opens its relay with none": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"ws://localhost:3000/api/live/relay"}]},
+{}
+],
+"an app opens the relay it names, and tells the wire it speaks": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://relay.test/live","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open","wire":1}}]},
+{}
+],
+"a call asks for the microphone once the session is ready, and listens once it has it": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{},
+{"log":[{"told":"onSessionReady","value":{"sessionId":"s-1","profile":"p"}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{}
+],
+"a refused microphone fails the call, and says what to do": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}},{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"refused: NotAllowedError","kind":"auth","copy":{"key":"voice.permission"}}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"refused: NotAllowedError","kind":"auth","copy":{"key":"voice.permission"}}}}]},
+{}
+],
+"a device with no microphone fails the call as unavailable": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}},{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"refused: NotFoundError","kind":"internal","copy":{"key":"voice.unavailable"}}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"refused: NotFoundError","kind":"internal","copy":{"key":"voice.unavailable"}}}}]},
+{}
+],
+"a call that never gets ready fails after its timeout": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{},
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}}}]},
+{}
+],
+"the connect timeout is 20 seconds unless set": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{},
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}}}]},
+{}
+],
+"a call that is up does not time out": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{},
+{}
+],
+"a socket that breaks before it is ready fails the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"live socket error","kind":"network"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live socket error","kind":"network"}}}]},
+{}
+],
+"a socket that closes before it is ready fails the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"live socket closed before ready","kind":"network"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live socket closed before ready","kind":"network"}}}]},
+{}
+],
+"a call ended before it connects ends once, as cancelled": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"disconnected"}]},
+{}
+],
+"a hang-up while the microphone is asked for leaves no call behind": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}]},
+{"log":[{"microphone":"stops"}]},
+{}
+],
+"a microphone refused after the hang-up is no failure of the call that ended": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}]},
+{},
+{}
+],
+"a call made while the last one's microphone is still asked for gets its own": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":1,"opens":"running"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":1,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{"log":[{"microphone":"stops"}]},
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{},
+{"log":[{"told":"onVolumeLevel","value":[1,true]},{"socket":1,"sent":{"type":"audio","data":"VRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+o="}}]},
+{}
+],
+"a microphone given after the call timed out is let go": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}}}]},
+{},
+{"log":[{"microphone":"stops"}]},
+{}
+],
+"an app may take time to give a socket, and is asked again at each reconnect": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"asked":"socket","url":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{},
+{"log":[{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"asked":"socket","url":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{},
+{"log":[{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":1,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":500}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{}
+],
+"a socket that comes after its open was given up is closed, never used": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"asked":"socket","url":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onError","value":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live connect timed out","kind":"timeout"}}}]},
+{},
+{"log":[{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false},{"socket":0,"closed":{}}]},
+{}
+],
+"an app that cannot give a socket fails the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"asked":"socket","url":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onError","value":{"name":"TheoremError","message":"refused: Offline","kind":"internal"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"refused: Offline","kind":"internal"}}}]},
+{}
+],
+"a setting no timer or microphone can hold is a config error": [
+{"results":{"c":{"failed":{"name":"TheoremError","message":"live client reconnectDelaysMs is not valid: -1","kind":"config"}}}},
+{}
+],
+"a loudness over 1 is a config error": [
+{"results":{"c":{"failed":{"name":"TheoremError","message":"live client audio.bargeInRms is not valid: 2","kind":"config"}}}},
+{}
+],
+"a camera frame goes to the open call only": [
+{"results":{"a":{"value":false}}},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"results":{"b":{"value":false}}},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"socket":0,"sent":{"type":"video","data":"BBBB","mimeType":"image/jpeg"}}],"results":{"d":{"value":true}}},
+{"log":[{"socket":0,"sent":{"type":"video","data":"CCCC","mimeType":"image/png"}}]},
+{}
+],
+"text said before the call is up goes nowhere, with no failure": [
+{},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{}
+]
+}

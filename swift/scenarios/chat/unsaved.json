@@ -1,0 +1,1769 @@
+[
+  {
+    "name": "a message shows in the transcript at once, sending, and the composer empties",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "",
+            "pendingFiles": [],
+            "blocks": [],
+            "outgoing": [
+              {
+                "status": "sending",
+                "blocks": {
+                  "$has": [
+                    {
+                      "kind": "user-text",
+                      "text": "My orchid has spots"
+                    },
+                    {
+                      "kind": "user-attachment"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["the next one"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "expect": {
+          "said": [["user-text", "My orchid has spots"]],
+          "state": {
+            "outgoing": [],
+            "delivery": "sent",
+            "draftText": "the next one"
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "fail": "the stream broke after the save"
+      },
+      {
+        "host": "conversation",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second Enter while the message is being checked sends it once",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "together": [
+          {
+            "do": "submit"
+          },
+          {
+            "do": "submit"
+          },
+          {
+            "do": "enqueue",
+            "args": ["queue"]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "pendingMessages": [],
+            "outgoing": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message the host fails before saving stays in the transcript, Not sent, with its files and why",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "id": {
+                  "$from": "sent.turn.0.body.id"
+                },
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "unavailable",
+                  "error": "the host is down"
+                },
+                "draft": {
+                  "text": "My orchid has spots",
+                  "attachments": [
+                    {
+                      "name": "leaf.png"
+                    }
+                  ]
+                }
+              }
+            ],
+            "blocks": [],
+            "delivery": null,
+            "draftText": "",
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that refuses a message before saving leaves it in the transcript, Not sent",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 403,
+        "json": {
+          "error": "Over the free plan.",
+          "errorKind": "request",
+          "errorCopy": {
+            "key": "reason.not_allowed"
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "request"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stream that ends without the host saving the message leaves it Not sent",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1"
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": []
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "internal"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a failed send whose conversation read fails too is Not sent once, never drawn as sent",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1"
+          },
+          {
+            "type": "error",
+            "error": "the host is down",
+            "errorKind": "unavailable"
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ],
+            "blocks": [],
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message stopped before the host has it stays Not sent",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "host": "stop",
+        "status": 400,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "request"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ],
+            "draftText": ""
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Retry sends a Not sent message again under its id, and it joins the transcript",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "do": "retry",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "sending",
+                "id": {
+                  "$from": "sent.turn.0.body.id"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "id": {
+                    "$from": "sent.turn.0.body.id"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Let me see."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "My orchid has spots"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "Let me see."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "My orchid has spots"], ["text", "Let me see."]],
+          "state": {
+            "outgoing": []
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Thanks"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$last": {
+                "body": {
+                  "id": {
+                    "$not": {
+                      "$from": "sent.turn.0.body.id"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message the host already saved, retried, is answered by its saved line alone",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "do": "retry",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "My orchid has spots"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "My orchid has spots"]],
+          "state": {
+            "outgoing": [],
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Retry while a reply runs waits in the queue under its id, and goes after it",
+    "chat": {
+      "iface": "hosted",
+      "initialText": "first"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["second"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "do": "retry",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [],
+            "pendingMessages": [
+              {
+                "kind": "queue",
+                "id": {
+                  "$from": "sent.turn.0.body.id"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {},
+              {
+                "body": {
+                  "id": {
+                    "$from": "sent.turn.0.body.id"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Edit puts a Not sent message back in the composer and takes it out of the transcript; what was typed is stashed",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["half typed"]
+      },
+      {
+        "do": "edit",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [],
+            "draftText": "My orchid has spots",
+            "pendingFiles": [
+              {
+                "name": "leaf.png",
+                "type": "image/png",
+                "size": 3
+              }
+            ],
+            "pendingMessages": [
+              {
+                "kind": "stash",
+                "draft": {
+                  "text": "half typed"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message sent from code that the host never took stays Not sent; the composer is left as it is",
+    "chat": {
+      "iface": "hosted",
+      "initialText": "half typed"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Water it?"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "half typed"
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Repot it?"]
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "half typed",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "draft": {
+                  "text": "Repot it?"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message the client refuses before it goes out stays in the composer with its files",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["All my leaves"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            },
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "draftText": "All my leaves",
+            "pendingFiles": {
+              "$size": 11
+            },
+            "outgoing": [],
+            "issues": {
+              "$has": {
+                "code": "too_many_files"
+              }
+            },
+            "failure": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a queued message the host never took stays in the transcript, Not sent, and leaves the queue",
+    "chat": {
+      "iface": "hosted",
+      "initialText": "first"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["second"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [],
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "draft": {
+                  "text": "second"
+                }
+              }
+            ],
+            "draftText": ""
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a Not sent message kept across a restart is drawn again, Not sent",
+    "chat": {
+      "iface": "hosted",
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1,
+          "failure": {
+            "error": "Orchid could not be reached.",
+            "errorKind": "unavailable"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "id": "kept-1",
+                "status": "not_sent",
+                "blocks": [
+                  {
+                    "kind": "user-text",
+                    "text": "Still here?"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "retry",
+        "args": ["kept-1"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "id": "kept-1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a Not sent message whose save the host did make leaves once the conversation shows the host copy",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": []
+      },
+      "sentIdOf": "sent",
+      "initialText": "Did this arrive?"
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": []
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-1",
+              "kind": "user-text",
+              "text": "Did this arrive?",
+              "host": {
+                "sent": {
+                  "$from": "state.outgoing.0.id"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Did this arrive?"]],
+          "state": {
+            "outgoing": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message still on its way when the app closed leaves once the conversation shows the host has it",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1
+        }
+      ],
+      "sentIdOf": "sent"
+    },
+    "steps": [
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "outgoing": [
+              {
+                "status": "sending"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-kept-1",
+              "kind": "user-text",
+              "text": "Still here?",
+              "host": {
+                "sent": "kept-1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Still here?"]],
+          "state": {
+            "outgoing": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message still on its way when the app closed is Not sent when the host does not have it",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1
+        }
+      ],
+      "sentIdOf": "sent"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-other",
+              "kind": "user-text",
+              "text": "Hi",
+              "host": {
+                "sent": "other"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "cancelled",
+                  "error": "The page closed before this message was sent."
+                },
+                "blocks": [
+                  {
+                    "text": "Still here?"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "retry",
+        "args": ["kept-1"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "id": "kept-1"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message still on its way when the app closed, with no conversation to read, is Not sent",
+    "chat": {
+      "iface": "hosted",
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "id": "kept-1",
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app killed with one message on its way, one Not sent and three set aside comes back with each",
+    "chat": {
+      "iface": "photos"
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "do": "setPendingMessages",
+        "args": [
+          [
+            {
+              "id": "s-1",
+              "kind": "steer",
+              "draft": {
+                "text": "Also this"
+              },
+              "createdAt": 1,
+              "updatedAt": 1
+            },
+            {
+              "id": "s-2",
+              "kind": "steer",
+              "draft": {
+                "text": "Saved"
+              },
+              "createdAt": 1,
+              "updatedAt": 1,
+              "saved": {
+                "landsAs": ["row-1"]
+              }
+            },
+            {
+              "id": "q-1",
+              "kind": "queue",
+              "draft": {
+                "text": "Next"
+              },
+              "createdAt": 1,
+              "updatedAt": 1
+            },
+            {
+              "id": "l-1",
+              "kind": "stash",
+              "draft": {
+                "text": "Later"
+              },
+              "createdAt": 1,
+              "updatedAt": 1
+            }
+          ]
+        ]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["half typed"]
+      },
+      {
+        "reload": {}
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "half typed",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "cancelled"
+                },
+                "draft": {
+                  "attachments": [
+                    {
+                      "name": "leaf.png"
+                    }
+                  ]
+                }
+              }
+            ],
+            "pendingMessages": [
+              {
+                "id": "s-1",
+                "kind": "queue"
+              },
+              {
+                "id": "q-1",
+                "kind": "queue"
+              },
+              {
+                "id": "l-1",
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$last": {
+                "body": {
+                  "id": "s-1"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a queued message kept across a restart sends once the chat has read the conversation and is idle",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "initialPending": [
+        {
+          "id": "q-1",
+          "kind": "queue",
+          "draft": {
+            "text": "Next"
+          },
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "id": "l-1",
+          "kind": "stash",
+          "draft": {
+            "text": "Later"
+          },
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ]
+    },
+    "steps": [
+      {
+        "expect": {
+          "sent": {}
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-other",
+              "kind": "user-text",
+              "text": "Hi",
+              "host": {
+                "sent": "other"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "id": "q-1",
+                  "input": {
+                    "text": "Next"
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": [
+              {
+                "id": "l-1",
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-other",
+              "kind": "user-text",
+              "text": "Hi",
+              "host": {
+                "sent": "other"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "id": "q-1",
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a set-aside message the host already saved, a steer whose answer was lost, leaves and never sends again",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "sentIdOf": "sent",
+      "initialPending": [
+        {
+          "id": "s-1",
+          "kind": "queue",
+          "draft": {
+            "text": "Also this"
+          },
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "row-s-1",
+              "kind": "user-text",
+              "text": "Also this",
+              "host": {
+                "sent": "s-1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$absent": true
+            }
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message sent as the client wakes the conversation waits in the queue, not nowhere",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [],
+        "wake": true
+      },
+      "initialText": "Is it done?"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$absent": true
+            }
+          },
+          "state": {
+            "pendingMessages": [
+              {
+                "draft": {
+                  "text": "Is it done?"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "wake",
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "text": "Is it done?"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

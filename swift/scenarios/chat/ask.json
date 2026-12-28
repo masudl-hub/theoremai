@@ -1,0 +1,2355 @@
+[
+  {
+    "name": "a card the agent asks is open, and its answers go alone as the next message",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": {
+              "callId": "call-1",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ],
+        "as": "a"
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          },
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "answers": {
+                      "callId": "call-1",
+                      "status": "answered",
+                      "answers": [
+                        {
+                          "questionId": "when",
+                          "kind": "select",
+                          "mode": "answered",
+                          "value": ["fall"]
+                        },
+                        {
+                          "questionId": "who",
+                          "kind": "textarea",
+                          "mode": "agent_decides"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "$absent": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [
+            ["user-text", "Plan a trip"],
+            [
+              "user-text",
+              {
+                "$has": ["Fall"]
+              }
+            ],
+            ["text", "ok"]
+          ],
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "user-text",
+                "answers": {
+                  "callId": "call-1",
+                  "status": "answered",
+                  "answers": [
+                    {
+                      "questionId": "when",
+                      "kind": "select",
+                      "mode": "answered",
+                      "value": ["fall"]
+                    },
+                    {
+                      "questionId": "who",
+                      "kind": "textarea",
+                      "mode": "agent_decides"
+                    }
+                  ]
+                }
+              }
+            },
+            "asked": null
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ],
+        "as": "again"
+      },
+      {
+        "expect": {
+          "results": {
+            "again": {
+              "value": null
+            }
+          },
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "answers to another card, or not in a way the card allows, are refused before they are sent",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-9",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ],
+        "as": "call"
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "skipped"
+          }
+        ],
+        "as": "skip"
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "something_else",
+                "text": "Winter"
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "answered",
+                "value": "Us"
+              }
+            ]
+          }
+        ],
+        "as": "own"
+      },
+      {
+        "expect": {
+          "results": {
+            "call": {
+              "value": {
+                "issues": [
+                  {
+                    "code": "wrong_call"
+                  }
+                ]
+              }
+            },
+            "skip": {
+              "value": {
+                "issues": [
+                  {
+                    "code": "skip_not_allowed"
+                  }
+                ]
+              }
+            },
+            "own": {
+              "value": {
+                "issues": [
+                  {
+                    "questionId": "when",
+                    "code": "not_allowed"
+                  }
+                ]
+              }
+            }
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "asked": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the card shows while the reply runs, and answers given then wait for its end",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "Meanwhile, flights."
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streaming": true,
+            "asked": {
+              "callId": "call-1"
+            }
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null,
+            "pendingMessages": [
+              {
+                "kind": "queue",
+                "draft": {
+                  "answers": {
+                    "callId": "call-1",
+                    "status": "answered",
+                    "answers": [
+                      {
+                        "questionId": "when",
+                        "kind": "select",
+                        "mode": "answered",
+                        "value": ["fall"]
+                      },
+                      {
+                        "questionId": "who",
+                        "kind": "textarea",
+                        "mode": "agent_decides"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "answers": {
+                      "callId": "call-1",
+                      "status": "answered",
+                      "answers": [
+                        {
+                          "questionId": "when",
+                          "kind": "select",
+                          "mode": "answered",
+                          "value": ["fall"]
+                        },
+                        {
+                          "questionId": "who",
+                          "kind": "textarea",
+                          "mode": "agent_decides"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "$absent": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [],
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "answers that wait cannot be edited into the composer",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "Meanwhile, flights."
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "do": "edit",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "",
+            "pendingMessages": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a hold on sends holds no answers: the host asked for them",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "Meanwhile, flights."
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "held": {
+              "message": "No messages left today."
+            }
+          }
+        ]
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "queue"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "answers": {
+                      "callId": "call-1",
+                      "status": "answered",
+                      "answers": [
+                        {
+                          "questionId": "when",
+                          "kind": "select",
+                          "mode": "answered",
+                          "value": ["fall"]
+                        },
+                        {
+                          "questionId": "who",
+                          "kind": "textarea",
+                          "mode": "agent_decides"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "$absent": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "held": {
+              "message": "No messages left today."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "answers given while a kept reply runs steer it, and land in the reply that asked",
+    "chat": {
+      "iface": "askingHosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": {
+              "$any": true
+            },
+            "streaming": true
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          },
+          "sent": {
+            "steer": [
+              {
+                "body": {
+                  "input": {
+                    "answers": {
+                      "callId": "call-1",
+                      "status": "answered",
+                      "answers": [
+                        {
+                          "questionId": "when",
+                          "kind": "select",
+                          "mode": "answered",
+                          "value": ["fall"]
+                        },
+                        {
+                          "questionId": "who",
+                          "kind": "textarea",
+                          "mode": "agent_decides"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ],
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "steer",
+        "json": {}
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "stage",
+            "stage": "post_tool",
+            "injected": [
+              {
+                "id": {
+                  "$from": "sent.steer.0.body.id"
+                },
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "When? Fall"
+                  }
+                ],
+                "answers": {
+                  "callId": "call-1",
+                  "status": "answered",
+                  "answers": [
+                    {
+                      "questionId": "when",
+                      "kind": "select",
+                      "mode": "answered",
+                      "value": ["fall"]
+                    },
+                    {
+                      "questionId": "who",
+                      "kind": "textarea",
+                      "mode": "agent_decides"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Fall it is."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "Plan a trip"
+            },
+            {
+              "id": "a1",
+              "kind": "user-text",
+              "text": "When? Fall",
+              "answers": {
+                "callId": "call-1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "when",
+                    "kind": "select",
+                    "mode": "answered",
+                    "value": ["fall"]
+                  },
+                  {
+                    "questionId": "who",
+                    "kind": "textarea",
+                    "mode": "agent_decides"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "Fall it is."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [],
+            "outgoing": [],
+            "asked": null
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "answers the host never takes stay Not sent, the card opens again, and Retry, not Edit, sends them",
+    "chat": {
+      "iface": "askingHosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "Plan a trip"
+            },
+            {
+              "id": "w1",
+              "kind": "tool",
+              "tool": {
+                "callId": "call-1",
+                "name": "ask_user_question",
+                "at": 1,
+                "phase": "complete",
+                "arguments": {},
+                "output": {
+                  "status": "awaiting_user_input",
+                  "kind": "questions",
+                  "prompt": "Your trip",
+                  "card": {
+                    "title": "Your trip",
+                    "questions": [
+                      {
+                        "id": "when",
+                        "kind": "select",
+                        "label": "When?",
+                        "options": [
+                          {
+                            "id": "spring",
+                            "label": "Spring"
+                          },
+                          {
+                            "id": "fall",
+                            "label": "Fall"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "who",
+                        "kind": "textarea",
+                        "label": "Who comes?"
+                      }
+                    ]
+                  },
+                  "allows": {
+                    "agentDecides": true,
+                    "somethingElse": false,
+                    "skip": false
+                  }
+                }
+              }
+            },
+            {
+              "id": "c1",
+              "kind": "client-renderable",
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": {
+              "callId": "call-1"
+            }
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "callId": "call-1",
+            "status": "answered",
+            "answers": [
+              {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "draft": {
+                  "answers": {
+                    "callId": "call-1",
+                    "status": "answered",
+                    "answers": [
+                      {
+                        "questionId": "when",
+                        "kind": "select",
+                        "mode": "answered",
+                        "value": ["fall"]
+                      },
+                      {
+                        "questionId": "who",
+                        "kind": "textarea",
+                        "mode": "agent_decides"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "asked": {
+              "callId": "call-1"
+            }
+          }
+        }
+      },
+      {
+        "do": "edit",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": {
+              "$size": 1
+            },
+            "draftText": ""
+          }
+        }
+      },
+      {
+        "do": "retry",
+        "args": [
+          {
+            "$from": "state.outgoing.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          },
+          "sent": {
+            "turn": [
+              {},
+              {},
+              {
+                "body": {
+                  "input": {
+                    "answers": {
+                      "callId": "call-1",
+                      "status": "answered",
+                      "answers": [
+                        {
+                          "questionId": "when",
+                          "kind": "select",
+                          "mode": "answered",
+                          "value": ["fall"]
+                        },
+                        {
+                          "questionId": "who",
+                          "kind": "textarea",
+                          "mode": "agent_decides"
+                        }
+                      ]
+                    },
+                    "text": {
+                      "$absent": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [],
+            "asked": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "words said instead of answers close the card",
+    "chat": {
+      "iface": "asking"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "sendText",
+        "args": ["Never mind"]
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a card left open is still open after the app is opened again",
+    "chat": {
+      "iface": "askingHosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "arguments": {},
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "ask_user_question",
+            "content": {
+              "status": "awaiting_user_input",
+              "kind": "questions",
+              "prompt": "Your trip",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              },
+              "allows": {
+                "agentDecides": true,
+                "somethingElse": false,
+                "skip": false
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "Plan a trip"
+            },
+            {
+              "id": "w1",
+              "kind": "tool",
+              "tool": {
+                "callId": "call-1",
+                "name": "ask_user_question",
+                "at": 1,
+                "phase": "complete",
+                "arguments": {},
+                "output": {
+                  "status": "awaiting_user_input",
+                  "kind": "questions",
+                  "prompt": "Your trip",
+                  "card": {
+                    "title": "Your trip",
+                    "questions": [
+                      {
+                        "id": "when",
+                        "kind": "select",
+                        "label": "When?",
+                        "options": [
+                          {
+                            "id": "spring",
+                            "label": "Spring"
+                          },
+                          {
+                            "id": "fall",
+                            "label": "Fall"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "who",
+                        "kind": "textarea",
+                        "label": "Who comes?"
+                      }
+                    ]
+                  },
+                  "allows": {
+                    "agentDecides": true,
+                    "somethingElse": false,
+                    "skip": false
+                  }
+                }
+              }
+            },
+            {
+              "id": "c1",
+              "kind": "client-renderable",
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "reload": {
+          "conversation": "ref-1"
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "Plan a trip"
+            },
+            {
+              "id": "w1",
+              "kind": "tool",
+              "tool": {
+                "callId": "call-1",
+                "name": "ask_user_question",
+                "at": 1,
+                "phase": "complete",
+                "arguments": {},
+                "output": {
+                  "status": "awaiting_user_input",
+                  "kind": "questions",
+                  "prompt": "Your trip",
+                  "card": {
+                    "title": "Your trip",
+                    "questions": [
+                      {
+                        "id": "when",
+                        "kind": "select",
+                        "label": "When?",
+                        "options": [
+                          {
+                            "id": "spring",
+                            "label": "Spring"
+                          },
+                          {
+                            "id": "fall",
+                            "label": "Fall"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "who",
+                        "kind": "textarea",
+                        "label": "Who comes?"
+                      }
+                    ]
+                  },
+                  "allows": {
+                    "agentDecides": true,
+                    "somethingElse": false,
+                    "skip": false
+                  }
+                }
+              }
+            },
+            {
+              "id": "c1",
+              "kind": "client-renderable",
+              "callId": "call-1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Your trip",
+                "card": {
+                  "title": "Your trip",
+                  "questions": [
+                    {
+                      "id": "when",
+                      "kind": "select",
+                      "label": "When?",
+                      "options": [
+                        {
+                          "id": "spring",
+                          "label": "Spring"
+                        },
+                        {
+                          "id": "fall",
+                          "label": "Fall"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "who",
+                      "kind": "textarea",
+                      "label": "Who comes?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": false,
+                  "skip": false
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "asked": {
+              "callId": "call-1",
+              "card": {
+                "title": "Your trip",
+                "questions": [
+                  {
+                    "id": "when",
+                    "kind": "select",
+                    "label": "When?",
+                    "options": [
+                      {
+                        "id": "spring",
+                        "label": "Spring"
+                      },
+                      {
+                        "id": "fall",
+                        "label": "Fall"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "who",
+                    "kind": "textarea",
+                    "label": "Who comes?"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+]

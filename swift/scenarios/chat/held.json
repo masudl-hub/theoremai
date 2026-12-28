@@ -1,0 +1,553 @@
+[
+  {
+    "name": "a chat the host holds sends nothing: its words and files stay, and only a stash is taken",
+    "chat": {
+      "iface": "photos",
+      "held": {
+        "message": "You have no messages left today."
+      }
+    },
+    "files": {
+      "leaf": {
+        "name": "leaf.png",
+        "type": "image/png",
+        "text": "png"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": "leaf"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "do": "enqueue",
+        "args": ["queue"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "do": "sendNow"
+      },
+      {
+        "do": "sendText",
+        "args": ["From a button"],
+        "as": "button"
+      },
+      {
+        "expect": {
+          "sent": {},
+          "results": {
+            "button": {
+              "value": null
+            }
+          },
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            },
+            "outgoing": [],
+            "draftText": "My orchid has spots",
+            "pendingFiles": [
+              {
+                "$file": "leaf"
+              }
+            ],
+            "pendingMessages": []
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "args": ["stash"]
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "each send a hold keeps back gives the hold again, so words the person hid show again",
+    "chat": {
+      "iface": "hosted",
+      "held": {
+        "message": "You have no messages left today."
+      },
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1,
+          "failure": {
+            "error": "Orchid could not be reached.",
+            "errorKind": "unavailable"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "again": [],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "sendNow"
+      },
+      {
+        "expect": {
+          "again": [],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["My orchid has spots"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "args": ["queue"]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "sendNow"
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["From a button"]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "retry",
+        "args": ["kept-1"]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "args": ["stash"]
+      },
+      {
+        "expect": {
+          "again": [],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "queuePending",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "sendNow",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "do": "pend",
+        "args": [
+          {
+            "id": "asked",
+            "kind": "queue",
+            "draft": {
+              "text": "Asked"
+            },
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ]
+      },
+      {
+        "expect": {
+          "again": ["held"],
+          "state": {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {}
+        }
+      }
+    ]
+  },
+  {
+    "name": "while the host holds sends, a Not sent message stays Not sent on Retry, and Edit still takes it back",
+    "chat": {
+      "iface": "hosted",
+      "held": {
+        "message": "You have no messages left today."
+      },
+      "initialNotSent": [
+        {
+          "id": "kept-1",
+          "draft": {
+            "text": "Still here?"
+          },
+          "at": 1,
+          "failure": {
+            "error": "Orchid could not be reached.",
+            "errorKind": "unavailable"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "retry",
+        "args": ["kept-1"]
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "edit",
+        "args": ["kept-1"]
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [],
+            "draftText": "Still here?"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a hold stashes what waited to send, and nothing sends on its own once it lifts",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "together": [
+          {
+            "do": "setPendingMessages",
+            "args": [
+              [
+                {
+                  "id": "q-1",
+                  "kind": "queue",
+                  "draft": {
+                    "text": "Queued"
+                  },
+                  "createdAt": 1,
+                  "updatedAt": 1
+                }
+              ]
+            ]
+          },
+          {
+            "do": "update",
+            "args": [
+              {
+                "held": {
+                  "message": "You have no messages left today."
+                }
+              }
+            ]
+          },
+          {
+            "do": "pend",
+            "args": [
+              {
+                "id": "asked",
+                "kind": "queue",
+                "draft": {
+                  "text": "Asked"
+                },
+                "createdAt": 1,
+                "updatedAt": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              },
+              {
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "queuePending",
+        "args": ["q-1"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              },
+              {
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "held": null
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "held": null
+          }
+        }
+      },
+      {
+        "do": "queuePending",
+        "args": ["q-1"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "text": "Queued"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that ends while the host holds sends sends nothing it queued",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan a trip"]
+      },
+      {
+        "do": "pend",
+        "args": [
+          {
+            "id": "b",
+            "kind": "queue",
+            "draft": {
+              "text": "Before"
+            },
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "held": {
+              "message": "You have no messages left today."
+            }
+          }
+        ]
+      },
+      {
+        "do": "pend",
+        "args": [
+          {
+            "id": "d",
+            "kind": "queue",
+            "draft": {
+              "text": "During"
+            },
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "pendingMessages": [
+              {
+                "id": "b",
+                "kind": "stash"
+              },
+              {
+                "id": "d",
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

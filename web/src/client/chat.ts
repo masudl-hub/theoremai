@@ -1044,6 +1044,8 @@ class Chat implements ChatController {
 
   submit = async (): Promise<void> => {
     if (this.#keepsBack(this.#hasDraft())) return;
+    // why: With no interface yet nothing can be sent, so the message stays in the composer.
+    if (!this.#options.iface) return;
     // why: A wake runs before its reply shows, so the phase can read idle while a run is out; the message waits behind it.
     if (this.#state.phase !== 'idle' || this.#busy) {
       await this.enqueue('queue');
@@ -1713,7 +1715,7 @@ class Chat implements ChatController {
   /** Sends the next queued message once the chat is idle, when the run that ended allowed it. */
   #drain(): void {
     // why: Held, only answers stay queued (`holds`): the rest is stashed, and the person sends it.
-    if (this.#state.phase !== 'idle' || !this.#drainArmed) return;
+    if (this.#state.phase !== 'idle' || !this.#drainArmed || !this.#options.iface) return;
     // why: A steer whose request is out may be refused, and then it is the next to send.
     if (this.#steering.size > 0) return;
     this.#drainArmed = false;

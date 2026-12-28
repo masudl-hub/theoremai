@@ -1,0 +1,1055 @@
+[
+  {
+    "name": "a sent message carries its refs, and its text is written by the app",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["Compare #doc-7 now"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-7"
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "text": "Compare #doc-7 now",
+                    "parts": [
+                      {
+                        "type": "text",
+                        "text": "Compare "
+                      },
+                      {
+                        "type": "ref",
+                        "kind": "document",
+                        "id": "doc-7"
+                      },
+                      {
+                        "type": "text",
+                        "text": " now"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "draftParts": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "user-text",
+                "text": "Compare #doc-7 now",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Compare "
+                  },
+                  {
+                    "type": "ref",
+                    "kind": "document",
+                    "id": "doc-7"
+                  },
+                  {
+                    "type": "text",
+                    "text": " now"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "typing without a ref drops the parts, and new text alone does too",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["plain"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "plain"
+            }
+          ]
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftParts": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Compare #doc-7 now"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-7"
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftParts": [
+              {
+                "type": "text",
+                "text": "Compare "
+              },
+              {
+                "type": "ref",
+                "kind": "document",
+                "id": "doc-7"
+              },
+              {
+                "type": "text",
+                "text": " now"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["rewritten"]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftParts": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a queued message keeps its refs until it is sent",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["first"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Compare #doc-7 now"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-7"
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "draft": {
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "Compare "
+                    },
+                    {
+                      "type": "ref",
+                      "kind": "document",
+                      "id": "doc-7"
+                    },
+                    {
+                      "type": "text",
+                      "text": " now"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "parts": [
+                      {
+                        "type": "text",
+                        "text": "Compare "
+                      },
+                      {
+                        "type": "ref",
+                        "kind": "document",
+                        "id": "doc-7"
+                      },
+                      {
+                        "type": "text",
+                        "text": " now"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stash is restored with its refs, and stashes the refs it replaces",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "setDraftText",
+        "args": ["Compare #doc-7 now"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-7"
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "enqueue",
+        "args": ["stash"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["#doc-9"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-9"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "restorePending",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "Compare #doc-7 now",
+            "draftParts": [
+              {
+                "type": "text",
+                "text": "Compare "
+              },
+              {
+                "type": "ref",
+                "kind": "document",
+                "id": "doc-7"
+              },
+              {
+                "type": "text",
+                "text": " now"
+              }
+            ],
+            "pendingMessages": [
+              {
+                "draft": {
+                  "parts": [
+                    {
+                      "type": "ref",
+                      "kind": "document",
+                      "id": "doc-9"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer carries its refs, and the message that lands keeps them",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["first"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Compare #doc-7 now"]
+      },
+      {
+        "do": "setDraftParts",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "ref",
+              "kind": "document",
+              "id": "doc-7"
+            },
+            {
+              "type": "text",
+              "text": " now"
+            }
+          ]
+        ]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "steer": [
+              {
+                "body": {
+                  "input": {
+                    "parts": [
+                      {
+                        "type": "text",
+                        "text": "Compare "
+                      },
+                      {
+                        "type": "ref",
+                        "kind": "document",
+                        "id": "doc-7"
+                      },
+                      {
+                        "type": "text",
+                        "text": " now"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "steer",
+        "json": {}
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "stage",
+            "stage": "post_tool",
+            "injected": [
+              {
+                "id": {
+                  "$from": "state.pendingMessages.0.id"
+                },
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Compare #doc-7 now"
+                  }
+                ],
+                "userParts": [
+                  {
+                    "type": "text",
+                    "text": "Compare "
+                  },
+                  {
+                    "type": "ref",
+                    "kind": "document",
+                    "id": "doc-7"
+                  },
+                  {
+                    "type": "text",
+                    "text": " now"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "first"], ["user-text", "Compare #doc-7 now"], ["text", "ok"]],
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "pendingMessages": [],
+            "blocks": {
+              "$has": {
+                "text": "Compare #doc-7 now",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Compare "
+                  },
+                  {
+                    "type": "ref",
+                    "kind": "document",
+                    "id": "doc-7"
+                  },
+                  {
+                    "type": "text",
+                    "text": " now"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer still on its way when the reply ends shows once, and is not sent again",
+    "chat": {
+      "iface": "text",
+      "refText": {
+        "doc-7": "#doc-7",
+        "doc-9": "#doc-9"
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "do": "pend",
+        "args": [
+          {
+            "id": "s-1",
+            "kind": "steer",
+            "draft": {
+              "text": "go north"
+            },
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Done"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "steer",
+        "status": 400,
+        "json": {
+          "error": "Ended.",
+          "errorKind": "request",
+          "errorCopy": {
+            "key": "session.turn_ended"
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "id": "s-1"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Going"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "pendingMessages": []
+          },
+          "said": [
+            ["user-text", "hello"],
+            ["text", "Done"],
+            ["user-text", "go north"],
+            ["text", "Going"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refused steer shows the words of the host, is sent once the reply ends, and stays Not sent when refused again",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["second"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["third"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "host": "steer",
+        "status": 400,
+        "json": {
+          "error": "You cannot use Q3.",
+          "errorKind": "request",
+          "errorCopy": {
+            "key": "reason.not_allowed",
+            "params": {
+              "name": "Q3"
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "error": "You cannot use Q3."
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": []
+        }
+      },
+      {
+        "host": "turn",
+        "status": 400,
+        "json": {
+          "error": "You cannot use Q3.",
+          "errorKind": "request"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "",
+            "pendingMessages": [],
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "draft": {
+                  "text": "third"
+                },
+                "failure": {
+                  "error": "You cannot use Q3."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer the host saved never sends again, and leaves once a reply reads it",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["first"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["second"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "host": "steer",
+        "json": {
+          "saved": {
+            "conversation": "ref-1",
+            "landsAs": ["s-1"]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "steer",
+                "saved": {
+                  "landsAs": ["s-1"]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Sure."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          },
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true,
+            "landsAs": ["s-1"]
+          },
+          {
+            "type": "text",
+            "text": "And."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "first"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "Sure."
+            },
+            {
+              "id": "s-1",
+              "kind": "user-text",
+              "text": "second"
+            },
+            {
+              "id": "t2",
+              "kind": "text",
+              "text": "And."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [
+            ["user-text", "first"],
+            ["text", "Sure."],
+            ["user-text", "second"],
+            ["text", "And."]
+          ],
+          "state": {
+            "pendingMessages": []
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message the host saved while another reply holds the conversation waits in the pending list until a reply reads it",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["hello"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "landsAs": ["h-1"],
+            "posted": true,
+            "waits": true
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 9000,
+            "prompt": [
+              {
+                "id": "u1",
+                "kind": "user-text",
+                "text": "ask"
+              }
+            ],
+            "heldUntil": 1767225660000
+          },
+          "notify": {},
+          "follow": true
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "",
+            "runningElsewhere": {
+              "$any": true
+            },
+            "pendingMessages": [
+              {
+                "draft": {
+                  "text": "hello"
+                },
+                "saved": {
+                  "landsAs": ["h-1"]
+                }
+              }
+            ]
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "follow",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Read both."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "h-1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "Read both."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "Read both."]],
+          "state": {
+            "pendingMessages": [],
+            "outgoing": []
+          },
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+]

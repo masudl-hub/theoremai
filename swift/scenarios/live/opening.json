@@ -1,0 +1,1130 @@
+[
+  {
+    "name": "a call opens with its options, context and host message, and a changed context follows once",
+    "live": {
+      "voiceIngress": false,
+      "openMessage": {
+        "type": "draft"
+      },
+      "options": {
+        "language": "fr"
+      },
+      "context": {
+        "page": "/docs"
+      },
+      "model": "fast",
+      "effort": "low"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "expect": {
+          "status": "connecting",
+          "phase": "socket",
+          "sent": []
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "type": "open",
+              "options": {
+                "language": "fr"
+              },
+              "context": {
+                "page": "/docs"
+              },
+              "host": {
+                "type": "draft"
+              },
+              "model": "fast",
+              "effort": "low",
+              "wire": {
+                "$absent": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "do": "setContext",
+        "args": [
+          {
+            "page": "/api"
+          }
+        ]
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "phase": null,
+          "sent": [
+            {},
+            {
+              "type": "context",
+              "context": {
+                "page": "/api"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "do": "setContext",
+        "args": [
+          {
+            "page": "/api"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 2
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "text",
+              "text": "hello"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the default relay is on the page's own host, with the profile",
+    "live": {
+      "voiceIngress": false,
+      "profile": "voice agent"
+    },
+    "device": {
+      "socket": "default"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "expect": {
+          "sockets": [
+            {
+              "url": "wss://orchid.test/api/live/relay?profile=voice%20agent"
+            }
+          ]
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a page with no TLS opens its relay with none",
+    "live": {
+      "voiceIngress": false
+    },
+    "device": {
+      "socket": "default",
+      "location": {
+        "protocol": "http:",
+        "host": "localhost:3000"
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "expect": {
+          "sockets": [
+            {
+              "url": "ws://localhost:3000/api/live/relay"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app opens the relay it names, and tells the wire it speaks",
+    "live": {
+      "voiceIngress": false,
+      "relayUrl": "wss://relay.test/live",
+      "sendWireVersion": true
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sockets": [
+            {
+              "url": "wss://relay.test/live",
+              "reconnect": false
+            }
+          ],
+          "sent": [
+            {
+              "type": "open",
+              "wire": {
+                "$any": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call asks for the microphone once the session is ready, and listens once it has it",
+    "live": {},
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "opens": "running"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "sessionId": "s-1",
+              "profile": "p"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "connecting",
+          "phase": "microphone",
+          "told": {
+            "onSessionReady": [
+              {
+                "sessionId": "s-1",
+                "profile": "p"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "phase": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refused microphone fails the call, and says what to do",
+    "live": {},
+    "device": {
+      "microphone": {
+        "refused": "NotAllowedError"
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onError": [
+              {
+                "kind": "auth",
+                "copy": {
+                  "key": "voice.permission"
+                }
+              }
+            ],
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "auth"
+                }
+              }
+            ]
+          },
+          "sockets": [
+            {
+              "closed": {}
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a device with no microphone fails the call as unavailable",
+    "live": {},
+    "device": {
+      "microphone": {
+        "refused": "NotFoundError"
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onError": [
+              {
+                "kind": "internal",
+                "copy": {
+                  "key": "voice.unavailable"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call that never gets ready fails after its timeout",
+    "live": {
+      "voiceIngress": false,
+      "connectTimeoutMs": 3000
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "clock": 2999
+      },
+      {
+        "expect": {
+          "status": "connecting"
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onError": [
+              {
+                "kind": "timeout"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the connect timeout is 20 seconds unless set",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "clock": 19999
+      },
+      {
+        "expect": {
+          "status": "connecting"
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "status": "error"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call that is up does not time out",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a socket that breaks before it is ready fails the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "breaks"
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onError": [
+              {
+                "kind": "network"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a socket that closes before it is ready fails the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "network"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call ended before it connects ends once, as cancelled",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ],
+            "onError": {
+              "$absent": true
+            }
+          },
+          "sockets": [
+            {
+              "closed": {
+                "code": 1000
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a hang-up while the microphone is asked for leaves no call behind",
+    "why": "The microphone stays on after the person hung up.",
+    "live": {},
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ]
+          },
+          "device": {
+            "$last": {
+              "microphone": "stops"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a microphone refused after the hang-up is no failure of the call that ended",
+    "live": {},
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "settle": "microphone",
+        "fail": "NotAllowedError"
+      },
+      {
+        "expect": {
+          "status": "disconnected",
+          "told": {
+            "onError": {
+              "$absent": true
+            },
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call made while the last one's microphone is still asked for gets its own",
+    "live": {},
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Old",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "disconnect"
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "connecting",
+          "phase": "microphone",
+          "device": {
+            "$last": {
+              "microphone": "stops"
+            }
+          },
+          "told": {
+            "onTranscript": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "listening"
+        }
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 2
+          },
+          "told": {
+            "onTranscript": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a microphone given after the call timed out is let go",
+    "live": {
+      "voiceIngress": true,
+      "connectTimeoutMs": 3000
+    },
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "clock": 3000
+      },
+      {
+        "expect": {
+          "status": "error"
+        }
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "status": "error",
+          "device": {
+            "$last": {
+              "microphone": "stops"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app may take time to give a socket, and is asked again at each reconnect",
+    "live": {
+      "voiceIngress": false
+    },
+    "device": {
+      "socket": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "expect": {
+          "sockets": []
+        }
+      },
+      {
+        "settle": "socket"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "status": "reconnecting"
+        }
+      },
+      {
+        "settle": "socket"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 2
+          },
+          "status": "listening"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a socket that comes after its open was given up is closed, never used",
+    "live": {
+      "voiceIngress": false,
+      "connectTimeoutMs": 1000
+    },
+    "device": {
+      "socket": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "expect": {
+          "status": "error"
+        }
+      },
+      {
+        "settle": "socket"
+      },
+      {
+        "expect": {
+          "sockets": [
+            {
+              "sent": [],
+              "closed": {}
+            }
+          ],
+          "status": "error"
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app that cannot give a socket fails the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "device": {
+      "socket": "waits"
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "settle": "socket",
+        "fail": "Offline"
+      },
+      {
+        "expect": {
+          "status": "error",
+          "told": {
+            "onError": [
+              {
+                "kind": "internal"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a setting no timer or microphone can hold is a config error",
+    "live": {
+      "voiceIngress": false,
+      "reconnectDelaysMs": [500, -1]
+    },
+    "steps": [
+      {
+        "do": "connect",
+        "as": "c"
+      },
+      {
+        "expect": {
+          "results": {
+            "c": {
+              "failed": {
+                "kind": "config"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a loudness over 1 is a config error",
+    "live": {
+      "voiceIngress": false,
+      "audio": {
+        "bargeInRms": 2
+      }
+    },
+    "steps": [
+      {
+        "do": "connect",
+        "as": "c"
+      },
+      {
+        "expect": {
+          "results": {
+            "c": {
+              "failed": {
+                "kind": "config"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a camera frame goes to the open call only",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "sendVideo",
+        "args": ["AAAA"],
+        "as": "a"
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "do": "sendVideo",
+        "args": ["AAAA"],
+        "as": "b"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "sendVideo",
+        "args": ["BBBB"],
+        "as": "d"
+      },
+      {
+        "do": "sendVideo",
+        "args": ["CCCC", "image/png"]
+      },
+      {
+        "expect": {
+          "results": {
+            "a": {
+              "value": false
+            },
+            "b": {
+              "value": false
+            },
+            "d": {
+              "value": true
+            }
+          },
+          "sent": [
+            {},
+            {
+              "type": "video",
+              "data": "BBBB",
+              "mimeType": "image/jpeg"
+            },
+            {
+              "type": "video",
+              "data": "CCCC",
+              "mimeType": "image/png"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "text said before the call is up goes nowhere, with no failure",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["early"]
+      },
+      {
+        "do": "connect"
+      },
+      {
+        "do": "sendText",
+        "args": ["early"]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "told": {
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  }
+]

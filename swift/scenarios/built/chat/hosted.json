@@ -1,0 +1,110 @@
+{
+"a host that keeps the conversation is drawn from its ref once the reply ends": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000001","draft":{"text":"Hello"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000003","kind":"user-text","text":"Hello"}],"status":"sending"}],"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"Hello"}}}]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Hello"}],"chatStarted":true,"outgoing":[],"delivery":"sent","streaming":true},"told":[{"onConversationChange":"ref-1"}]},
+{},
+{"state":{"phase":"idle","delivery":"read","streaming":false},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}]},
+{},
+{},
+{}
+],
+"a resumed conversation is drawn from the view the app already has": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"u9","kind":"user-text","text":"Earlier"}],"earlier":"none","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000001","draft":{"text":"And now"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000003","kind":"user-text","text":"And now"}],"status":"sending"}],"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"And now"}}}]},
+{}
+],
+"a chat loads older pages in front of the newest, then knows the start": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"user-4","kind":"user-text","text":"message 4"},{"id":"text-4","kind":"text","text":"answer 4"},{"id":"user-5","kind":"user-text","text":"message 5"},{"id":"text-5","kind":"text","text":"answer 5"}],"earlier":"more","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-3"}}]},
+{},
+{"state":{"blocks":[{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"},{"id":"user-3","kind":"user-text","text":"message 3"},{"id":"text-3","kind":"text","text":"answer 3"},{"id":"user-4","kind":"user-text","text":"message 4"},{"id":"text-4","kind":"text","text":"answer 4"},{"id":"user-5","kind":"user-text","text":"message 5"},{"id":"text-5","kind":"text","text":"answer 5"}],"earlier":"more"}},
+{},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-1"}}]},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"},{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"},{"id":"user-3","kind":"user-text","text":"message 3"},{"id":"text-3","kind":"text","text":"answer 3"},{"id":"user-4","kind":"user-text","text":"message 4"},{"id":"text-4","kind":"text","text":"answer 4"},{"id":"user-5","kind":"user-text","text":"message 5"},{"id":"text-5","kind":"text","text":"answer 5"}],"earlier":"none"}},
+{},
+{},
+{}
+],
+"an older page that fails leaves the older blocks to load again, with no error": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"}],"earlier":"more","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-0"}}]},
+{"state":{"earlier":"more"}},
+{},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-0"}}]},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"}],"earlier":"none"}},
+{}
+],
+"a newer page drawn over loaded older ones keeps them and their ids": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"},{"id":"user-3","kind":"user-text","text":"message 3"},{"id":"text-3","kind":"text","text":"answer 3"}],"earlier":"more","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-1"}}]},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"},{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"},{"id":"user-3","kind":"user-text","text":"message 3"},{"id":"text-3","kind":"text","text":"answer 3"}],"earlier":"none"}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"},{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"},{"id":"user-3","kind":"user-text","text":"message 3"},{"id":"text-3","kind":"text","text":"answer 3"},{"id":"user-4","kind":"user-text","text":"message 4"},{"id":"text-4","kind":"text","text":"answer 4"}]}},
+{}
+],
+"a branch names the cut by the host block it keeps last, in a loaded older page": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"}],"earlier":"more","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"earlier":"loading"},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","before":"text-1"}}]},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"},{"id":"user-2","kind":"user-text","text":"message 2"},{"id":"text-2","kind":"text","text":"answer 2"}],"earlier":"none"}},
+{"sent":[{"route":"rewind","method":"POST","path":"/api/theorem/rewind","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","after":"text-0"}}]},
+{},
+{"state":{"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"}]},"told":[{"onConversationChange":"ref-2"}]},
+{},
+{"sent":[{"route":"rewind","method":"POST","path":"/api/theorem/rewind","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-2","after":null}}]},
+{}
+],
+"a branch the host refuses says why and changes nothing": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[{"id":"user-0","kind":"user-text","text":"message 0"},{"id":"text-0","kind":"text","text":"answer 0"},{"id":"user-1","kind":"user-text","text":"message 1"},{"id":"text-1","kind":"text","text":"answer 1"}],"earlier":"none","streamBlocks":[],"chatStarted":true,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"rewind","method":"POST","path":"/api/theorem/rewind","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","after":"text-0"}}]},
+{"state":{"failure":{"error":"Not here.","errorKind":"request","errorInternal":"HTTP 400"}}},
+{}
+],
+"a branch of a chat the app keeps cuts it at once, and the next turn sends what is left": [
+{"state":{"iface":{"$iface":"text"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"}],"chatStarted":true,"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"One"}}}]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"},{"id":"turn-1","kind":"text","text":"First"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000}],"phase":"idle","delivery":"read","streaming":false},"told":[{"onTurnEvent":{"type":"text","text":"First"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"},{"id":"turn-1","kind":"text","text":"First"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000},{"id":"user-00000000-0000-4000-8000-000000000008","kind":"user-text","text":"Two"}],"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000006","id":"00000000-0000-4000-8000-000000000005","effort":"normal","input":{"text":"Two"}}}]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"},{"id":"turn-1","kind":"text","text":"First"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000},{"id":"user-00000000-0000-4000-8000-000000000008","kind":"user-text","text":"Two"},{"id":"turn-1","kind":"text","text":"Second"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000}],"phase":"idle","delivery":"read","streaming":false},"told":[{"onTurnEvent":{"type":"text","text":"Second"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}]},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"},{"id":"turn-1","kind":"text","text":"First"}],"session":{"history":[{"role":"user","content":"One"},{"role":"assistant","content":"First"}],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null}},
+{},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"One"},{"id":"turn-1","kind":"text","text":"First"},{"id":"user-00000000-0000-4000-8000-00000000000c","kind":"user-text","text":"Three"}],"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-00000000000a","id":"00000000-0000-4000-8000-000000000009","effort":"normal","input":{"text":"Three"}}}]},
+{}
+],
+"a resumed conversation is read from the host once someone follows the chat": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{},
+{"state":{"blocks":[{"id":"u5","kind":"user-text","text":"Before"}],"chatStarted":true},"heard":2},
+{}
+],
+"a resumed conversation the host lost starts a new one, with no error": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"told":[{"onConversationChange":null}]},
+{},
+{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000001","draft":{"text":"Hi"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000003","kind":"user-text","text":"Hi"}],"status":"sending"}],"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"Hi"}}}],"heard":2},
+{}
+],
+"a resumed conversation that cannot be read says why, and is read again": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"failure":{"error":"Down.","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":1},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"blocks":[{"id":"u5","kind":"user-text","text":"Before"}],"chatStarted":true},"heard":1},
+{}
+],
+"reads asked for while one is out become one more read": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{},
+{"state":{"blocks":[{"id":"a","kind":"user-text","text":"Old"}],"chatStarted":true},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{},
+{"state":{"blocks":[{"id":"a","kind":"user-text","text":"New"}]}},
+{}
+]
+}

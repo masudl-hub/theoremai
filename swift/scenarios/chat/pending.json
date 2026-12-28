@@ -1,0 +1,891 @@
+[
+  {
+    "name": "a steer goes to the running turn by its id, and shows where the turn's stage lands it",
+    "chat": {
+      "iface": "text",
+      "initialText": "First"
+    },
+    "answers": {
+      "steer": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Also the lamp"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "steer"
+              }
+            ]
+          },
+          "sent": {
+            "steer": [
+              {
+                "body": {
+                  "turnId": {
+                    "$from": "sent.turn.0.body.turnId"
+                  },
+                  "id": {
+                    "$from": "state.pendingMessages.0.id"
+                  },
+                  "input": {
+                    "text": "Also the lamp"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Looking"
+          },
+          {
+            "type": "stage",
+            "stage": "post_tool",
+            "injected": [
+              {
+                "id": {
+                  "$from": "state.pendingMessages.0.id"
+                },
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Also the lamp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Noted"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "said": [
+            ["user-text", "First"],
+            ["text", "Looking"],
+            ["user-text", "Also the lamp"],
+            ["text", "Noted"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer the turn never took is the next message sent",
+    "chat": {
+      "iface": "text",
+      "initialText": "First"
+    },
+    "answers": {
+      "steer": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Late steer"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Done"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "text": "Late steer"
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer with no running turn says the turn ended, and waits at the front of the queue",
+    "chat": {
+      "iface": "text",
+      "initialText": "Steer at rest"
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "failure": {
+              "error": {
+                "$any": true
+              }
+            },
+            "pendingMessages": [
+              {
+                "kind": "queue"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message submitted while a reply streams is queued, and sent once the reply ends",
+    "chat": {
+      "iface": "text",
+      "initialText": "One"
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Two"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "queue"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "First reply"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "text": "Two"
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stash stays put; queued at idle, it sends",
+    "chat": {
+      "iface": "text",
+      "initialText": "Keep for later"
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "args": ["stash"]
+      },
+      {
+        "expect": {
+          "sent": {},
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "queuePending",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "text": "Keep for later"
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "send now stops the streaming reply where it stands, keeps what it said, then sends",
+    "chat": {
+      "iface": "text",
+      "initialText": "Long question"
+    },
+    "answers": {
+      "stop": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "The long answer starts"
+          }
+        ]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Never mind, this"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["queue"]
+      },
+      {
+        "do": "sendNow",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 1
+            },
+            "stop": [
+              {
+                "body": {
+                  "turnId": {
+                    "$from": "sent.turn.0.body.turnId"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "cancelled"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "text": "Never mind, this"
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Sure"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [
+            ["user-text", "Long question"],
+            ["text", "The long answer starts"],
+            ["user-text", "Never mind, this"],
+            ["text", "Sure"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a pending message moves among those of its kind",
+    "chat": {
+      "iface": "text",
+      "initialPending": [
+        {
+          "id": "a",
+          "kind": "queue",
+          "draft": {
+            "text": "a"
+          },
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "id": "b",
+          "kind": "queue",
+          "draft": {
+            "text": "b"
+          },
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "movePending",
+        "args": ["b", "up"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "id": "b"
+              },
+              {
+                "id": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "movePending",
+        "args": ["b", "up"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "id": "b"
+              },
+              {
+                "id": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "movePending",
+        "args": ["b", "down"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "restoring a pending message stashes what the composer holds first",
+    "chat": {
+      "iface": "text",
+      "initialText": "Stashed one"
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "args": ["stash"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Half typed"]
+      },
+      {
+        "do": "restorePending",
+        "args": [
+          {
+            "$from": "state.pendingMessages.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "draftText": "Stashed one",
+            "pendingMessages": [
+              {
+                "kind": "stash",
+                "draft": {
+                  "text": "Half typed"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop keeps what the reply said, and a queued message stays queued",
+    "chat": {
+      "iface": "text",
+      "initialText": "Plan a trip"
+    },
+    "answers": {
+      "stop": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Day one"
+          }
+        ]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["And a hotel"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "expect": {
+          "sent": {
+            "stop": [
+              {
+                "body": {
+                  "turnId": {
+                    "$from": "sent.turn.0.body.turnId"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "cancelled"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Plan a trip"], ["text", "Day one"]],
+          "sent": {
+            "turn": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "phase": "idle",
+            "pendingMessages": [
+              {
+                "kind": "queue"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop the host cannot make drops the stream",
+    "chat": {
+      "iface": "text",
+      "initialText": "Plan a trip"
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Day one"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "host": "stop",
+        "status": 400,
+        "json": {
+          "error": "Not running here.",
+          "errorKind": "request"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "streaming": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message queued on an idle chat sends",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "pend",
+        "args": [
+          {
+            "id": "q-1",
+            "kind": "queue",
+            "draft": {
+              "text": "Next"
+            },
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "id": "q-1"
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingMessages": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the menu does what its action says",
+    "chat": {
+      "iface": "text",
+      "initialText": "One"
+    },
+    "answers": {
+      "steer": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "menuAction",
+        "args": ["stash"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              }
+            ],
+            "draftText": ""
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Two"]
+      },
+      {
+        "do": "menuAction",
+        "args": ["send_now"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "text": "Two"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Three"]
+      },
+      {
+        "do": "menuAction",
+        "args": ["queue"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Four"]
+      },
+      {
+        "do": "menuAction",
+        "args": ["steer"]
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "steer"
+              },
+              {
+                "kind": "queue"
+              },
+              {
+                "kind": "stash"
+              }
+            ]
+          },
+          "sent": {
+            "steer": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a steer the host refuses shows why, and goes once the reply ends",
+    "chat": {
+      "iface": "text",
+      "initialText": "One"
+    },
+    "steps": [
+      {
+        "do": "submit"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Two"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["steer"]
+      },
+      {
+        "host": "steer",
+        "status": 400,
+        "json": {
+          "error": "Too late.",
+          "errorKind": "request"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "error": "Too late."
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Done"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {},
+              {
+                "body": {
+                  "input": {
+                    "text": "Two"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

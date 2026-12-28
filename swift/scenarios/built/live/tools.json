@@ -1,0 +1,182 @@
+{
+"a page tool answers its call, and any other call runs on the relay": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"search","callId":"s","arguments":{},"operationId":"op-s"}}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p"}}]},
+{},
+{"log":[{"told":"pageTool","value":{"name":"highlight","args":{"target":"title"},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":{"lit":true},"grantId":"g1"}}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"s","operationId":"op-s"}}]},
+{},
+{},
+{}
+],
+"a relay that starts each call is sent nothing until it sends a step": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"search","callId":"s","arguments":{},"operationId":"op-s"}}}]},
+{},
+{"log":[{"told":"pageTool","value":{"name":"highlight","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":{"lit":true},"grantId":"g1"}}]},
+{},
+{}
+],
+"a step for a call that no one made, or that ended, is a failure, and is not run": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"onError","value":{"name":"TheoremError","message":"the relay sent a step for call nobody, which the page is not waiting to answer","kind":"request"}}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","at":1,"phase":"complete","output":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"onError","value":{"name":"TheoremError","message":"the relay sent a step for call p, which the page is not waiting to answer","kind":"request"}}]},
+{}
+],
+"a step no one asked for is left alone when the page starts the calls": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{},
+{}
+],
+"a call whose tool the page lacks is answered with no answer": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
+{}
+],
+"a tool named as part of the language is not run": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"toString","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
+{}
+],
+"a page tool that throws answers with no answer": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"pageTool","value":{"name":"highlight","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
+{}
+],
+"a page tool that fails the call sends its failure, with no output": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"pageTool","value":{"name":"highlight","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","failed":{"code":"no_camera","message":"No camera."}}}]},
+{}
+],
+"a permission is asked with the arguments that will run, and an approval goes on": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{"a":1},"operationId":"op-p"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"p","toolName":"highlight","input":{"a":2},"gate":{"preparedArguments":{"a":2},"tool":"highlight","permission":"always_confirm","kind":"permission"}}}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","decision":"approve"}}]},
+{},
+{"log":[{"told":"pageTool","value":{"name":"highlight","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":{"lit":true},"grantId":"g1"}}]},
+{}
+],
+"a refused permission goes to the relay, and the page tool is not run": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"p","toolName":"highlight","input":{},"gate":{"tool":"highlight","permission":"always_confirm","kind":"permission"}}}]},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","decision":"deny"}}]},
+{},
+{}
+],
+"a call the model took back while its permission was open sends nothing": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"send","callId":"s","arguments":{},"operationId":"op-s"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"s","toolName":"send","input":{},"gate":{"tool":"send","permission":"always_confirm","kind":"permission"}}}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"send","callId":"s","at":1,"phase":"cancel","operationId":"op-s"}}}]},
+{},
+{}
+],
+"a sign-in sends the key the person typed once, with the approval": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"mail","callId":"s","arguments":{},"operationId":"op-s"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"s","toolName":"mail","input":{},"gate":{"tool":"mail","permission":"auto","kind":"auth","authChallenge":{"slot":"mail","authType":"api_key","service":"Mail","message":"Sign in to Mail."}}}}]},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"s","operationId":"op-s","decision":"approve","secret":"typed"}}]},
+{}
+],
+"an app with no way to ask refuses each permission": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"send","callId":"s","arguments":{},"operationId":"op-s"}}}]},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"s","operationId":"op-s","decision":"deny"}}]},
+{}
+],
+"two permissions are asked one at a time": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"two","callId":"b","arguments":{},"operationId":"op-b"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"a","toolName":"one","input":{},"gate":{"tool":"one","permission":"always_confirm","kind":"permission"}}}]},
+{},
+{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"a","operationId":"op-a","decision":"approve"}},{"told":"onGate","value":{"callId":"b","toolName":"two","input":{},"gate":{"tool":"two","permission":"always_confirm","kind":"permission"}}}]},
+{}
+],
+"a page tool runs at once while another call waits on its permission": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"onGate","value":{"callId":"a","toolName":"one","input":{},"gate":{"tool":"one","permission":"always_confirm","kind":"permission"}}},{"told":"pageTool","value":{"name":"highlight","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":{"lit":true},"grantId":"g1"}}]},
+{}
+],
+"a call the relay refuses is told as a failure, and the next call goes on": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"two","callId":"b","arguments":{},"operationId":"op-b"}}},{"socket":0,"sent":{"type":"executeTool","callId":"a","operationId":"op-a"}}]},
+{"log":[{"told":"onError","value":{"name":"TheoremStreamError","message":"Too late.","kind":"request","publicMessage":"Too late."}},{"socket":0,"sent":{"type":"executeTool","callId":"b","operationId":"op-b"}}]},
+{}
+],
+"calls that were made and cancelled together are not started": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","at":1,"phase":"cancel","operationId":"op-a"}}}]},
+{}
+],
+"a lost socket fails a call that waits on the relay": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"socket":0,"sent":{"type":"executeTool","callId":"a","operationId":"op-a"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live socket closed (1006)","kind":"network"}}},{"told":"onError","value":{"name":"TheoremError","message":"live session closed before call op-a settled","kind":"network"}}]},
+{}
+],
+"the app's own hang-up fails no call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"one","callId":"a","arguments":{},"operationId":"op-a"}}},{"socket":0,"sent":{"type":"executeTool","callId":"a","operationId":"op-a"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}]},
+{}
+],
+"what follows an answer runs once the relay has it, and never goes to the relay": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"go","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"pageTool","value":{"name":"go","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":1,"grantId":"g1"}}]},
+{},
+{"log":[{"told":"afterDelivered","value":null}]},
+{}
+],
+"what follows an answer does not run when the answer is lost": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"go","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"pageTool","value":{"name":"go","args":{},"callId":"p","operationId":"op-p"}},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","output":1,"grantId":"g1"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live socket closed (1006)","kind":"network"}}},{"told":"onError","value":{"name":"TheoremError","message":"live session closed before call op-p settled","kind":"network"}}]},
+{}
+],
+"an answer that comes after the call was hung up goes nowhere": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"go","callId":"p","arguments":{},"operationId":"op-p"}}}]},
+{"log":[{"told":"pageTool","value":{"name":"go","args":{},"callId":"p","operationId":"op-p"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{"code":1000}},{"told":"onStatusChange","value":"disconnected"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}]},
+{"log":[{"told":"onError","value":{"name":"TheoremError","message":"live session is not connected","kind":"request"}}]},
+{}
+]
+}

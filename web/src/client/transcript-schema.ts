@@ -10,33 +10,17 @@ import {
   MEDIA_INPUT_KIND_VALUES,
   reasoningPartSchema,
   TOOL_ACCESS,
-  type ToolFailure,
   TURN_STOP_KINDS,
-  type TurnEvent,
   type TurnStop,
-  turnEventSchema,
   userPartSchema,
   z,
 } from '@theoremjs/agents';
 import { guardrailEventSchema } from '@theoremjs/agents/guardrails';
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
-import { type Equals, jsonObjectSchema } from '@theoremjs/agents/kernel';
-
-// why: The block shapes' event parts have one schema, the turn event's; a probe event reuses it.
-function eventPart<T>(probe: (value: unknown) => unknown) {
-  return z.custom<T>((value) => turnEventSchema.safeParse(probe(value)).success);
-}
+import { type Equals, jsonObjectSchema, TURN_EVENT_PART_SCHEMAS } from '@theoremjs/agents/kernel';
 
 type ToolCall = Extract<TranscriptBlock, { kind: 'tool' }>['tool'];
 type ToolCallState = NonNullable<ToolCall['state']>;
-const TOOL_CALL_STATE_PHASES = [
-  'running',
-  'gate',
-  'background',
-  'complete',
-  'error',
-  'cancel',
-] as const satisfies readonly ToolCallState['phase'][];
 type ToolCallHostState = Extract<ToolCallState, { setBy: 'host' }>;
 const hostSet = {
   name: z.string(),
@@ -57,23 +41,21 @@ const toolCallHostState = z.discriminatedUnion('phase', [
   z.object({
     ...hostSet,
     phase: z.literal('error'),
-    failure: eventPart<ToolFailure>((failure) => ({
-      type: 'tool',
-      tool: { name: '', callId: '', at: 0, phase: 'error', failure },
-    })),
+    failure: TURN_EVENT_PART_SCHEMAS.toolFailure,
     activityPast: z.string().optional(),
   }),
 ]);
 true satisfies Equals<z.infer<typeof toolCallHostState>, ToolCallHostState>;
-const toolCallState = z.custom<ToolCallState>((value) => {
-  if (toolCallHostState.safeParse(value).success) return true;
-  const parsed = turnEventSchema.safeParse({ type: 'tool', tool: value });
-  if (!parsed.success || parsed.data.type !== 'tool' || !('phase' in parsed.data.tool)) {
-    return false;
-  }
-  const { phase } = parsed.data.tool;
-  return TOOL_CALL_STATE_PHASES.some((statePhase) => statePhase === phase);
-});
+const toolCallState = z.union([
+  toolCallHostState,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.running,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.gate,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.background,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.complete,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.error,
+  TURN_EVENT_PART_SCHEMAS.toolPhases.cancel,
+]);
+true satisfies Equals<z.infer<typeof toolCallState>, ToolCallState>;
 
 const argumentsRecord = z.record(z.string(), z.unknown());
 const toolCall = z.object({
@@ -158,27 +140,18 @@ const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({
     ...blockId,
     kind: z.literal('grounding'),
-    grounding: eventPart<Extract<TurnEvent, { type: 'grounding' }>['grounding']>((grounding) => ({
-      type: 'grounding',
-      grounding,
-    })),
+    grounding: TURN_EVENT_PART_SCHEMAS.grounding,
   }),
   z.object({
     ...blockId,
     kind: z.literal('citation'),
-    sources: eventPart<Extract<TurnEvent, { type: 'citation' }>['sources']>((sources) => ({
-      type: 'citation',
-      sources,
-    })),
+    sources: TURN_EVENT_PART_SCHEMAS.sources,
     callId: z.string().optional(),
   }),
   z.object({
     ...blockId,
     kind: z.literal('evidence'),
-    evidence: eventPart<Extract<TurnEvent, { type: 'evidence' }>['evidence']>((evidence) => ({
-      type: 'evidence',
-      evidence,
-    })),
+    evidence: TURN_EVENT_PART_SCHEMAS.evidence,
   }),
   z.object({ ...blockId, kind: z.literal('guardrail'), guardrail: guardrailEventSchema }),
   z.object({
@@ -194,10 +167,7 @@ const transcriptBlock = z.discriminatedUnion('kind', [
     ...blockId,
     kind: z.literal('turn-done'),
     stop: turnStop.optional(),
-    tokens: eventPart<Extract<TurnEvent, { type: 'tokens' }>['tokens']>((tokens) => ({
-      type: 'tokens',
-      tokens,
-    })).optional(),
+    tokens: TURN_EVENT_PART_SCHEMAS.tokens.optional(),
     interactionId: z.string().optional(),
     compaction: z.boolean().optional(),
     workedMs: z.number().optional(),

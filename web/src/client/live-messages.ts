@@ -45,6 +45,8 @@ import {
  */
 export type LiveOpenMessage = {
   type: 'open';
+  /** The `WIRE_VERSION` of an app that ships apart from its host. */
+  wire?: number;
   history?: TurnHistoryMessage[];
   /** The value chosen for each of the profile's `inputs.options`. */
   options?: Record<string, string>;
@@ -63,6 +65,7 @@ export type LiveOpenMessage = {
 };
 const liveOpenMessage = z.object({
   type: z.literal('open'),
+  wire: z.number().optional(),
   history: z.array(turnHistoryMessageSchema).optional(),
   options: z.record(z.string(), z.string()).optional(),
   context: z.unknown().optional(),
@@ -218,7 +221,8 @@ true satisfies Equals<
   z.infer<(typeof liveServerEnvelopeKinds)[keyof typeof liveServerEnvelopeKinds]>,
   LiveServerWireEnvelope
 >;
-const liveServerEnvelopeLines: WireLines<LiveServerWireEnvelope> = liveServerEnvelopeKinds;
+/** Each envelope a relay sends and its schema; `events` holds values to check one by one. */
+export const LIVE_SERVER_ENVELOPES: WireLines<LiveServerWireEnvelope> = liveServerEnvelopeKinds;
 
 /**
  * One envelope's text from the relay, checked: an envelope or event of a kind
@@ -228,7 +232,7 @@ const liveServerEnvelopeLines: WireLines<LiveServerWireEnvelope> = liveServerEnv
 export function parseLiveServerEnvelope(
   text: string,
 ): LiveServerEnvelope | UnsupportedEvent | MalformedEvent {
-  const envelope = readWireLine(liveServerEnvelopeLines, text);
+  const envelope = readWireLine(LIVE_SERVER_ENVELOPES, text);
   if (envelope.type !== 'events') return envelope;
   return {
     type: 'events',

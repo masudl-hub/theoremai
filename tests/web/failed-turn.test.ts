@@ -35,6 +35,8 @@ function textInterface(): ComposerProfileInterface {
   if (iface.type !== 'text') throw new Error('expected a text interface');
   return iface;
 }
+/** The host's end of a whole reply. */
+const DONE = { type: 'done', stop: { kind: 'completed' } } as const;
 /** A host that keeps the conversation: `turn` streams what the test gives it. */
 function hostTransport(turn: TheoremTransport['turn']): TheoremTransport {
   return {
@@ -97,6 +99,7 @@ Deno.test("a reply that ends without its message posting is the host's failure",
     hostTransport((_request, onLine) => {
       onLine({ type: 'conversation', ref: 'ref-1' });
       onLine({ type: 'text', text: 'orphan' });
+      onLine(DONE);
       return Promise.resolve();
     }),
   );
@@ -119,6 +122,7 @@ Deno.test('a line the stream left out is named, and the reply goes on without it
       onLine({ type: 'text', text: 'The first half' });
       onLine({ type: 'malformed', error: left });
       onLine({ type: 'text', text: ', and the rest.' });
+      onLine(DONE);
       return Promise.resolve();
     }),
     { blocks: () => {}, skipped: (error) => skipped.push(error) },
@@ -128,7 +132,20 @@ Deno.test('a line the stream left out is named, and the reply goes on without it
   assertEquals(outcome.events, [
     { type: 'text', text: 'The first half' },
     { type: 'text', text: ', and the rest.' },
+    DONE,
   ]);
+});
+Deno.test('a stream that closes before the reply ends is a lost connection, and keeps what came', async () => {
+  const { outcome } = await run(
+    hostTransport((_request, onLine) => {
+      onLine({ type: 'conversation', ref: 'ref-1', posted: true });
+      onLine({ type: 'text', text: 'The first half' });
+      return Promise.resolve();
+    }),
+  );
+  assertEquals(outcome.failure?.errorKind, 'network');
+  assertEquals(outcome.posted, true);
+  assertEquals(outcome.events, [{ type: 'text', text: 'The first half' }]);
 });
 
 const EARLIER: TranscriptBlock[] = [{ id: 'u0', kind: 'user-text', text: 'Earlier.' }];
@@ -160,6 +177,7 @@ Deno.test('a message on a conversation the host lost goes again, once, with the 
     if (!request.transcript) return Promise.reject(lost());
     onLine({ type: 'conversation', ref: 'ref-1', posted: true });
     onLine({ type: 'text', text: 'Going on.' });
+    onLine(DONE);
     return Promise.resolve();
   });
   assertEquals(outcome.failure, undefined);

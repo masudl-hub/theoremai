@@ -128,7 +128,11 @@ export {
   hostInterface,
   type TheoremHostCallRequest,
 } from './host-transport.ts';
-export type { LiveAudioOptions, LiveClientTuning } from './live/live-options.ts';
+export {
+  IPHONE_BARGE_IN_RMS,
+  type LiveAudioOptions,
+  type LiveClientTuning,
+} from './live/live-options.ts';
 export type {
   LiveCallOptions,
   PageTool,
@@ -286,3 +290,4 @@ export {
   type RunScope,
   type WalkAway,
 } from './turn-client.ts';
+export { OLDEST_WIRE_VERSION, WIRE_VERSION, WIRE_VERSION_HEADER } from './wire-version.ts';

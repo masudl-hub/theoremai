@@ -49,6 +49,8 @@ function textInterface(): ComposerProfileInterface {
 const REF = 'ref-1';
 /** The host's line once it holds the person's message. */
 const POSTED = { type: 'conversation', ref: REF, posted: true } as const;
+/** The host's end of a whole reply. */
+const DONE = { type: 'done', stop: { kind: 'completed' } } as const;
 /** A host that keeps the conversation: each run streams what the test gives it. */
 function hostTransport(runs: {
   turn?: (request: TheoremTurnRequest, onLine: ChatLineSink) => Promise<void>;
@@ -152,6 +154,7 @@ Deno.test('a gate on a later call of a step waits on that call, and its answer g
       answers.push(request_);
       onLine(complete('b'));
       onLine({ type: 'text', text: 'Both looked up.' });
+      onLine(DONE);
       onLine({ type: 'conversation', ref: REF });
       return Promise.resolve();
     },
@@ -169,7 +172,7 @@ Deno.test('a gate on a later call of a step waits on that call, and its answer g
     })),
     [{ conversation: REF, gateId: 'b', operationId: 'b', decision: 'approve' }],
   );
-  assertEquals(resumed.events.at(-1), { type: 'text', text: 'Both looked up.' });
+  assertEquals(resumed.events.slice(-2), [{ type: 'text', text: 'Both looked up.' }, DONE]);
   assertEquals(sessionOf(resumed).gatedTool, null);
 });
 const gate = (callId: string): TurnEvent => ({
@@ -217,7 +220,10 @@ Deno.test('a step with two gates asks for each in order, then goes on once', asy
       decisions.push([request_.gateId, request_.decision]);
       onLine(settled(request_));
       // The host goes on with the reply once no call waits.
-      if (request_.gateId === 'c') onLine({ type: 'text', text: 'Done.' });
+      if (request_.gateId === 'c') {
+        onLine({ type: 'text', text: 'Done.' });
+        onLine(DONE);
+      }
       onLine({ type: 'conversation', ref: REF });
       return Promise.resolve();
     },
@@ -229,12 +235,32 @@ Deno.test('a step with two gates asks for each in order, then goes on once', asy
   assertEquals(second.gatedTool?.callId, 'c');
   const done = await answer(iface, transport, second, 'deny');
   assertEquals(sessionOf(done).gatedTool, null);
-  assertEquals(done.events.at(-1), { type: 'text', text: 'Done.' });
+  assertEquals(done.events.slice(-2), [{ type: 'text', text: 'Done.' }, DONE]);
   // The host settled the refusal: the browser sent the answer, not a failure of its own.
   assertEquals(decisions, [
     ['a', 'approve'],
     ['c', 'deny'],
   ]);
+});
+Deno.test('a reply cut after its last gate was answered is a lost connection', async () => {
+  const transport = hostTransport({
+    turn: (_request, onLine) => {
+      onLine(POSTED);
+      for (const event of pausedOnTwoGates) onLine(event);
+      return Promise.resolve();
+    },
+    invoke: (request_, onLine) => {
+      onLine(settled(request_));
+      return Promise.resolve();
+    },
+  });
+  const iface = textInterface();
+  const paused = await pausedOn(iface, transport);
+  // why: Gate b still waits, so the first answer's stream ends whole with no end of the reply.
+  const second = sessionOf(await answer(iface, transport, paused, 'allow'));
+  assertEquals(second.gatedTool?.callId, 'b');
+  const cut = await answer(iface, transport, second, 'allow');
+  assertEquals(cut.failure?.errorKind, 'network');
 });
 const pausedOnTwoGates: TurnEvent[] = [
   request('a'),

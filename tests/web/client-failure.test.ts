@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertStringIncludes } from '@std/assert';
 import { labelDefault, TheoremError } from '../../mod.ts';
 import { clientFailure, turnFailure } from '../../web/src/client/failure.ts';
 import { TheoremStreamError } from '../../web/src/client/transport.ts';
@@ -23,10 +23,18 @@ Deno.test('clientFailure words a stream failure without host wording from the la
 });
 
 Deno.test('clientFailure words a local error for the user and keeps its detail for the builder', () => {
-  const failure = clientFailure(new TheoremError('network', 'socket reset'), {
-    'error.network': 'Offline.',
+  const cause = new Error('ECONNRESET');
+  const { errorStack, ...failure } = clientFailure(
+    new TheoremError('network', 'socket reset', { cause }),
+    { 'error.network': 'Offline.' },
+  );
+  assertEquals(failure, {
+    error: 'Offline.',
+    errorKind: 'network',
+    errorInternal: 'socket reset\ncaused by: ECONNRESET',
   });
-  assertEquals(failure, { error: 'Offline.', errorKind: 'network', errorInternal: 'socket reset' });
+  assertStringIncludes(errorStack ?? '', 'client-failure.test.ts');
+  assertStringIncludes(errorStack ?? '', 'Caused by: Error: ECONNRESET');
 });
 
 Deno.test('clientFailure uses the error copy key when one is set', () => {

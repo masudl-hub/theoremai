@@ -311,6 +311,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Shown to the user who sends a message while a step is still waiting for their approval.',
   'session.part_skipped':
     "Shown to the user when part of a reply didn't arrive, so it may be incomplete.",
+  'session.app_outdated':
+    'Shown to the user of an installed app so old that the host no longer speaks its wire version.',
   'live.session_ended': 'Shown to the user when a live call has ended.',
   'voice.unsupported': "Shown to the user when their browser can't record voice notes.",
   'voice.permission': 'Shown to the user when the browser was refused use of the microphone.',

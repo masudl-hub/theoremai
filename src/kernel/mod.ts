@@ -439,6 +439,7 @@ export {
   keptReply,
   reasoningPartSchema,
   type ToolOutputPart,
+  TURN_EVENT_PART_SCHEMAS,
   TURN_EVENT_SCHEMAS,
   toolGateSchema,
   turnDoneOf,

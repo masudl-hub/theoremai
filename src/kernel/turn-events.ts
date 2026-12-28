@@ -822,7 +822,7 @@ export interface ToolCallRequest extends ToolEventBase {
 }
 const toolCallRequest = z.object({
   ...toolEventBase,
-  phase: z.undefined().optional(),
+  phase: z.never().optional(),
   arguments: jsonObject,
   activity: z.string().optional(),
   access: z.enum(TOOL_ACCESS).optional(),
@@ -914,14 +914,48 @@ export type ToolPhaseEvent = ToolPhaseBase &
     | { phase: 'cancel' }
   );
 export type ToolCallPhase = ToolPhaseEvent['phase'];
+const runningPhase = z.object({
+  ...toolPhaseBase,
+  phase: z.literal('running'),
+  edited: z.object({ from: jsonObject, to: jsonObject }).optional(),
+  activity: z.string().optional(),
+  access: z.enum(TOOL_ACCESS).optional(),
+});
+const completePhase = z.object({
+  ...toolPhaseBase,
+  phase: z.literal('complete'),
+  output: z.unknown(),
+  awaiting: z.boolean().optional(),
+  readBack: z.string().optional(),
+  parts: z.array(toolOutputPart).optional(),
+  modelRead: z.array(z.number().int().min(0)).optional(),
+  hidden: z.literal(true).optional(),
+  activityPast: z.string().optional(),
+  tokens: turnTokens.optional(),
+  loadedTools: z.array(wireFunctionTool).optional(),
+});
+const gatePhase = z.object({
+  ...toolPhaseBase,
+  phase: z.literal('gate'),
+  gate: toolGate,
+  readBack: z.string().optional(),
+});
+const backgroundPhase = z.object({
+  ...toolPhaseBase,
+  phase: z.literal('background'),
+  readBack: z.string(),
+});
+const errorPhase = z.object({
+  ...toolPhaseBase,
+  phase: z.literal('error'),
+  failure: toolFailure,
+  readBack: z.string().optional(),
+  activityPast: z.string().optional(),
+  tokens: turnTokens.optional(),
+});
+const cancelPhase = z.object({ ...toolPhaseBase, phase: z.literal('cancel') });
 const toolPhaseEvent = z.discriminatedUnion('phase', [
-  z.object({
-    ...toolPhaseBase,
-    phase: z.literal('running'),
-    edited: z.object({ from: jsonObject, to: jsonObject }).optional(),
-    activity: z.string().optional(),
-    access: z.enum(TOOL_ACCESS).optional(),
-  }),
+  runningPhase,
   z.object({
     ...toolPhaseBase,
     phase: z.literal('dispatch'),
@@ -931,35 +965,11 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
   z.object({ ...toolPhaseBase, phase: z.literal('progress'), data: z.unknown() }),
   z.object({ ...toolPhaseBase, phase: z.literal('draft'), text: z.string() }),
   z.object({ ...toolPhaseBase, phase: z.literal('warning'), warning: toolWarning }),
-  z.object({
-    ...toolPhaseBase,
-    phase: z.literal('complete'),
-    output: z.unknown(),
-    awaiting: z.boolean().optional(),
-    readBack: z.string().optional(),
-    parts: z.array(toolOutputPart).optional(),
-    modelRead: z.array(z.number().int().min(0)).optional(),
-    hidden: z.literal(true).optional(),
-    activityPast: z.string().optional(),
-    tokens: turnTokens.optional(),
-    loadedTools: z.array(wireFunctionTool).optional(),
-  }),
-  z.object({
-    ...toolPhaseBase,
-    phase: z.literal('gate'),
-    gate: toolGate,
-    readBack: z.string().optional(),
-  }),
-  z.object({ ...toolPhaseBase, phase: z.literal('background'), readBack: z.string() }),
-  z.object({
-    ...toolPhaseBase,
-    phase: z.literal('error'),
-    failure: toolFailure,
-    readBack: z.string().optional(),
-    activityPast: z.string().optional(),
-    tokens: turnTokens.optional(),
-  }),
-  z.object({ ...toolPhaseBase, phase: z.literal('cancel') }),
+  completePhase,
+  gatePhase,
+  backgroundPhase,
+  errorPhase,
+  cancelPhase,
 ]);
 true satisfies Equals<z.infer<typeof toolPhaseEvent>, ToolPhaseEvent>;
 
@@ -1440,7 +1450,7 @@ const doneEvent = z.union([
   z.object({
     ...doneBase,
     stop: z.object({ kind: otherStopKind, native: z.string().optional() }),
-    tools: z.undefined().optional(),
+    tools: z.never().optional(),
   }),
 ]);
 
@@ -1658,6 +1668,40 @@ export const turnEventSchema: z.ZodType<TurnEvent> = turnEvent;
 /** Every `TurnEvent` kind and its schema: a wire parser tells a kind it doesn't know from a malformed one it does. */
 export const TURN_EVENT_SCHEMAS: { readonly [K in TurnEventType]: z.ZodType<TurnEventOf<K>> } =
   TURN_EVENTS;
+
+/** A tool call's phase of one kind, as its event carries it. */
+type ToolPhaseOf<P extends ToolCallPhase> = Extract<ToolPhaseEvent, { phase: P }>;
+
+/**
+ * The schemas of the event parts a transcript block holds: a call's standing phases, why a call
+ * failed, and what `grounding`, `citation`, `evidence` and `tokens` carry.
+ */
+export const TURN_EVENT_PART_SCHEMAS: {
+  readonly toolPhases: {
+    readonly [P in 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel']: z.ZodType<
+      ToolPhaseOf<P>
+    >;
+  };
+  readonly toolFailure: z.ZodType<ToolFailure>;
+  readonly grounding: z.ZodType<GroundingEvent>;
+  readonly sources: z.ZodType<Source[]>;
+  readonly evidence: z.ZodType<ProviderEvidence>;
+  readonly tokens: z.ZodType<TurnTokens>;
+} = {
+  toolPhases: {
+    running: runningPhase,
+    gate: gatePhase,
+    background: backgroundPhase,
+    complete: completePhase,
+    error: errorPhase,
+    cancel: cancelPhase,
+  },
+  toolFailure,
+  grounding: groundingEvent,
+  sources: z.array(source),
+  evidence: providerEvidence,
+  tokens: turnTokens,
+};
 
 /**
  * Events that make up a reply: what an `attempt` throws away, what a `resend` withdraws, and what a

@@ -14,6 +14,7 @@ import {
   liveOpenMessageSchema,
 } from '../client/live-messages.ts';
 import { issueSummary } from '../client/wire-line.ts';
+import { checkWireVersion } from '../client/wire-version.ts';
 import { requestByteLimit } from './request-body.ts';
 
 /** `raw` checked against `schema`; a missing or malformed field is a `request` error. */
@@ -54,9 +55,11 @@ export function parseLiveClientMessage(text: string, maxBytes?: number): LiveCli
 /**
  * The live client's first frame, as a relay reads it before it opens the
  * session: JSON that passes `liveOpenMessageSchema`, else a `request` error. A frame over
- * `maxBytes`, when set, is refused.
+ * `maxBytes`, when set, is refused, and so is an app whose wire version is too old.
  */
 export function parseLiveOpenMessage(text: string, maxBytes?: number): LiveOpenMessage {
   // labels-exempt: internal diagnostic; the user reads the error kind's wording
-  return checkRequest(liveOpenMessageSchema, liveFrame(text, maxBytes), 'live open message');
+  const open = checkRequest(liveOpenMessageSchema, liveFrame(text, maxBytes), 'live open message');
+  checkWireVersion(open.wire);
+  return open;
 }

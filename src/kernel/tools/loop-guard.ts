@@ -5,7 +5,7 @@ import type { ToolId } from '../types.ts';
 import type { ProfileLoopGuard } from './types.ts';
 
 /** One settled model call, as the loop guard reads it. */
-interface SettledTurnCall {
+export interface SettledTurnCall {
   tool: string;
   key: string;
   /** The step the model made it in. */

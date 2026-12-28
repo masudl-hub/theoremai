@@ -49,6 +49,7 @@ import {
   createContext,
   type FocusEvent,
   Fragment,
+  type MouseEvent,
   memo,
   type PointerEvent,
   type ReactElement,
@@ -409,8 +410,12 @@ function AnchoredTip({
   return <HoverTip anchorRef={anchor} content={content} isDefaultOpen={isOn} />;
 }
 
+/** Where no pointer can hover, a hidden button would take a tap the person cannot see it take. */
+const NO_HOVER = '(hover: none)';
+
 function CopyButton({ text }: { text: string }) {
   const t = useLabels();
+  const shown = useContext(ChromeShown);
   const [copied, setCopied] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   if (!text.trim()) return null;
@@ -422,6 +427,13 @@ function CopyButton({ text }: { text: string }) {
         label={label}
         size="sm"
         variant="ghost"
+        // why: A touch passes to the message under it, which shows the button. It stays in the page, so
+        // a keyboard and a screen reader reach it as before.
+        style={
+          !shown && globalThis.matchMedia?.(NO_HOVER).matches
+            ? { pointerEvents: 'none' }
+            : undefined
+        }
         icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
         onClick={() => {
           void navigator.clipboard.writeText(text).then(() => {
@@ -610,9 +622,16 @@ function useChromeReveal(isNewest: boolean, status?: ChatMessageStatus) {
   const [focused, setFocused] = useState(false);
   const [tapped, setTapped] = useState(false);
   const fresh = useFresh(isNewest, status);
+  const revealed = hovered || focused || tapped || fresh;
   // why: A hold opens the context menu and may end in a pointerup; that pointerup must not hide it again.
   const held = useRef(false);
+  // why: The button shows as a finger lifts, before the browser sends that tap's click, so the click
+  // of a tap where it was hidden would land on it and copy.
+  const showedOnTap = useRef(false);
   const handlers = {
+    onPointerDown: () => {
+      showedOnTap.current = false;
+    },
     onPointerEnter: (event: PointerEvent) => {
       if (event.pointerType === 'mouse') setHovered(true);
     },
@@ -622,7 +641,18 @@ function useChromeReveal(isNewest: boolean, status?: ChatMessageStatus) {
     onPointerUp: (event: PointerEvent) => {
       if (event.pointerType === 'mouse' || isControl(event.target)) return;
       if (held.current) held.current = false;
-      else setTapped((open) => !open);
+      else {
+        showedOnTap.current = !revealed;
+        setTapped((open) => !open);
+      }
+    },
+    onClickCapture: (event: MouseEvent) => {
+      // why: A key or a screen reader presses with no pointer (`detail` 0), and always gets through.
+      if (!showedOnTap.current || event.detail === 0) return;
+      showedOnTap.current = false;
+      if (!isControl(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
     },
     onContextMenu: () => {
       held.current = true;
@@ -633,7 +663,7 @@ function useChromeReveal(isNewest: boolean, status?: ChatMessageStatus) {
       if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
     },
   };
-  return { revealed: hovered || focused || tapped || fresh, handlers };
+  return { revealed, handlers };
 }
 
 /** Whether a message has just landed, or its status just changed: true for a few seconds after. */

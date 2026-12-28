@@ -29,6 +29,7 @@ for (const key of [
   'FocusEvent',
   'PointerEvent',
   'KeyboardEvent',
+  'MouseEvent',
   'InputEvent',
 ]) {
   const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
@@ -130,6 +131,42 @@ async function withDrawn(
 const pointer = (type: string) =>
   new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: null });
 
+const touch = (type: string) => new PointerEvent(type, { bubbles: true, pointerType: 'touch' });
+
+/** A finger's tap: it goes down and up on `target`, and its click lands on `clicked`. */
+async function tap(target: Element, clicked: Element = target): Promise<void> {
+  await act(() => target.dispatchEvent(touch('pointerdown')));
+  await act(() => target.dispatchEvent(touch('pointerup')));
+  await act(async () => {
+    clicked.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await Promise.resolve();
+  });
+}
+
+/** Runs `check` on a page whose pointer can or cannot hover, with what it copies. */
+async function withPointer(
+  canHover: boolean,
+  check: (copied: readonly string[]) => Promise<void>,
+): Promise<void> {
+  const { matchMedia } = globalThis;
+  const { clipboard } = navigator;
+  const copied: string[] = [];
+  globalThis.matchMedia = ((query: string) =>
+    query === '(hover: none)'
+      ? { ...matchMedia(query), matches: !canHover }
+      : matchMedia(query)) as typeof matchMedia;
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: (text: string) => Promise.resolve(void copied.push(text)) },
+    configurable: true,
+  });
+  try {
+    await check(copied);
+  } finally {
+    globalThis.matchMedia = matchMedia;
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+  }
+}
+
 /** Astryx's default tooltip show delay, in ms (`delay` in its `useTooltip`). */
 const TOOLTIP_DELAY_MS = 200;
 
@@ -195,12 +232,6 @@ Deno.test('a tap on a shown time keeps the details and its hover card', async ()
   await withDrawn(20, async (drawn) => {
     const time = drawn.host.querySelector('time');
     assert(time);
-    const tap = (target: Element) =>
-      act(() =>
-        target.dispatchEvent(
-          new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
-        ),
-      );
     await tap(time.parentElement ?? time);
     const shown = drawn.host.querySelector('time[tabindex]');
     assert(shown, 'a tap shows the details');
@@ -209,4 +240,51 @@ Deno.test('a tap on a shown time keeps the details and its hover card', async ()
     assertEquals(drawn.host.querySelector('time[tabindex]'), shown);
     assertEquals(drawn.intervals(), intervals);
   });
+});
+
+Deno.test('on a touch screen a hidden copy button takes no tap, and the tap that shows it does not copy', async () => {
+  await withPointer(false, (copied) =>
+    withDrawn(20, async (drawn) => {
+      const button = drawn.copyButtons()[0];
+      const message = button?.closest('article');
+      assert(button && message);
+      assertEquals(button.style.pointerEvents, 'none');
+
+      await tap(message, button);
+      assertEquals(button.style.pointerEvents, '');
+      assertEquals(copied, []);
+
+      await tap(button);
+      assertEquals(copied, ['Question 0']);
+
+      await tap(message);
+      assertEquals(button.style.pointerEvents, 'none');
+    }),
+  );
+});
+
+Deno.test('a hidden copy button on a touch screen stays named, and takes focus and a press with no pointer', async () => {
+  await withPointer(false, (copied) =>
+    withDrawn(20, async (drawn) => {
+      const button = drawn.copyButtons()[0];
+      assert(button);
+      assertEquals(button.closest('[aria-hidden="true"], [inert]'), null);
+      assert(button.tabIndex >= 0);
+      await act(async () => {
+        button.click();
+        await Promise.resolve();
+      });
+      assertEquals(copied, ['Question 0']);
+      await act(() => button.focus());
+      assertEquals(button.style.pointerEvents, '');
+    }),
+  );
+});
+
+Deno.test('where a pointer can hover, a hidden copy button takes the pointer', async () => {
+  await withPointer(true, () =>
+    withDrawn(20, (drawn) => {
+      assertEquals(drawn.copyButtons()[0]?.style.pointerEvents, '');
+    }),
+  );
 });

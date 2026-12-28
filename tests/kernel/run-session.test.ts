@@ -3707,7 +3707,11 @@ Deno.test("a live call carries its tool's activity from its first event", async 
   await h.close();
 });
 
-Deno.test("a live call's loop guard refuses the same failed call within a cycle", async () => {
+/**
+ * The code each call failed with, and how many ran, when a live model sends these provider
+ * messages: each holds the items its calls look up.
+ */
+async function guardedLiveCalls(messages: readonly (readonly string[])[]) {
   clearProfiles();
   resetTools();
   let ran = 0;
@@ -3733,7 +3737,7 @@ Deno.test("a live call's loop guard refuses the same failed call within a cycle"
     identity: { handle: 'live', system: 'hi' },
     models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
     live: { voice: 'Aoede' },
-    tools: { allow: ['session_failing'], loopGuard: { sameCall: true } },
+    tools: { allow: ['session_failing'], loopGuard: { sameCall: true, toolFailures: 2 } },
   });
   registerProfile(profile);
   const sockets: MockLiveWebSocket[] = [];
@@ -3762,21 +3766,41 @@ Deno.test("a live call's loop guard refuses the same failed call within a cycle"
   const codes: (string | undefined)[] = [];
   const surfaced = () =>
     events.flatMap((ev) => (ev.type === 'tool' && ev.tool.phase === undefined ? [ev.tool] : []));
-  for (const [index, id] of ['g1', 'g2'].entries()) {
+  for (const [message, items] of messages.entries()) {
+    const before = surfaced().length;
     socket.deliver({
-      toolCall: { functionCalls: [{ id, name: 'session_failing', args: { item: 'lamp' } }] },
+      toolCall: {
+        functionCalls: items.map((item, index) => ({
+          id: `g${message}-${index}`,
+          name: 'session_failing',
+          args: { item },
+        })),
+      },
     });
-    await until(() => surfaced().length > index, `call ${id} surfaced`);
-    const call = surfaced()[index];
-    if (!call) throw new Error('no call');
-    const result = await session.executeTool({ callId: call.callId });
-    codes.push('failure' in result ? result.failure?.code : undefined);
+    await until(() => surfaced().length === before + items.length, `message ${message} surfaced`);
+    for (const call of surfaced().slice(before)) {
+      const result = await session.executeTool({ callId: call.callId });
+      codes.push('failure' in result ? result.failure?.code : undefined);
+    }
   }
-  assertEquals(ran, 1);
-  assertEquals(codes, ['no_item', 'same_call']);
   socket.close();
   await session.close();
   await drain.catch(() => undefined);
+  return { ran, codes };
+}
+
+Deno.test("a live call's loop guard refuses the same failed call within a cycle", async () => {
+  assertEquals(await guardedLiveCalls([['lamp'], ['lamp']]), {
+    ran: 1,
+    codes: ['no_item', 'same_call'],
+  });
+});
+
+Deno.test("a live call's loop guard takes the calls of one message as one step", async () => {
+  assertEquals(await guardedLiveCalls([['lamp', 'lamp', 'desk'], ['chair'], ['sofa']]), {
+    ran: 4,
+    codes: ['no_item', 'no_item', 'no_item', 'no_item', 'tool_failing'],
+  });
 });
 
 /** A function tool that notes a word, with the live settings given; `fail` makes it throw. */

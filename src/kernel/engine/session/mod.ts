@@ -105,7 +105,12 @@ import {
   resumeForAnswer,
 } from '../../tools/gate-answer.ts';
 import type { LiveToolScheduling, ToolLive } from '../../tools/live.ts';
-import { NO_TURN_CALLS, recordTurnCall, type TurnCalls } from '../../tools/loop-guard.ts';
+import {
+  callsBefore,
+  NO_TURN_CALLS,
+  recordTurnCall,
+  type TurnCalls,
+} from '../../tools/loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult } from '../../tools/model-text.ts';
 import {
   heldOperation,
@@ -281,6 +286,8 @@ type HeldCall = {
   operationId: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** The step it came in, for the loop guard: the calls of one provider message share it. */
+  step: number;
   /** The item it draws for the person; see `ToolCallRequest.renders`. */
   renders?: RenderedItem;
   /**
@@ -945,6 +952,8 @@ function buildLiveSession(args: {
   let cycleTaint: TurnTaint | undefined;
   /** The model's calls this cycle, for the loop guard; a cycle starts clean, as a turn does. */
   let cycleCalls: TurnCalls = NO_TURN_CALLS;
+  /** The provider messages read so far; the calls of one are one step. */
+  let callStep = 0;
   /** What this cycle's calls have drawn for the person, by number. */
   let cycleRendered = new RenderedItems();
   const history: TurnHistoryMessage[] = args.historySeed?.length
@@ -1398,6 +1407,7 @@ function buildLiveSession(args: {
    * `lines`, a run may still answer it, for its line only (`cancelledCalls`).
    */
   const holdCalls = (events: readonly ModelEvent[]) => {
+    callStep += 1;
     for (const ev of events) {
       if (ev.type !== 'tool') continue;
       const tool = ev.tool;
@@ -1407,6 +1417,7 @@ function buildLiveSession(args: {
         calls.set(tool.callId, {
           name: tool.name,
           arguments: tool.arguments,
+          step: callStep,
           ...(renders ? { renders } : {}),
           operationId: tool.operationId ?? crypto.randomUUID(),
           state: 'open',
@@ -2100,7 +2111,7 @@ function buildLiveSession(args: {
           step: Math.max(1, cycleStep),
           taint: cycleTaint,
           destinations,
-          calls: cycleCalls,
+          calls: callsBefore(cycleCalls, held.step),
         },
       },
       snapshot,
@@ -2172,7 +2183,11 @@ function buildLiveSession(args: {
     }
 
     if (resume === undefined) {
-      cycleCalls = recordTurnCall(cycleCalls, { tool: held.name, input }, s.failure);
+      cycleCalls = recordTurnCall(
+        cycleCalls,
+        { tool: held.name, input, step: held.step },
+        s.failure,
+      );
     }
     if (s.modelResult?.provenance) {
       cycleTaint = recordTaint(cycleTaint, s.modelResult.provenance, s.modelResult.suspicious);

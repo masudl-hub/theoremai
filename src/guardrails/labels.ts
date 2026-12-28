@@ -819,7 +819,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'tool.same_call':
     '{tool} did not run: this same call already failed. Change what you send, or do something else.',
   'tool.failing':
-    '{tool} did not run: it failed {count} times in this turn, so it does not run again until the turn ends.',
+    '{tool} did not run: it failed in {count} steps in a row, so it does not run again until the turn ends.',
   'tool.hook_failed': 'This tool call did not run: the app hit an error before it could start.',
   'tool.did_not_run': "Tool '{tool}' did not run.",
   'tool.unreachable': "Sorry, a tool couldn't be reached. Please try again.",

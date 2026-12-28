@@ -19,6 +19,7 @@ import {
   agentToolOutputOf,
   splitHostInput,
 } from '../../tools/agent.ts';
+import type { ToolFailureCode } from '../../tools/failure-codes.ts';
 import type { SteerQueue } from '../../tools/steer.ts';
 import type { AgentCallRequest, ToolFailure } from '../../tools/types.ts';
 import type {
@@ -80,7 +81,11 @@ function createAgentCaller(args: {
       steers,
     }): AsyncGenerator<TurnEvent, AgentRun> {
       const labels = caller.labels;
-      const settled = (code: string, kind: ToolFailure['kind'], message: string): AgentRun => ({
+      const settled = (
+        code: ToolFailureCode,
+        kind: ToolFailure['kind'],
+        message: string,
+      ): AgentRun => ({
         failure: { code, kind, message },
       });
       const made = calls.get(tool.name) ?? 0;

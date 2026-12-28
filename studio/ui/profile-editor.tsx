@@ -5790,9 +5790,9 @@ function ToolsEditor({
       {draftAllows(draft, 'tools.loopGuard.toolFailures') && (
         <InspectorSection path="tools.loopGuard.toolFailures">
           <NumberRow
-            label="Failures that close a tool"
+            label="Failed steps that close a tool"
             path="tools.loopGuard.toolFailures"
-            units="failures"
+            units="steps"
             field="toolFailures"
             value={draft.tools.toolFailures}
             min={1}

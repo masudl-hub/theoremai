@@ -104,9 +104,8 @@ interface StepTools {
 
 /**
  * The turn's tools, less those withdrawn from this step: all of them when it must answer, else the
- * ones the loop guard has closed. The turn's own list is not changed, so a tool is back on the step
- * after the guard allows it again. A call to a withdrawn tool is refused with the reason it was
- * withdrawn for (`offeredTool` in `tools/execute.ts`).
+ * ones the loop guard has closed. The turn's own list is not changed. A call to a withdrawn tool is
+ * refused with the reason it was withdrawn for (`offeredTool` in `tools/execute.ts`).
  */
 function toolsForStep(
   profile: Profile,
@@ -870,12 +869,14 @@ function countStepCalls(
   calls: readonly ModelCall[],
   settlements: readonly (ToolExecuteSettlement | undefined)[],
 ): void {
+  // why: `stepCount` starts again when the reply is written again, and these counts do not.
+  const step = (state.calls.at(-1)?.step ?? 0) + 1;
   for (const [index, call] of calls.entries()) {
     const settlement = settlements[index];
     if (!settlement || settlement.aborted || settlement.gated) continue;
     state.calls = recordTurnCall(
       state.calls,
-      { tool: call.name, input: call.arguments },
+      { tool: call.name, input: call.arguments, step },
       settlement.failure,
     );
   }

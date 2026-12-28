@@ -58,6 +58,8 @@ export {
   leanToolResultData,
   projectForModel,
 } from './execute.ts';
+export type { ToolFailureCode } from './failure-codes.ts';
+export { TOOL_FAILURE_CODES } from './failure-codes.ts';
 export type {
   AskCardInput,
   AskCardInputSchema,

@@ -221,7 +221,11 @@ export interface ProtocolDefinition<O = unknown, S = unknown> {
    * GenAI semconv well-known value where one applies.
    */
   operationNames: Partial<Record<ModelProfileType, string>>;
-  /** Every field a binding may set, each described. */
+  /**
+   * Every field a binding may set, each with `.meta({ description, unset })`: what it does, and
+   * what leaving it out does, in a few words with no full stop. An enum's `optionDescriptions`
+   * says what each value does. The studio shows all three beside the field.
+   */
   options: z.ZodType<O>;
   continuation?: Continuation<S>;
   /**

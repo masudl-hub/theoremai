@@ -31,9 +31,10 @@ export const geminiProvider: Provider<GeminiConnection, string> = defineProvider
           return url.pathname === '/' && !url.search && !url.hash;
         }, labelText('protocol.endpoint_host'))
         .optional()
-        .describe(
-          'The API host, by default https://generativelanguage.googleapis.com. Live connects to the same host over wss.', // labels-exempt: builder field description, read by the studio and docs
-        ),
+        .meta({
+          description: 'The API host. Live connects to the same host over wss.',
+          unset: 'https://generativelanguage.googleapis.com',
+        }),
     })
     .default({}),
   key: z.string().trim().min(1),

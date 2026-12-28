@@ -3,6 +3,7 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
+import { fieldMeta } from '@theoremjs/agents';
 import { useState } from 'react';
 import {
   connectionFields,
@@ -88,6 +89,7 @@ function ProviderIdRow({
     <InspectorRow
       label="Id"
       path="id"
+      meta={fieldMeta('studio.provider.id')}
       isRequired
       hasIssue={problem !== undefined}
       hasNote={problem !== undefined}
@@ -133,7 +135,7 @@ export function ProviderEditor({
   // A setting its definition does not take still gets a row, so its issue shows and it can be cleared.
   const extra = Object.keys(provider.connection ?? {})
     .filter((name) => !held?.some((field) => field.name === name))
-    .map((name) => ({ name, required: false, url: false }));
+    .map((name) => ({ name, required: false, url: false, meta: undefined }));
   // The studio's own show only what they are set with: a blank row would say more than the studio knows.
   const fields =
     held && [...held, ...extra].filter((field) => onChange || provider.connection?.[field.name]);
@@ -158,6 +160,7 @@ export function ProviderEditor({
                 key={field.name}
                 label={settingLabel(field.name)}
                 path={`connection.${field.name}`}
+                meta={field.meta}
                 field={`connection.${field.name}`}
                 isRequired={field.required}
                 value={provider.connection?.[field.name] ?? ''}
@@ -180,6 +183,7 @@ export function ProviderEditor({
               key={slot}
               label={slot === 'keySlot' ? 'Key slot' : 'Fallback slot'}
               path={slot}
+              meta={fieldMeta(`studio.provider.${slot}`)}
               field={slot}
               value={provider[slot] ?? ''}
               onChange={(next) => {
@@ -203,7 +207,7 @@ export function ProviderEditor({
               onRename={onRename}
             />
           ) : (
-            <InspectorRow label="Id" path="id">
+            <InspectorRow label="Id" path="id" meta={fieldMeta('studio.provider.id')}>
               <Text>{provider.id}</Text>
             </InspectorRow>
           )}
@@ -211,6 +215,7 @@ export function ProviderEditor({
             <ChoiceRow
               label="Definition"
               path="definition"
+              meta={fieldMeta('studio.provider.definition')}
               field="definition"
               isRequired
               value={provider.definition}
@@ -220,7 +225,11 @@ export function ProviderEditor({
               }}
             />
           ) : (
-            <InspectorRow label="Definition" path="definition">
+            <InspectorRow
+              label="Definition"
+              path="definition"
+              meta={fieldMeta('studio.provider.definition')}
+            >
               <Text>{provider.definition}</Text>
             </InspectorRow>
           )}

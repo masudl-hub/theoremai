@@ -9,21 +9,17 @@ export interface OllamaEmbeddingsOptions {
   dimensions?: number;
 }
 
+// labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<OllamaEmbeddingsOptions> = z.strictObject({
-  truncate: z
-    .boolean()
-    .optional()
-    .describe(
-      'What happens to an input longer than the model reads. On, it is cut to fit; off, the call fails. Absent: Ollama cuts it.',
-    ),
-  dimensions: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe(
-      'How many numbers each vector holds, for models that can shorten theirs. Absent: the length the model returns.',
-    ),
+  truncate: z.boolean().optional().meta({
+    description:
+      'Cut an input longer than the model reads, so it fits. Off, the call fails instead.',
+    unset: 'On',
+  }),
+  dimensions: z.number().int().positive().optional().meta({
+    description: 'How many numbers each vector holds, for models that can shorten theirs.',
+    unset: 'The length the model returns',
+  }),
 });
 
 function strings(input: EmbeddingCall['input']): string[] {

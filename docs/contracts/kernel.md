@@ -101,7 +101,7 @@ the arrays without the catalog and its docs. `TURN_STAGES` / `TOOL_GATE_KINDS` /
 ([`stages.md`](stages.md)); text `runTurn` mid-turn inject uses `TURN_STAGES` /
 `onStage`. `TOOL_RESUME_CAUSES` names why a refused gate settles: `declined`,
 `abandoned`, or `expired` (the host let a sign-in link run out). `EXTRA_FIELDS`
-documents tool fields such as `auth.service`, the service a person signs in to. `REQUEST_FIELDS` documents every field of a `runTurn` request, and `API_EXPORTS` documents the exports a builder calls by name. `PROFILE_FIELDS` / `fieldMeta` document every authoring
+documents tool fields such as `auth.service`, the service a person signs in to, and the studio's own rows, such as `studio.modelId`. A protocol's `options` have no rows here: each protocol's schema describes its own (see [Protocol contract](providers.md#protocol-contract)). `REQUEST_FIELDS` documents every field of a `runTurn` request, and `API_EXPORTS` documents the exports a builder calls by name. `PROFILE_FIELDS` / `fieldMeta` document every authoring
 path so host UIs and docs hover the live kernel types instead of copying them.
 A field's text is the JSDoc description on the type that declares it, and an export's text is
 the JSDoc on its function or class (the first signature of an overloaded function).

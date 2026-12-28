@@ -22,7 +22,7 @@ export const anthropicProvider: Provider<AnthropicConnection, string> = definePr
     .strictObject({
       baseUrl: endpointUrlSchema
         .optional()
-        .describe('The API, by default https://api.anthropic.com/v1.'), // labels-exempt: builder field description, read by the studio and docs
+        .meta({ description: 'Where the API is.', unset: 'https://api.anthropic.com/v1' }), // labels-exempt: builder field description, read by the studio and docs
     })
     .default({}),
   key: z.string().trim().min(1),

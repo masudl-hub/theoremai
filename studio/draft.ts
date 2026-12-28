@@ -94,6 +94,11 @@ export interface OptionDraft {
   key: string;
   name: string;
   label: string;
+  /**
+   * Whether the person sees this option as a picker in the chat. Off, only your code picks its value.
+   *
+   * @catalog studio.optionShown
+   */
   isShownInChat: boolean;
   choices: OptionChoiceDraft[];
 }
@@ -125,6 +130,11 @@ export interface ModelsDraft {
 }
 
 export interface EffortDraft {
+  /**
+   * The name a turn picks this effort by.
+   *
+   * @catalog studio.effortAlias
+   */
   alias: string;
   level: ThinkingLevel;
 }
@@ -132,6 +142,11 @@ export interface EffortDraft {
 export interface ModelBindingDraft {
   /** Stable draft key; the model id is editable, so it cannot be the key. */
   key: string;
+  /**
+   * The name this profile gives the model. A turn picks the model by it.
+   *
+   * @catalog studio.modelId
+   */
   modelId: string;
   /** The API shape it is spoken to in, by the id of a protocol its provider serves. */
   protocol: string;
@@ -242,6 +257,11 @@ export interface OptionShapesDraft {
 
 export interface OutputsDraft {
   mode: 'text' | 'structured';
+  /**
+   * The id the reply's JSON Schema is registered under, which the profile names.
+   *
+   * @catalog studio.schemaId
+   */
   schemaId: string;
   schemaJson: string;
   byOption?: OptionShapesDraft;
@@ -287,6 +307,11 @@ export interface UrlAllowDraft {
 /** One pattern of the builder's own: a regular expression, or words matched whole. */
 export interface PatternDraft {
   name: string;
+  /**
+   * What this pattern looks for: words from a list, or one regular expression.
+   *
+   * @catalog studio.patternKind
+   */
   kind: 'pattern' | 'words';
   /** The regular expression's source, while `kind` is `pattern`. */
   pattern: string;
@@ -306,13 +331,25 @@ export interface PatternSourceDraft {
 
 /** A detector of the builder's own, read with its patterns. */
 export interface OwnDetectorDraft {
-  /** `namespace.name`. */
+  /**
+   * `namespace.name`.
+   *
+   * @catalog studio.detectorKey The id of your detector in the profile and in traces: a namespace, a dot, and a name, in lower case.
+   */
   key: string;
   label: string;
   /** What it does with a match, at every boundary. */
   at: Record<Boundary, DetectAction>;
   /** Which tools' content for the person it reads. `tools` counts for `only` and `except`. */
-  contentOf: { reads: 'everything' | 'only' | 'except'; tools: string[] };
+  contentOf: {
+    reads: 'everything' | 'only' | 'except';
+    /**
+     * The tools whose content the detector reads or leaves out, by name.
+     *
+     * @catalog studio.contentTools The tools that Only and Except count, by name: Only reads what these make for the person, and Except leaves it out.
+     */
+    tools: string[];
+  };
   patterns: PatternDraft[];
   /** What a retry tells the model about a match. `''` keeps the labels'. */
   hint: string;
@@ -380,7 +417,11 @@ export interface ObservabilityDraft {
   resourceJson: string;
 }
 
-/** A pinned reference image: a file's bytes, or a link to one. */
+/**
+ * A pinned reference image: a file's bytes, or a link to one.
+ *
+ * @catalog studio.imageReference One image sent with every turn: a file's bytes, or a link to it.
+ */
 export type ImageReferenceDraft =
   | { key: string; name: string; mimeType: string; data: string }
   | { key: string; uri: string; name?: string };

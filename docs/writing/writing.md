@@ -99,7 +99,7 @@ A description of a setting (a `PROFILE_FIELDS` entry or a protocol option) is re
 3. What leaving it out does: "Absent: …".
 4. A limit or a link to another setting, only if it can make the call fail.
 
-Do not write "settings", "options", "checked by", or "described by" as the content. Take values and limits from the provider's own docs and say which provider. Every option a protocol's schema holds has a description; `tests/studio/option-descriptions.test.ts` fails if one has none.
+Do not write "settings", "options", "checked by", or "described by" as the content. Take values and limits from the provider's own docs and say which provider. A protocol option states them apart, in its schema's `.meta()`: `description` has 1, 2, and 4, and `unset` has 3, in a few words with no full stop. An enum's `optionDescriptions` says what each value does. `tests/studio/option-descriptions.test.ts` fails if an option has no description or no `unset`, and `studio/tests/row-descriptions.test.ts` fails if two studio rows show one description.
 
 ## Jargon
 

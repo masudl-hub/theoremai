@@ -14,22 +14,19 @@ import { openRouterTranscriptions } from './transcriptions-protocol.ts';
 const connection = z.strictObject({
   baseUrl: endpointUrlSchema
     .optional()
-    .describe('The API, by default https://openrouter.ai/api/v1.'), // labels-exempt: builder field description, read by the studio and docs
-  decisionUrl: endpointUrlSchema
-    .optional()
-    .describe('The decision API, by default https://openrouter.ai/api/alpha/decisions.'), // labels-exempt: builder field description, read by the studio and docs
-  siteUrl: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe('Sent as HTTP-Referer, for OpenRouter rankings.'), // labels-exempt: builder field description, read by the studio and docs
-  siteName: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe('Sent as X-Title, for OpenRouter rankings.'), // labels-exempt: builder field description, read by the studio and docs
+    .meta({ description: 'Where the API is.', unset: 'https://openrouter.ai/api/v1' }), // labels-exempt: builder field description, read by the studio and docs
+  decisionUrl: endpointUrlSchema.optional().meta({
+    description: 'Where the decision API is.',
+    unset: 'https://openrouter.ai/api/alpha/decisions',
+  }), // labels-exempt: builder field description, read by the studio and docs
+  siteUrl: z.string().trim().min(1).optional().meta({
+    description: "Your app's address, sent as HTTP-Referer for OpenRouter's rankings.",
+    unset: 'Not sent',
+  }), // labels-exempt: builder field description, read by the studio and docs
+  siteName: z.string().trim().min(1).optional().meta({
+    description: "Your app's name, sent as X-Title for OpenRouter's rankings.",
+    unset: 'Not sent',
+  }), // labels-exempt: builder field description, read by the studio and docs
 });
 
 /** What registering `openRouterProvider` takes as `connection`. */

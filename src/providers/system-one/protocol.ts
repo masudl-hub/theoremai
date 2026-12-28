@@ -27,15 +27,18 @@ export interface SystemOneOptions {
   longContext?: boolean;
 }
 
+// labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<SystemOneOptions> = z.strictObject({
-  images: z.boolean().optional().describe(
-    // labels-exempt: builder field description, read by the studio and docs
-    'Let a decision hold images and box questions. TypeSafe calls this experimental, and a request that uses either is refused without it.',
-  ),
-  longContext: z.boolean().optional().describe(
-    // labels-exempt: builder field description, read by the studio and docs
-    'Raise the context window from 64k tokens to 262k. TypeSafe calls this slower and less accurate.',
-  ),
+  images: z.boolean().optional().meta({
+    description:
+      'Let a decision hold images and box questions, which are refused without it. TypeSafe calls this experimental.',
+    unset: 'Off',
+  }),
+  longContext: z.boolean().optional().meta({
+    description:
+      'Raise the context window from 64k tokens to 262k. TypeSafe calls this slower and less accurate.',
+    unset: '64k tokens',
+  }),
 });
 
 const IMAGES_HEADER = 'TypeSafe-Danger-Zone-Images';

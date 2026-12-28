@@ -400,10 +400,10 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The text profile that writes the summary; register it before this one. Leave it out and a text agent summarises its own history, with its own instructions and model and no tools. Its registered model binding selects the provider independently of the calling agent.',
   'models.*.compaction.timing':
     'Whether the kernel compacts before the turn or tells the host to compact after it.',
-  'models.*.compaction.writer':
-    'Who writes the summary. provider needs a model whose provider can write one.',
   'models.*.compaction.trigger':
     'Your function that decides when to compact, in place of compactAt and maxTokens. A throw is reported as hook_failed, and compactAt and maxTokens decide.',
+  'models.*.compaction.writer':
+    'Who writes the summary. provider needs a model whose provider can write one.',
   'models.*.defaultEffort': "The effort a turn gets when it doesn't pick one.",
   'models.*.efforts':
     'Named thinking levels. A turn picks one when allowEffortSelect is on. A provider refuses a level its model does not take. Speech ignores them, and so may an image profile without includeText.',
@@ -722,9 +722,33 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'speech.voice':
     "The voice the speech is read in, by the provider's own name for it; a turn's speech.voice replaces it.",
   'studio.authType': 'The kind of credential the tool expects, or none.',
+  'studio.contentTools':
+    'The tools that Only and Except count, by name: Only reads what these make for the person, and Except leaves it out.',
+  'studio.contextPreview':
+    'The context the studio sends with each turn, as your page would. Kept in this tab, and never saved in the profile.',
+  'studio.continueAfter':
+    'Which early stops a reply is continued after. Offer shows the user a Continue button, and Auto continues without asking.',
+  'studio.detectorKey':
+    'The id of your detector in the profile and in traces: a namespace, a dot, and a name, in lower case.',
+  'studio.effortAlias': 'The name a turn picks this effort by.',
+  'studio.imageReference': "One image sent with every turn: a file's bytes, or a link to it.",
+  'studio.modelId': 'The name this profile gives the model. A turn picks the model by it.',
+  'studio.optionShown':
+    'Whether the person sees this option as a picker in the chat. Off, only your code picks its value.',
+  'studio.patternKind':
+    'What this pattern looks for: words from a list, or one regular expression.',
+  'studio.provider.definition':
+    'Which service this provider calls: it decides what the provider connects with and which protocols its models can use.',
+  'studio.provider.fallbackKeySlot':
+    'The slot its models try once after a rate limit or a busy model on the first one, unless a model names its own. Must differ from the first.',
+  'studio.provider.id':
+    'The name a model picks this provider by, and your code registers it under.',
+  'studio.provider.keySlot':
+    'The slot its models read their key from, unless a model names its own.',
   'studio.remoteTools':
     'Whether tools that reach other hosts (HTTP and MCP) may run while a local model is in use. Off, a run with a local model reaches no host.',
   'studio.sampleInput': 'Arguments for the connection test, never saved.',
+  'studio.schemaId': "The id the reply's JSON Schema is registered under, which the profile names.",
   'studio.stubOutput':
     'What a function tool returns in the studio, unless a demo handler has its name.',
   'studio.testCredential':
@@ -802,9 +826,9 @@ export const OPTION_DOCS: Readonly<
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
-    | 'COMPACTION_WRITERS'
     | 'COMPACTION_OUTCOMES'
     | 'COMPACTION_TIMINGS'
+    | 'COMPACTION_WRITERS'
     | 'CONTEXT_SENDERS'
     | 'CONTINUE_STOP_KINDS'
     | 'DECISION_QUESTION_TYPES'
@@ -870,11 +894,6 @@ export const OPTION_DOCS: Readonly<
     input:
       'The prompt tokens the provider reported for the last call, or the count the host passes in.',
   },
-  COMPACTION_WRITERS: {
-    compactor: 'A turn of the compaction profile, or of the agent itself with no tools.',
-    provider:
-      "The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none.",
-  },
   COMPACTION_OUTCOMES: {
     compacted: 'A summary replaced the compacted messages.',
     deferred: 'The compactor failed and the history still fits `maxTokens`, so it is kept whole.',
@@ -883,6 +902,11 @@ export const OPTION_DOCS: Readonly<
   COMPACTION_TIMINGS: {
     before: 'The kernel compacts before the turn runs.',
     after: "The turn's done event says compaction is due, and the host runs it.",
+  },
+  COMPACTION_WRITERS: {
+    compactor: 'A turn of the compaction profile, or of the agent itself with no tools.',
+    provider:
+      "The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none.",
   },
   CONTEXT_SENDERS: {
     client: 'The browser. A visitor can change it, so it is untrusted.',

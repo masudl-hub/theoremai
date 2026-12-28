@@ -11,6 +11,7 @@ import type { SpanHandle } from '../../../observability/trace-span.ts';
 import { hookCrashFailure, hookFailed } from '../../hook-failure.ts';
 import { nestedTurnModel, resolveRegisteredTurnModel } from '../../provider-dispatch.ts';
 import type { KernelRegistry } from '../../registry/kernel-registry.ts';
+import { profileKeepsThoughts } from '../../registry/profile-outputs.ts';
 import { profileAllowsInject } from '../../stop.ts';
 import {
   type AgentCaller,
@@ -19,6 +20,7 @@ import {
   agentToolOutputOf,
   splitHostInput,
 } from '../../tools/agent.ts';
+import type { ToolFailureCode } from '../../tools/failure-codes.ts';
 import type { SteerQueue } from '../../tools/steer.ts';
 import type { AgentCallRequest, ToolFailure } from '../../tools/types.ts';
 import type {
@@ -45,6 +47,7 @@ type RunNestedTurn = (args: {
   provider: TurnModel;
   parent: SpanHandle;
   agentDepth: number;
+  keepsThoughts: boolean;
   steers?: SteerQueue;
 }) => AsyncGenerator<TurnEvent>;
 
@@ -61,6 +64,8 @@ function createAgentCaller(args: {
   own: ModelBinding | undefined;
   /** 0 for the host's own turn or invoke. */
   depth: number;
+  /** Set when the calling turn keeps its thoughts for an agent above it; a call's own `caller` profile is read for each call. */
+  keepsThoughts?: boolean;
   runNested: RunNestedTurn;
 }): AgentCaller {
   const calls = new Map<string, number>();
@@ -80,7 +85,11 @@ function createAgentCaller(args: {
       steers,
     }): AsyncGenerator<TurnEvent, AgentRun> {
       const labels = caller.labels;
-      const settled = (code: string, kind: ToolFailure['kind'], message: string): AgentRun => ({
+      const settled = (
+        code: ToolFailureCode,
+        kind: ToolFailure['kind'],
+        message: string,
+      ): AgentRun => ({
         failure: { code, kind, message },
       });
       const made = calls.get(tool.name) ?? 0;
@@ -153,6 +162,8 @@ function createAgentCaller(args: {
           provider,
           parent: span,
           agentDepth: args.depth + 1,
+          // why: The agent's events go out as this call's progress, so what the caller keeps from the host, its agents keep too.
+          keepsThoughts: args.keepsThoughts || profileKeepsThoughts(caller),
           ...(steers ? { steers } : {}),
         }),
       );

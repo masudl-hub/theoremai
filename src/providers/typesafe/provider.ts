@@ -21,7 +21,7 @@ export const typesafeProvider: Provider<TypesafeConnection, string> = defineProv
     .strictObject({
       baseUrl: endpointUrlSchema
         .optional()
-        .describe('The API, by default https://api.typesafe.ai/v1.'), // labels-exempt: builder field description, read by the studio and docs
+        .meta({ description: 'Where the API is.', unset: 'https://api.typesafe.ai/v1' }), // labels-exempt: builder field description, read by the studio and docs
     })
     .default({}),
   key: z.string().trim().min(1),

@@ -36,7 +36,6 @@ import type {
   ResolvedGuardrailPolicy,
 } from '../../../guardrails/types.ts';
 import { ANSWER_TOOL, answersByTool } from '../../answer-tool.ts';
-import { profileTurnOutputs } from '../../registry/profile-outputs.ts';
 import {
   contentOf,
   type RenderedItems,
@@ -74,12 +73,6 @@ interface OutboundStreamControl {
   thoughtCarry?: string;
   /** Each tool call's arguments as this call's drafts wrote them, before any gate, by call id. */
   toolDrafts?: ReadonlyMap<string, { name: string; text: string }>;
-}
-
-function shouldSkipStreamEvent(event: ModelEvent, profile: Profile): boolean {
-  return (
-    event.type === 'thought' && profileTurnOutputs(profile)?.streaming?.streamThoughts === false
-  );
 }
 
 /**
@@ -622,11 +615,4 @@ async function* yieldProviderEvents(args: StreamArgs): AsyncGenerator<StreamEven
 }
 
 export type { OutboundStreamControl, StreamArgs };
-export {
-  isWithheldOnBlock,
-  RenderableDrafts,
-  StructuredDrafts,
-  shouldSkipStreamEvent,
-  shownToHost,
-  yieldProviderEvents,
-};
+export { isWithheldOnBlock, RenderableDrafts, StructuredDrafts, shownToHost, yieldProviderEvents };

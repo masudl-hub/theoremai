@@ -400,10 +400,10 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The text profile that writes the summary; register it before this one. Leave it out and a text agent summarises its own history, with its own instructions and model and no tools. Its registered model binding selects the provider independently of the calling agent.',
   'models.*.compaction.timing':
     'Whether the kernel compacts before the turn or tells the host to compact after it.',
-  'models.*.compaction.writer':
-    'Who writes the summary. provider needs a model whose provider can write one.',
   'models.*.compaction.trigger':
     'Your function that decides when to compact, in place of compactAt and maxTokens. A throw is reported as hook_failed, and compactAt and maxTokens decide.',
+  'models.*.compaction.writer':
+    'Who writes the summary. provider needs a model whose provider can write one.',
   'models.*.defaultEffort': "The effort a turn gets when it doesn't pick one.",
   'models.*.efforts':
     'Named thinking levels. A turn picks one when allowEffortSelect is on. A provider refuses a level its model does not take. Speech ignores them, and so may an image profile without includeText.',
@@ -722,9 +722,33 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'speech.voice':
     "The voice the speech is read in, by the provider's own name for it; a turn's speech.voice replaces it.",
   'studio.authType': 'The kind of credential the tool expects, or none.',
+  'studio.contentTools':
+    'The tools that Only and Except count, by name: Only reads what these make for the person, and Except leaves it out.',
+  'studio.contextPreview':
+    'The context the studio sends with each turn, as your page would. Kept in this tab, and never saved in the profile.',
+  'studio.continueAfter':
+    'Which early stops a reply is continued after. Offer shows the user a Continue button, and Auto continues without asking.',
+  'studio.detectorKey':
+    'The id of your detector in the profile and in traces: a namespace, a dot, and a name, in lower case.',
+  'studio.effortAlias': 'The name a turn picks this effort by.',
+  'studio.imageReference': "One image sent with every turn: a file's bytes, or a link to it.",
+  'studio.modelId': 'The name this profile gives the model. A turn picks the model by it.',
+  'studio.optionShown':
+    'Whether the person sees this option as a picker in the chat. Off, only your code picks its value.',
+  'studio.patternKind':
+    'What this pattern looks for: words from a list, or one regular expression.',
+  'studio.provider.definition':
+    'Which service this provider calls: it decides what the provider connects with and which protocols its models can use.',
+  'studio.provider.fallbackKeySlot':
+    'The slot its models try once after a rate limit or a busy model on the first one, unless a model names its own. Must differ from the first.',
+  'studio.provider.id':
+    'The name a model picks this provider by, and your code registers it under.',
+  'studio.provider.keySlot':
+    'The slot its models read their key from, unless a model names its own.',
   'studio.remoteTools':
     'Whether tools that reach other hosts (HTTP and MCP) may run while a local model is in use. Off, a run with a local model reaches no host.',
   'studio.sampleInput': 'Arguments for the connection test, never saved.',
+  'studio.schemaId': "The id the reply's JSON Schema is registered under, which the profile names.",
   'studio.stubOutput':
     'What a function tool returns in the studio, unless a demo handler has its name.',
   'studio.testCredential':
@@ -738,7 +762,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'tools.loopGuard.sameCall':
     'true: a call that is the same tool with the same input as one that failed is refused until another tool succeeds.',
   'tools.loopGuard.toolFailures':
-    "After a tool has failed this many times in a turn it is closed: it leaves the model's tool list, and a call to it is refused. Only a call of that tool that succeeds sets its count back to 0.",
+    "After a tool has failed in this many steps in a row it is closed: it leaves the model's tool list, and a call to it is refused until the turn ends. A step fails when no call to the tool in it succeeds. A step that does not call the tool does not count.",
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':
@@ -802,9 +826,9 @@ export const OPTION_DOCS: Readonly<
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
-    | 'COMPACTION_WRITERS'
     | 'COMPACTION_OUTCOMES'
     | 'COMPACTION_TIMINGS'
+    | 'COMPACTION_WRITERS'
     | 'CONTEXT_SENDERS'
     | 'CONTINUE_STOP_KINDS'
     | 'DECISION_QUESTION_TYPES'
@@ -826,6 +850,7 @@ export const OPTION_DOCS: Readonly<
     | 'TOOL_ACCESS'
     | 'TOOL_AUTH_TYPES'
     | 'TOOL_BACKGROUND_MODES'
+    | 'TOOL_FAILURE_CODES'
     | 'TOOL_LOAD_TIERS'
     | 'TOOL_PERMISSION'
     | 'TOOL_TYPES'
@@ -870,11 +895,6 @@ export const OPTION_DOCS: Readonly<
     input:
       'The prompt tokens the provider reported for the last call, or the count the host passes in.',
   },
-  COMPACTION_WRITERS: {
-    compactor: 'A turn of the compaction profile, or of the agent itself with no tools.',
-    provider:
-      "The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none.",
-  },
   COMPACTION_OUTCOMES: {
     compacted: 'A summary replaced the compacted messages.',
     deferred: 'The compactor failed and the history still fits `maxTokens`, so it is kept whole.',
@@ -883,6 +903,11 @@ export const OPTION_DOCS: Readonly<
   COMPACTION_TIMINGS: {
     before: 'The kernel compacts before the turn runs.',
     after: "The turn's done event says compaction is due, and the host runs it.",
+  },
+  COMPACTION_WRITERS: {
+    compactor: 'A turn of the compaction profile, or of the agent itself with no tools.',
+    provider:
+      "The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none.",
   },
   CONTEXT_SENDERS: {
     client: 'The browser. A visitor can change it, so it is untrusted.',
@@ -1018,6 +1043,51 @@ export const OPTION_DOCS: Readonly<
     ask: 'The model chooses, call by call, whether to go on without the result.',
     always: 'The model gets its reply at once, and the body goes on after the turn.',
     afterMs: 'The model gets its reply once the body has run past this time.',
+  },
+  TOOL_FAILURE_CODES: {
+    not_allowed: 'The profile does not allow the tool.',
+    unknown_tool: 'No tool has this name.',
+    not_loaded: 'The tool exists and is not loaded in this turn.',
+    not_gated: 'The turn does not grant the tool.',
+    not_offered: 'The step can only answer, so it has no tools.',
+    provider_native: 'The provider runs this tool, so a call to it does not run here.',
+    tool_failing: 'The loop guard closed the tool: it failed in too many steps in a row.',
+    same_call: 'The loop guard refused a call that already failed, sent again with the same input.',
+    call_limit: 'An agent tool was called more often than one turn allows.',
+    malformed_arguments:
+      'The provider sent arguments that are not a JSON object, or a call with no name.',
+    invalid_input: "The input does not fit the tool's schema, or sets a field the host fills.",
+    unknown_item: 'The call replaces a drawn item that does not exist.',
+    wait_unknown: 'The call waits for a call that is not in its step.',
+    wait_cycle: 'The calls of a step wait for each other.',
+    arguments_blocked: "A guardrail stopped the call's arguments.",
+    tainted_turn: 'The turn has read untrusted content, and the call may not run after it.',
+    remote_destination: 'The call names a destination that the turn may not send to.',
+    network_blocked: "The network rules refused the tool's address.",
+    refused_by_host: "The host's `onAgentCall` refused to run the agent.",
+    denied: 'The person declined the approval or the sign-in.',
+    expired: 'The approval or the sign-in waited too long.',
+    cancelled: 'The call was stopped before it finished.',
+    not_authorized:
+      'The tool has no credential to send, or a stage refused the call and gave no code.',
+    out_of_scope: 'The tool asked for a permission that its sign-in does not declare.',
+    credential_audience_mismatch:
+      'The credential belongs to another service than the one the call goes to.',
+    rate_limit_window: 'The tool is at its own request limit, so nothing was sent.',
+    network_error: 'The request did not reach the service, or its answer did not arrive whole.',
+    timeout: 'The service did not answer in time.',
+    request_failed: 'The request failed for another reason.',
+    response_too_large: "The service's answer is larger than the tool accepts.",
+    invalid_response: "The service's answer cannot be read.",
+    handler_error: "The tool's handler threw an error that is not a `ToolFailed`.",
+    invalid_output: "The tool's answer does not fit its output schema.",
+    output_blocked: "A guardrail stopped the tool's answer.",
+    result_too_large: 'The answer is larger than a background call can keep.',
+    run_failed: 'A background call failed after its turn had its reply.',
+    awaiting_after_reply: "A background call asked for the person's input after its turn ended.",
+    agent_failed: 'The agent that the tool runs did not finish its turn.',
+    hook_failed: 'A host hook that approves, starts, or keeps the call threw an error.',
+    invoke_failed: 'The call ended with no result.',
   },
   TOOL_LOAD_TIERS: {
     T0: 'At the start of every turn.',

@@ -95,6 +95,7 @@ export function turnLines(pick: Pick, call: number): Json[] {
       ...pick.weighted<Json[]>([
         [6, () => [{ type: 'text', text: pick.text() }]],
         [2, () => [{ type: 'thought', text: pick.text() }]],
+        [1, () => [{ type: 'thinking' }]],
         [
           4,
           () =>

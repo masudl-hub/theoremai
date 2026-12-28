@@ -7,7 +7,7 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import type { BackgroundJob } from '@theoremjs/web/client';
+import type { BackgroundJob, RunningTool } from '@theoremjs/web/client';
 import {
   type CSSProperties,
   type ReactNode,
@@ -23,7 +23,17 @@ import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 
 /** The words of one of Theorem's pills, as `renderPillWords` is given them. */
 export type ComposerPillWords =
-  | { pill: 'working'; words: string }
+  | {
+      pill: 'working';
+      words: string;
+      /** What the reply is doing: the model thinks, a tool runs, or neither. A tool comes first. */
+      doing: 'thinking' | 'tool' | 'other';
+      /** How long the reply has run, in ms and in words; absent before its start is known. */
+      elapsedMs?: number;
+      duration?: string;
+      /** The calls that run, oldest first: each tool's name, and its label as a chat row says it. */
+      tools: readonly { callId: string; tool: string; label: string }[];
+    }
   | {
       pill: 'background';
       words: string;
@@ -35,18 +45,12 @@ export type ComposerPillWords =
 function pillWords(
   said: ComposerPillWords,
   render: ((said: ComposerPillWords) => ReactNode) | undefined,
-  after?: ReactNode,
 ) {
-  if (!render) return { label: said.words, endContent: after };
+  if (!render) return { label: said.words };
   return {
     label: said.words,
     isLabelHidden: true,
-    endContent: (
-      <>
-        <span aria-hidden="true">{render(said)}</span>
-        {after}
-      </>
-    ),
+    endContent: <span aria-hidden="true">{render(said)}</span>,
   };
 }
 
@@ -67,6 +71,10 @@ export type ComposerRowParts = {
   isWorking: boolean;
   /** When the reply in progress started; the working pill counts from it. */
   workingSince?: number;
+  /** The model is thinking right now. */
+  thinking?: boolean;
+  /** The tool calls the reply waits on, oldest first. */
+  runningTools?: readonly RunningTool[];
   backgroundJobs: readonly BackgroundJob[];
   /** The app's own pills, after the background jobs. */
   pills?: readonly ComposerPill[];
@@ -162,6 +170,19 @@ const WORKING_PILL: CSSProperties = {
   ...PILL,
   paddingInlineEnd: knob('pill-end-padding', `calc((${PILL_HEIGHT} - var(--size-element-sm)) / 2)`),
 };
+/**
+ * why: The words keep one width whatever they say, once the page sets it, and every digit is as
+ * wide as the next, so a second that passes or a tool that starts moves nothing beside them.
+ */
+const WORKING_WORDS: CSSProperties = {
+  inlineSize: knob('pill-working-width', 'auto'),
+  minInlineSize: 0,
+  marginInlineEnd: knob('pill-stop-gap', 'var(--spacing-2)'),
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontVariantNumeric: 'tabular-nums',
+};
 /** invariant: The pill row keeps one pill's height whatever it holds, so the composer never moves. */
 const PILL_ROW: CSSProperties = { paddingInline: INSET, minHeight: PILL_HEIGHT };
 /**
@@ -196,6 +217,65 @@ const TRAY: CSSProperties = {
   padding: TRAY_PADDING,
 };
 
+/** A running tool's label as a chat row says it: its activity, else its name in the app's words. */
+function useToolWords(): (tool: RunningTool) => string {
+  const t = useLabels();
+  const labelCase = useToolLabelCase();
+  return (tool) =>
+    tool.unlabelledTool === undefined
+      ? toolLabelText(tool.label, labelCase)
+      : toolNameLabel(t, tool.unlabelledTool, tool.label);
+}
+
+type WorkingPillWords = Extract<ComposerPillWords, { pill: 'working' }>;
+
+/** Theorem's words for the working pill; `duration` is absent before the reply's start is known. */
+function workingWords(
+  t: ReturnType<typeof useLabels>,
+  { doing, duration, tools }: Omit<WorkingPillWords, 'words'>,
+): string {
+  if (doing === 'thinking') {
+    return duration === undefined
+      ? t('@theorem.composer.pill.thinking')
+      : t('@theorem.composer.pill.thinking_for', { duration });
+  }
+  if (doing === 'tool') {
+    const tool = tools.at(-1)?.label ?? '';
+    return duration === undefined
+      ? t('@theorem.composer.pill.tool', { tool })
+      : t('@theorem.composer.pill.tool_for', { duration, tool });
+  }
+  return duration === undefined
+    ? t('@theorem.composer.pill.working')
+    : t('@theorem.composer.pill.working_for', { duration });
+}
+
+/** What the working pill says now, and all an app needs to say it another way. */
+function useWorkingWords({
+  since,
+  thinking,
+  runningTools = [],
+}: {
+  since?: number;
+  thinking?: boolean;
+  runningTools?: readonly RunningTool[];
+}): WorkingPillWords {
+  const t = useLabels();
+  const toolWords = useToolWords();
+  const now = useSecondTicker(since !== undefined);
+  const tools = runningTools.map((tool) => ({
+    callId: tool.callId,
+    tool: tool.tool,
+    label: toolWords(tool),
+  }));
+  const idle = thinking ? 'thinking' : 'other';
+  const doing = tools.length > 0 ? 'tool' : idle;
+  const elapsedMs = since === undefined ? undefined : Math.max(0, now - since);
+  const timing = elapsedMs === undefined ? {} : { elapsedMs, duration: liveDuration(t, elapsedMs) };
+  const said = { pill: 'working', doing, tools, ...timing } as const;
+  return { ...said, words: workingWords(t, said) };
+}
+
 /**
  * The working pill: what runs and for how long, and its stop button.
  * why: It counts from the chat's turn clock, the one the transcript's status line reads, so the
@@ -203,40 +283,46 @@ const TRAY: CSSProperties = {
  */
 function WorkingPill({
   since,
+  thinking,
+  runningTools,
   renderPillWords,
   onStop,
 }: {
   since?: number;
+  thinking?: boolean;
+  runningTools?: readonly RunningTool[];
   renderPillWords?: ComposerRowParts['renderPillWords'];
   onStop: () => void;
 }) {
   const t = useLabels();
   const Working = useTheoremIcons().composerWorking;
-  const now = useSecondTicker(since !== undefined);
+  const said = useWorkingWords({ since, thinking, runningTools });
   const stop = t('@theorem.composer.pill.stop');
-  const label =
-    since === undefined
-      ? t('@theorem.composer.pill.working')
-      : t('@theorem.composer.pill.working_for', { duration: liveDuration(t, now - since) });
   return (
     <Token
       size="lg"
       className="theorem-composer-pill"
       data-pill="working"
+      data-doing={said.doing}
       style={WORKING_PILL}
-      {...pillWords(
-        { pill: 'working', words: label },
-        renderPillWords,
-        <IconButton
-          label={stop}
-          tooltip={stop}
-          size="sm"
-          variant="secondary"
-          icon={<Icons.composerStop size={12} />}
-          onClick={onStop}
-        />,
-      )}
-      icon={Working === noIcon ? undefined : <Working aria-label={label} />}
+      label={said.words}
+      isLabelHidden
+      endContent={
+        <>
+          <span aria-hidden="true" className="theorem-composer-pill-words" style={WORKING_WORDS}>
+            {renderPillWords ? renderPillWords(said) : said.words}
+          </span>
+          <IconButton
+            label={stop}
+            tooltip={stop}
+            size="sm"
+            variant="secondary"
+            icon={<Icons.composerStop size={12} />}
+            onClick={onStop}
+          />
+        </>
+      }
+      icon={Working === noIcon ? undefined : <Working aria-label={said.words} />}
     />
   );
 }
@@ -250,6 +336,8 @@ function PillRow(
     ComposerRowParts,
     | 'isWorking'
     | 'workingSince'
+    | 'thinking'
+    | 'runningTools'
     | 'backgroundJobs'
     | 'pills'
     | 'renderPillWords'
@@ -258,13 +346,15 @@ function PillRow(
   >,
 ) {
   const t = useLabels();
-  const labelCase = useToolLabelCase();
+  const toolWords = useToolWords();
   const BackgroundJobGlyph = useTheoremIcons().composerBackgroundJob;
   const pills = [
     props.isWorking ? (
       <WorkingPill
         key="working"
         since={props.workingSince}
+        thinking={props.thinking}
+        runningTools={props.runningTools}
         renderPillWords={props.renderPillWords}
         onStop={props.onStop}
       />
@@ -281,10 +371,7 @@ function PillRow(
           {
             pill: 'background',
             tool: job.tool,
-            words:
-              job.unlabelledTool === undefined
-                ? toolLabelText(job.label, labelCase)
-                : toolNameLabel(t, job.unlabelledTool, job.label),
+            words: toolWords(job),
           },
           props.renderPillWords,
         )}
@@ -486,6 +573,8 @@ export function ChatComposerRow(props: ComposerRowParts) {
       <PillRow
         isWorking={props.isWorking}
         workingSince={props.workingSince}
+        thinking={props.thinking}
+        runningTools={props.runningTools}
         backgroundJobs={props.backgroundJobs}
         pills={props.pills}
         renderPillWords={props.renderPillWords}

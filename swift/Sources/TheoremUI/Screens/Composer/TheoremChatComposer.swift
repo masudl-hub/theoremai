@@ -43,6 +43,8 @@ public struct TheoremChatComposer: View {
     content.pickers = state.pickers
     content.backgroundJobs = state.backgroundJobs
     content.workingSince = state.workingSince.map { Date(timeIntervalSince1970: $0 / 1_000) }
+    content.isThinking = state.thinking
+    content.runningTools = state.runningTools
     content.asked = state.asked.map {
       Client.AskAsked(callId: $0.callId, card: $0.card, allows: $0.allows)
     }

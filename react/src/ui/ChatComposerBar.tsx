@@ -40,7 +40,7 @@ import {
   type LiveProfileInterface,
   modelSelectEnabled,
 } from '@theoremjs/agents/interface';
-import type { BackgroundJob, ChatHold, ClientFailure } from '@theoremjs/web/client';
+import type { BackgroundJob, ChatHold, ClientFailure, RunningTool } from '@theoremjs/web/client';
 import {
   COMPOSER_SHORTCUTS,
   type ComposerHint as ComposerHintData,
@@ -165,6 +165,10 @@ export type ChatComposerBarProps = {
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** When the reply in progress started, its approval waits skipped; the `row` layout's working pill counts from it. */
   workingSince?: number;
+  /** The model is thinking right now; the `row` layout's working pill says so. */
+  thinking?: boolean;
+  /** The tool calls the reply waits on, oldest first; the `row` layout's working pill says one runs. */
+  runningTools?: readonly RunningTool[];
   draftText: string;
   pendingFiles: readonly File[];
   pendingVoice: readonly File[];
@@ -248,7 +252,9 @@ export type ChatComposerBarProps = {
   renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
   /**
    * Draws the words of the working pill and of each background job's, in the `row` layout. The
-   * pill keeps its words for screen readers. Omit to keep Theorem's.
+   * working pill also gives what the reply is doing, how long it has run, and each tool that runs
+   * with its label, so the pill can show any of them. The pill keeps its words for screen
+   * readers. Omit to keep Theorem's.
    */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /**
@@ -1483,6 +1489,8 @@ function RowComposerBar({
     <ChatComposerRow
       isWorking={props.phase === 'streaming'}
       workingSince={props.workingSince}
+      thinking={props.thinking}
+      runningTools={props.runningTools}
       backgroundJobs={props.backgroundJobs ?? []}
       pills={parts.pills}
       renderPillWords={props.renderPillWords}

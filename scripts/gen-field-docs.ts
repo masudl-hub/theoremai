@@ -84,7 +84,8 @@ function sourceFiles(dir = ROOT, from = ['src', 'studio']): string[] {
   });
 }
 
-function program(): ts.Program {
+/** The compiler's view of this repo's source. */
+export function program(): ts.Program {
   return ts.createProgram([`${ROOT}mod.ts`, ...sourceFiles()], {
     noEmit: true,
     jsx: ts.JsxEmit.ReactJSX,
@@ -163,7 +164,7 @@ function objectMembers(checker: ts.TypeChecker, type: ts.Type, unwrapArrays: boo
   });
 }
 
-function isOwnFile(file: ts.SourceFile): boolean {
+export function isOwnFile(file: ts.SourceFile): boolean {
   return isOwnPath(file.fileName);
 }
 

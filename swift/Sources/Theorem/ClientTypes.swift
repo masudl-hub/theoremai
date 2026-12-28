@@ -1107,25 +1107,6 @@ extension Client {
     }
   }
 
-  public struct BackgroundJob: Codable, Hashable, Sendable {
-    public var callId: String
-    public var label: String
-    public var tool: String
-    public var unlabelledTool: String?
-
-    public init(
-      callId: String,
-      label: String,
-      tool: String,
-      unlabelledTool: String? = nil
-    ) {
-      self.callId = callId
-      self.label = label
-      self.tool = tool
-      self.unlabelledTool = unlabelledTool
-    }
-  }
-
   public struct Block: Codable, Hashable, Sendable {
     public var kind: BlockKind
     public var tool: ToolCall
@@ -8265,6 +8246,25 @@ extension Client {
     }
   }
 
+  public struct RunningTool: Codable, Hashable, Sendable {
+    public var callId: String
+    public var label: String
+    public var tool: String
+    public var unlabelledTool: String?
+
+    public init(
+      callId: String,
+      label: String,
+      tool: String,
+      unlabelledTool: String? = nil
+    ) {
+      self.callId = callId
+      self.label = label
+      self.tool = tool
+      self.unlabelledTool = unlabelledTool
+    }
+  }
+
   public struct Saved: Codable, Hashable, Sendable {
     public var landsAs: [String]
 
@@ -13415,6 +13415,9 @@ extension Client {
     /// The latest message's delivery; `nil` before the first and once its turn failed.
     public internal(set) var delivery: UserStatus? = nil
     public internal(set) var streaming: Bool = false
+    /// The model is thinking right now: the latest thing the reply streamed is its thinking. It says
+    /// so also for a profile that keeps the thoughts themselves (`streamThoughts: false`).
+    public internal(set) var thinking: Bool = false
     /// A reply that runs away from this page (another tab, another channel, or before a reload), as
     /// the host's last read said; `nil` when none does. While one runs the phase is `streaming`:
     /// the page stops and steers it by the conversation, queues behind it, and its prompt shows in
@@ -13426,7 +13429,9 @@ extension Client {
     /// that runs elsewhere (`runningElsewhere.since`); `nil` when none runs.
     public internal(set) var workingSince: Double? = nil
     /// The tool calls still running in the background, oldest first, until their results land.
-    public internal(set) var backgroundJobs: [BackgroundJob] = []
+    public internal(set) var backgroundJobs: [RunningTool] = []
+    /// The tool calls the reply waits on right now, oldest first; empty when no reply streams.
+    public internal(set) var runningTools: [RunningTool] = []
     public internal(set) var draftText: String = ""
     /// The composer's words and refs, while it holds a ref; `draftText` is their plain copy.
     public internal(set) var draftParts: [Wire.UserPart]? = nil
@@ -13462,10 +13467,12 @@ extension Client {
       change.asked?.apply(to: &asked)
       change.delivery?.apply(to: &delivery)
       change.streaming?.apply(to: &streaming)
+      change.thinking?.apply(to: &thinking)
       change.runningElsewhere?.apply(to: &runningElsewhere)
       change.options?.apply(to: &options)
       change.workingSince?.apply(to: &workingSince)
       change.backgroundJobs?.apply(to: &backgroundJobs)
+      change.runningTools?.apply(to: &runningTools)
       change.draftText?.apply(to: &draftText)
       change.draftParts?.apply(to: &draftParts)
       change.draftVersion?.apply(to: &draftVersion)
@@ -13495,10 +13502,12 @@ extension Client {
     var asked: FieldChange<AwaitingToolContext?>?
     var delivery: FieldChange<UserStatus?>?
     var streaming: FieldChange<Bool>?
+    var thinking: FieldChange<Bool>?
     var runningElsewhere: FieldChange<RunningReply?>?
     var options: FieldChange<ChatOptionPicks?>?
     var workingSince: FieldChange<Double?>?
-    var backgroundJobs: ListChange<BackgroundJob>?
+    var backgroundJobs: ListChange<RunningTool>?
+    var runningTools: ListChange<RunningTool>?
     var draftText: FieldChange<String>?
     var draftParts: FieldChange<[Wire.UserPart]?>?
     var draftVersion: FieldChange<Int>?
@@ -13508,7 +13517,7 @@ extension Client {
     var describeFailure: FieldChange<ClientFailure?>?
 
     var faults: [any Error] {
-      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, held?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, pickers?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
+      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, held?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, thinking?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, runningTools?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, pickers?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
     }
   }
 
@@ -13977,7 +13986,7 @@ extension Client {
 
   /// The calls still running in the background, oldest first: each tool call whose last phase is
   /// `background`, until its end block or a late-results message carries its result.
-  @MainActor public static func backgroundJobs(_ blocks: [Wire.TranscriptBlock]) throws -> [BackgroundJob] {
+  @MainActor public static func backgroundJobs(_ blocks: [Wire.TranscriptBlock]) throws -> [RunningTool] {
     try Helpers.call("backgroundJobs", .value(blocks))
   }
 
@@ -14654,6 +14663,12 @@ extension Client {
   /// A collapsible row's heading and what it opens to: a titled row loses its title field; else it's named by its place.
   @MainActor public static func rowHeading(_ item: JSONValue) throws -> RowHeading {
     try Helpers.call("rowHeading", .value(item))
+  }
+
+  /// The calls a streaming reply waits on, oldest first: each one the model is writing or the host
+  /// runs. One that waits for the person or went to the background is not among them.
+  @MainActor public static func runningTools(_ streamBlocks: [Wire.TranscriptBlock]) throws -> [RunningTool] {
+    try Helpers.call("runningTools", .value(streamBlocks))
   }
 
   /// Required fields, and optional ones the schema gives an example for; a plain value of the field's type when the schema declares no sample.

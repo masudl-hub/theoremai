@@ -826,7 +826,9 @@ unavailable one is down. The user reads `error.busy` or `error.unavailable`.
 ### Tool failures
 
 The kind is set where the tool fails, beside its `code`; the code is detail,
-not the key.
+not the key. `TOOL_FAILURE_CODES` lists each code Theorem gives a failed call.
+Three kinds of code are not in it: a tool server's `http_<status>`, an MCP
+failure's `mcp_*`, and a code the host states.
 
 | Where it fails (`ToolFailure.code`) | Kind |
 | --- | --- |

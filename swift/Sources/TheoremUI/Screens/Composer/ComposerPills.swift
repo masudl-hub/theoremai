@@ -68,7 +68,8 @@ struct PillRow: View {
     HStack(spacing: theme.space(1)) {
       if isWorking { WorkingPill(model: model) }
       ForEach(model.content.backgroundJobs, id: \.callId) { job in
-        let label = name(of: job)
+        let label = toolWords(
+          job.label, unlabelled: job.unlabelledTool, labelCase: model.options.toolLabelCase)
         Pill(icon: .composerBackgroundJob) {
           PillText(words: .background(label, tool: job.tool), draw: model.options.pillWords)
         }
@@ -77,7 +78,7 @@ struct PillRow: View {
         .accessibilityHint(words(.composerPillBackground))
       }
       ForEach(own) { pill in
-        let face = Pill(icon: pill.icon) { PillText(words: .working(pill.label), draw: nil) }
+        let face = Pill(icon: pill.icon) { PillLabel(text: pill.label) }
         if let action = pill.action {
           Button(action: action) { face }.buttonStyle(PressableRowStyle())
         } else {
@@ -86,11 +87,43 @@ struct PillRow: View {
       }
     }
   }
+}
 
-  private func name(of job: Client.BackgroundJob) -> String {
-    shared(job.label) {
-      if let tool = job.unlabelledTool { return try Client.toolNameLabel(tool, words: job.label) }
-      return try Client.toolLabelText(job.label, labelCase: model.options.toolLabelCase)
+/// A tool's label as a row of the chat says it: what it does, or else its name in the app's words.
+@MainActor private func toolWords(
+  _ label: String, unlabelled: String?, labelCase: Client.ToolLabelCase?
+) -> String {
+  shared(label) {
+    if let unlabelled { return try Client.toolNameLabel(unlabelled, words: label) }
+    return try Client.toolLabelText(label, labelCase: labelCase)
+  }
+}
+
+extension ComposerWorking {
+  /// What the pill says of `content` at `now`.
+  @MainActor init(_ content: ComposerContent, at now: Date, labelCase: Client.ToolLabelCase?) {
+    let tools = content.runningTools.map { tool in
+      Tool(
+        id: tool.callId, name: tool.tool,
+        label: toolWords(tool.label, unlabelled: tool.unlabelledTool, labelCase: labelCase))
+    }
+    let doing: Doing = tools.isEmpty ? (content.isThinking ? .thinking : .other) : .tool
+    let elapsed = content.workingSince.map { max(0, now.timeIntervalSince($0)) }
+    let duration = elapsed.map { time in shared("") { try Client.liveDuration(time * 1_000) } }
+    self.init(
+      text: Self.text(doing, duration: duration, tool: tools.last?.label ?? ""), doing: doing,
+      elapsed: elapsed, duration: duration, tools: tools)
+  }
+
+  @MainActor private static func text(_ doing: Doing, duration: String?, tool: String) -> String {
+    var values: JSONObject = [:]
+    if let duration { values["duration"] = .string(duration) }
+    if doing == .tool { values["tool"] = .string(tool) }
+    let isTimed = duration != nil
+    return switch doing {
+    case .thinking: words(isTimed ? .composerPillThinkingFor : .composerPillThinking, values)
+    case .tool: words(isTimed ? .composerPillToolFor : .composerPillTool, values)
+    case .other: words(isTimed ? .composerPillWorkingFor : .composerPillWorking, values)
     }
   }
 }
@@ -98,18 +131,31 @@ struct PillRow: View {
 private struct PillText: View {
   let words: ComposerPillWords
   let draw: (@MainActor (ComposerPillWords) -> AnyView)?
-  @Environment(\.theoremTheme) private var theme
+  var width: CGFloat?
 
   var body: some View {
     if let draw {
-      draw(words).accessibilityElement(children: .ignore).accessibilityLabel(words.text)
+      draw(words).frame(width: width, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel(words.text)
     } else {
-      Text(verbatim: words.text)
-        .typeStyle(theme.type.supporting, tabular: true)
-        .foregroundStyle(theme.colors.text)
-        .lineLimit(1)
-        .frame(maxWidth: 280)
-        .fixedSize()
+      PillLabel(text: words.text, width: width)
+    }
+  }
+}
+
+private struct PillLabel: View {
+  let text: String
+  var width: CGFloat?
+  @Environment(\.theoremTheme) private var theme
+
+  var body: some View {
+    let label = Text(verbatim: text)
+      .typeStyle(theme.type.supporting, tabular: true)
+      .foregroundStyle(theme.colors.text)
+      .lineLimit(1)
+    if let width {
+      label.frame(width: width, alignment: .leading)
+    } else {
+      label.frame(maxWidth: 280).fixedSize()
     }
   }
 }
@@ -133,7 +179,7 @@ private struct Pill<Content: View>: View {
   }
 }
 
-/// How long the reply has run, and its stop.
+/// What the reply does, for how long it has run, and its stop.
 private struct WorkingPill: View {
   let model: ComposerModel
   @Environment(\.theoremTheme) private var theme
@@ -142,12 +188,10 @@ private struct WorkingPill: View {
     Pill(icon: .composerWorking, isTight: true) {
       if let since = model.content.workingSince {
         TimelineView(.periodic(from: since, by: 1)) { timeline in
-          let time = max(0, timeline.date.timeIntervalSince(since) * 1_000)
-          let shown = shared("") { try Client.liveDuration(time) }
-          text(words(.composerPillWorkingFor, ["duration": .string(shown)]))
+          said(at: timeline.date)
         }
       } else {
-        text(words(.composerPillWorking))
+        said(at: .now)
       }
       Button(action: model.stop) {
         IconView(.composerStop, size: 12)
@@ -162,8 +206,11 @@ private struct WorkingPill: View {
     }
   }
 
-  private func text(_ label: String) -> some View {
-    PillText(words: .working(label), draw: model.options.pillWords)
+  private func said(at now: Date) -> some View {
+    let options = model.options
+    let working = ComposerWorking(model.content, at: now, labelCase: options.toolLabelCase)
+    return PillText(
+      words: .working(working), draw: options.pillWords, width: options.workingWidth)
   }
 }
 

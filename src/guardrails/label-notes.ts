@@ -450,7 +450,7 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'tool.same_call':
     'Told to the model when tools.loopGuard.sameCall refuses a call that repeats one that failed, with no other tool having succeeded since. Takes {tool}.',
   'tool.failing':
-    "Told to the model when tools.loopGuard.toolFailures refuses a tool that has failed that many times in the turn. The tool is off the model's list by then, so this answers a call made from memory. Takes {tool} and {count}.",
+    "Told to the model when tools.loopGuard.toolFailures refuses a tool that has failed in that many steps in a row. The tool is off the model's list by then, so this answers a call made from memory. Takes {tool} and {count}.",
   'tool.hook_failed':
     "Told to the model when a host hook threw before a tool call could start. The hook's own error goes to the host as hook_failed.",
   'tool.did_not_run':

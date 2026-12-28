@@ -222,6 +222,8 @@ struct OwnFailureChat: View {
 
 To put a view of your own under each reply, set `reply`.
 
+While a reply runs, the row composer shows a pill that says what the reply does and for how long: "Thinking" or "Working". Each of the three states has its own label: the model thinks, a tool runs, or neither. To draw the words yourself, set `ComposerOptions.pillWords`. It gets a `ComposerWorking` with the state, the time and the tools that run. To keep the pill at one width when its words change, set `ComposerOptions.workingWidth`.
+
 A picture or video from a tool can have a `description`, which the tool gives on the server. VoiceOver reads it as the name of the file. Without one, the name is "Image" or "Video".
 
 ## Build your own interface

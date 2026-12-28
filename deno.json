@@ -65,6 +65,7 @@
       "studio/",
       "package-lock.json",
       "scripts/",
+      "swift/",
       "react/",
       "web/",
       "sgconfig.yml",

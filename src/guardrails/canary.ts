@@ -1055,7 +1055,8 @@ type BareEvent = Extract<
       | 'response'
       | 'provider_checkpoint'
       | 'provider_warning'
-      | 'line';
+      | 'line'
+      | 'thinking';
   }
 >;
 
@@ -1071,6 +1072,7 @@ const BARE_EVENT_TYPES: ReadonlySet<string> = new Set<BareEvent['type']>([
   'provider_checkpoint',
   'provider_warning',
   'line',
+  'thinking',
 ]);
 
 /** An event that carries nothing to the host. */

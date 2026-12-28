@@ -383,7 +383,7 @@ import TheoremWire
   /// What only Swift has.
   private static let own: Set = [
     "rows", "pickers", "described", "describeFailure", "draftVersion", "workingSince",
-    "backgroundJobs",
+    "backgroundJobs", "runningTools",
   ]
 
   func differences(from trace: JSONValue, _ place: String) async throws -> [String] {

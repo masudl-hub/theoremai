@@ -47,6 +47,8 @@ Loading profile JSON does not import a protocol or resolve credentials.
 | --- | --- |
 | Write requests and read replies | Protocol |
 | Address, headers, and sign-in | Provider |
+| Describe each option of a binding, for the studio and docs | Protocol |
+| Describe each connection field, for the studio and docs | Provider |
 | Send, sign, retry, and move to the fallback key | Kernel |
 | Validate bindings and model events | Kernel |
 | Apply guardrails, approvals, and execution limits | Kernel |
@@ -102,7 +104,8 @@ scope.profiles.register(defineProfile({
 
 `defineProvider` checks the ID, name, description, and `serves`, and freezes the definition.
 A provider ID uses lowercase letters, digits, and `-`, and starts with a letter. A binding names its provider by this ID.
-Its `connection` and `key` are zod schemas. `authorize` signs each request: `bearer()`, `header(name)`, or `query(name)`.
+Its `connection` and `key` are zod schemas. As in a protocol's `options`, a connection field's `.meta()` has a `description` and an `unset`, such as the default address. The studio shows both.
+`authorize` signs each request: `bearer()`, `header(name)`, or `query(name)`.
 Each `Serve` names a protocol and a base URL. It can add headers, a different sign-in, or a `url` function.
 `prices` fill in cost when a reply carries none.
 
@@ -132,7 +135,7 @@ Use a binding to select a protocol, a registered provider, and an upstream model
 | `apiId` | Nonempty model or deployment ID as the provider lists it, sent on every call |
 | Shared settings | Output tokens, temperature, effort aliases, and selection, summaries, builtins, and compaction |
 | `keySlot`, `fallbackKeySlot` | Optional overrides of the registration's credential slots |
-| `options` | JSON object, parsed by the protocol's options schema; defaults to an empty object |
+| `options` | JSON object, parsed by the protocol's options schema; defaults to an empty object. The schema says what each option does, and what leaving it out does |
 | `limits` | Optional points at which Theorem stops the model's calls (see [Operating budgets](#operating-budgets)). Each one left out is no limit |
 | Decision timeout | Decision bindings add `timeoutMs` |
 
@@ -162,7 +165,7 @@ Reuse a protocol when the endpoint speaks it. An endpoint address alone does not
 | `name`, `description` | Text for the studio and docs |
 | `endpoints` | The path for each profile type. A type with no entry is not served |
 | `operationNames` | The `gen_ai.operation.name` for each served profile type, e.g. `chat`. It must name each type in `endpoints` and no other. Use a GenAI semantic-conventions value where one applies |
-| `options` | Zod schema for binding options |
+| `options` | Zod schema for binding options. Each field's `.meta()` has a `description`, an `unset` (what leaving it out does), and, for an enum, `optionDescriptions` by value. The studio shows them on hover |
 | `continuation` | Optional version, state schema, the options that change what saved state means, `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call, and `upTo`: the part of the state that still holds for the first messages of a history whose later messages changed |
 | `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. A profile then can set the compaction's `writer` to `'provider'`, and the kernel sends that compaction to this protocol with `summarize` set. Absent: registration refuses that `writer` |
 | `reasoning`, `custom` | Optional schemas for the reasoning data and custom content that it emits |
@@ -264,6 +267,16 @@ The first provider protocols are implemented:
 | Google embedding | `models/*:embedContent` and the synchronous batch operation | Task type, output dimensions, truncation, OCR, and audio extraction |
 | OpenRouter embedding | `/api/v1/embeddings` | Encoding format and model-specific multimodal input |
 | Ollama embedding | `/api/embed` | Truncation and output dimensions |
+
+An option that is left out is not sent, so the provider's default applies:
+
+| Option | Left out |
+| --- | --- |
+| `taskType` (Google) | Only the task that a request names |
+| `outputDimensionality` (Google) | 3072 numbers |
+| `encodingFormat` (OpenRouter) | `float` |
+| `truncate` (Ollama) | On: a long input is cut to fit. Set to `false`, the call fails |
+| `dimensions` (Ollama) | The length that the model returns |
 
 The Google embedding protocol declares model-specific support for text, image, audio, video,
 and document input. It also declares supported task types and dimensions.
@@ -489,6 +502,7 @@ to the kernel vector result.
 
 `openRouterOpenAi` extends `openAi`. On text, it sets `provider.require_parameters` so that the router uses only upstreams that support every supplied parameter.
 Set `options.provider` to choose the upstreams. It takes OpenRouter's own `provider` fields under their own names, and each field goes out as written, so a host can turn `require_parameters` off.
+Left out, `allow_fallbacks` is on and `data_collection` is `allow`. `zdr: false` does not turn off zero data retention that your OpenRouter account sets.
 This example pins one endpoint:
 
 ```ts
@@ -502,7 +516,7 @@ It decodes text, reasoning, fragmented tool arguments, structured output, citati
 It writes reasoning details as `reasoning` parts and sends them back with the history on the next request.
 It writes the `webSearch` built-in as `web_search_options`.
 
-`openRouterDecisions` sends the same questions and reads the same answers as `systemOne`, but it takes no options.
+`openRouterDecisions` sends the same questions and reads the same answers as `systemOne`, but it takes no options. `systemOne` refuses images and `box` questions unless `options.images` is on, and it reads 64k tokens unless `options.longContext` raises that to 262k.
 OpenRouter needs no opt-in for images or `box` questions, and runs every request with an image in long-context mode.
 It ignores an `assets` map, so the protocol puts each image where its reference is, as an `image_url` part with a `data:` URL.
 It reads references as TypeSafe does, in `state`, instructions, and criteria: a string that is one reference becomes the image part, and a longer string becomes an array of its text and images in order.
@@ -546,7 +560,8 @@ const binding = gemini.model('geminiInteractions', 'model-id', {
 });
 ```
 
-`persistViaInteractionId` needs storage: leave `store` unset or set it to `true`.
+`persistViaInteractionId` needs storage: leave `store` unset or set it to `true`. Unset, `store` is Google's default, which keeps the interaction.
+Without `persistViaInteractionId`, each turn sends the whole conversation.
 With persistence enabled, checkpoint data contains the interaction ID.
 After checkpoint validation, the protocol sends only history beyond the covered prefix.
 After a mismatch, it sends portable history without the native ID.
@@ -596,11 +611,11 @@ Without `contextCompression`, Gemini ends audio sessions at 15 minutes and audio
 Left out, `triggerTokens` is Gemini's default, 80% of the model's context window, and `targetTokens` is half of `triggerTokens`.
 Sliding window is Gemini's only compression mechanism. `geminiLive` refuses a reference part with a `TheoremError`.
 
-Its options contain `proactivity`, Google's setup field, sent as given: `proactiveAudio` lets the model stay silent when the input asks nothing of it, and `proactiveVideo` lets it speak unprompted when the camera or screen shows something worth saying. Left out, setup has no `proactivity` and the model keeps its defaults. A model that does not take a value closes setup with Google's refusal, a `TheoremError` from the upstream.
+Its options contain `proactivity`, Google's setup field, sent as given: `proactiveAudio` lets the model stay silent when the input asks nothing of it, and `proactiveVideo` lets it speak unprompted when the camera or screen shows something worth saying. Google says that `proactiveVideo` needs `proactiveAudio` on, and that it can raise the cost a lot. Left out, setup has no `proactivity` and the model keeps its defaults. A model that does not take a value closes setup with Google's refusal, a `TheoremError` from the upstream.
 
 ```ts
 const binding = gemini.model('geminiLive', 'model-id', {
-  options: { proactivity: { proactiveVideo: true } },
+  options: { proactivity: { proactiveAudio: true, proactiveVideo: true } },
 });
 ```
 
@@ -686,7 +701,7 @@ The kernel creates the checkpoint envelope and history hash. The protocol suppli
 | `protocol`, `provider` | Protocol ID and registered provider ID |
 | `version`, `apiId` | State format version, and the model ID as the provider lists it |
 | `keySlot` | The slot of the key that wrote the state |
-| `compatibilityKey` | Hash of the connection and the options the protocol keys its state on |
+| `compatibilityKey` | Hash of the connection and the options the protocol keys its state on. It reads their values only, so a new description in a schema's `.meta()` keeps the saved state |
 | `coveredHistoryLength`, `coveredHistoryHash` | Portable history prefix represented by the native state, up to and including the step's own reply (its text, then its tool calls), as the turn's history holds it |
 | `coveredMessageHashes` | A hash of each covered message, for a protocol whose continuation has `upTo` |
 | `data` | Protocol state validated by its continuation schema |

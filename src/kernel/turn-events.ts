@@ -1198,6 +1198,12 @@ export type TurnEvent =
   | { type: 'text'; text: string }
   | { type: 'thought'; text: string }
   /**
+   * The model is thinking, and the profile, or an agent that called it, keeps the words of it
+   * (`streamThoughts: false`). It says that and nothing else, once, where the thoughts would have
+   * gone; the next event ends it.
+   */
+  | { type: 'thinking' }
+  /**
    * A live call's next line opens: sent right before the line's first event, under the id the
    * host keeps the line by (`LiveLines`). The user's words that follow, until the next user
    * `line`, are that user line; the model's words and work, until the next model `line`, are that
@@ -1480,6 +1486,7 @@ const TURN_EVENTS = {
   }),
   text: z.object({ type: z.literal('text'), text: z.string() }),
   thought: z.object({ type: z.literal('thought'), text: z.string() }),
+  thinking: z.object({ type: z.literal('thinking') }),
   line: z.object({
     type: z.literal('line'),
     line: z.object({ id: z.string().min(1), role: z.enum(['user', 'assistant']) }),
@@ -1641,6 +1648,7 @@ const turnEvent = z.union([
     TURN_EVENTS.provider_checkpoint,
     TURN_EVENTS.text,
     TURN_EVENTS.thought,
+    TURN_EVENTS.thinking,
     TURN_EVENTS.line,
     TURN_EVENTS.custom,
     TURN_EVENTS.structured,

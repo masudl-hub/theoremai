@@ -418,6 +418,8 @@ export function TheoremChatComposer({
       layout={layout}
       pills={pills}
       workingSince={chat.workingSince}
+      thinking={chat.thinking}
+      runningTools={chat.runningTools}
       backgroundJobs={chat.backgroundJobs}
       draftText={draftText}
       pendingFiles={chat.pendingFiles}

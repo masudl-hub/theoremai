@@ -189,7 +189,7 @@ extension RealClient {
     // What only Swift has.
     let own: Set = [
       "rows", "pickers", "described", "describeFailure", "draftVersion", "workingSince",
-      "backgroundJobs",
+      "backgroundJobs", "runningTools",
     ]
     return JSONObject(try ScenarioFiles.fields(of: chat.state).filter { !own.contains($0.key) })
   }

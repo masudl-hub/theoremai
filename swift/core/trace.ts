@@ -12,7 +12,7 @@ import {
   checkMark,
   checkName,
   conversationTotals,
-  traceFile as fileOf,
+  traceDownload as fileOf,
   modelCalls,
   slowestSteps,
   sortChecks,

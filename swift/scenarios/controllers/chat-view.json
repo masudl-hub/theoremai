@@ -812,6 +812,197 @@
     ]
   },
   {
+    "name": "the calls a reply waits for are listed oldest first, and each leaves when it is done",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Look"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "thinking"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": true,
+            "runningTools": []
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "r1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "r2",
+              "arguments": {}
+            }
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": false,
+            "runningTools": [
+              {
+                "callId": "r1",
+                "tool": "lookup"
+              },
+              {
+                "callId": "r2",
+                "tool": "lookup"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "r1",
+              "at": 1,
+              "phase": "complete",
+              "output": {}
+            }
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": false,
+            "runningTools": [
+              {
+                "callId": "r2",
+                "tool": "lookup"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "r2",
+              "at": 2,
+              "phase": "error",
+              "failure": { "code": "tool_failed", "kind": "unavailable", "message": "No" }
+            }
+          },
+          {
+            "type": "thought",
+            "text": "Hm"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": true,
+            "runningTools": []
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Done"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": false,
+            "runningTools": []
+          }
+        }
+      }
+    ]
+  },
+  {
     "name": "the view opens with all the chat has, but for the draft",
     "make": [
       {

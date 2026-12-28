@@ -101,7 +101,7 @@ the arrays without the catalog and its docs. `TURN_STAGES` / `TOOL_GATE_KINDS` /
 ([`stages.md`](stages.md)); text `runTurn` mid-turn inject uses `TURN_STAGES` /
 `onStage`. `TOOL_RESUME_CAUSES` names why a refused gate settles: `declined`,
 `abandoned`, or `expired` (the host let a sign-in link run out). `EXTRA_FIELDS`
-documents tool fields such as `auth.service`, the service a person signs in to. `REQUEST_FIELDS` documents every field of a `runTurn` request, and `API_EXPORTS` documents the exports a builder calls by name. `PROFILE_FIELDS` / `fieldMeta` document every authoring
+documents tool fields such as `auth.service`, the service a person signs in to, and the studio's own rows, such as `studio.modelId`. A protocol's `options` have no rows here: each protocol's schema describes its own (see [Protocol contract](providers.md#protocol-contract)). `REQUEST_FIELDS` documents every field of a `runTurn` request, and `API_EXPORTS` documents the exports a builder calls by name. `PROFILE_FIELDS` / `fieldMeta` document every authoring
 path so host UIs and docs hover the live kernel types instead of copying them.
 A field's text is the JSDoc description on the type that declares it, and an export's text is
 the JSDoc on its function or class (the first signature of an overloaded function).
@@ -591,8 +591,8 @@ Live sessions emit the same stage names around utterance cycles and
    The kernel validates native state, and the model's protocol encodes the next request.
    Native continuation does not replace authoritative tool outcomes.
    Server-side `codeExecution` does not consume a runner step.
-   A tool the profile's `loopGuard` has closed is left out of the next step's tools until the
-   guard allows it again; the request names the turn's whole list in `declaredTools`.
+   A tool the profile's `loopGuard` has closed is left out of the tools of each later
+   step; the request names the turn's whole list in `declaredTools`.
    With `atStepLimit: 'answer'`, the last step's request ends with the label
    `turn.last_step`, and a tool the model still calls fails with `not_offered`.
    Files of a type that an earlier turn's checkpoint names in `refusedMedia` leave the
@@ -675,6 +675,7 @@ The kernel validates protocol events before it releases them or executes client 
 | `type` | Payload highlights |
 | --- | --- |
 | `thought` | Model reasoning stream (read for images, links, canary, prompt echo and boundary markers, and never stopped: a leak is flagged by default and omitted where the profile sets `redact` or `block`; dropped when `streamThoughts: false`) |
+| `thinking` | None. The model is thinking and `streamThoughts` is `false`, on this profile or on an agent that called it. Sent once in place of each run of thoughts, so a page can say so; the thoughts' words stay in the trace |
 | `text` | User-visible assistant text |
 | `tool_draft` | A piece of a tool call the model is still writing: `callId`, `name`, `text` (the next piece of its arguments' JSON). A preview only: the `tool` event with the same `callId` is the call. A draft stops when its call's check would redact or block what it holds, or when its `name` changes. Sent only when the provider streams the reply |
 | `client_renderable_draft` | The next piece, `text`, of one `field` a call is writing for the person (`callId`, `name`, `replaces?`), read at `reply`. A preview only: `client_renderable` is the content. Sent only when the provider streams the reply. See [Content for the person](#content-for-the-person) |
@@ -797,6 +798,7 @@ verbatim to browsers or end-user SSE** unless you intend to expose diagnostics.
 | `evidence.raw` | yes | only when you explicitly want provider internals |
 | `text`, `media`, `structured`, `grounding` | yes | yes (after egress/canary gates) |
 | `thought` | yes (also in trace when filtered from stream) | only when profile allows |
+| `thinking` | yes | yes; it has no words |
 | `tool_draft` | yes | only under `sse`; a preview, never the call |
 | `client_renderable` | yes | yes, whatever `tools.showData` says |
 | `client_renderable_draft` | yes | only under `sse`; a preview, never the content |
@@ -1318,7 +1320,10 @@ a compactor's are. Host abort cancels both turns.
 **Events and trace.** The called agent's reply (its `text` and
 `structured_draft`) streams as the call's `draft` phases, until the agent
 retries its reply (`attempt`) or a `resend` takes back what it showed (`reply: 'retracted'`). The call's output is the agent's kept reply. Its other events stream as the call's
-`progress` (`data: { agent, event }`). Its `invoke_agent` span is a child of the
+`progress` (`data: { agent, event }`). When the caller has `streamThoughts: false`, the called agent's
+thoughts are kept too, whatever its own profile says: its progress has a `thinking` event in place of
+each run of them. This holds for every agent below the caller, and for a detached call. The words stay
+in the trace. Its `invoke_agent` span is a child of the
 call's `execute_tool` span in the caller's record, sharing its canaries.
 
 **Trust.** A called agent with no tools and no model builtins read only what it
@@ -1491,15 +1496,15 @@ tools: { allow: ['save_plan'], loopGuard: { sameCall: true, toolFailures: 3 } }
 | Setting | Refuses | Code | Label |
 | --- | --- | --- | --- |
 | `sameCall: true` | A call to the same tool with the same input as a call that failed, until another tool succeeds. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
-| `toolFailures: n` | A call to a tool that failed `n` times in this turn: the tool is closed. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
+| `toolFailures: n` | A call to a tool that failed in `n` steps in a row: the tool is closed. A step fails when no call to the tool in it succeeds. A step that does not call the tool does not count | `tool_failing` | `@theorem.tool.failing` |
 
 - A refused call does not run. It fails with kind `blocked`, and the model reads the label.
-- A closed tool is not in the tools a text turn's next model step gets. It is back when the guard allows it again. The turn's own list does not change, and the provider request names it whole in `declaredTools`.
+- A closed tool is not in the tools a text turn's next model step gets. It stays closed until the turn ends. The turn's own list does not change, and the provider request names it whole in `declaredTools`.
 - On the last step of `atStepLimit: 'answer'` every tool is withdrawn, so a call to a closed tool fails there with `not_offered`, not `tool_failing`. No call on that step counts for the guard. At `before_end`, `ctx.closedTools` names the closed tools ([stages.md](./stages.md)).
 - A refused call counts as a failure of its tool.
-- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count: the same call may be sent again.
+- Every kind of failure counts, `network` and `timeout` too.
 - The guard reads only the model's calls. A host profile does not take it, and a call through `invokeTool` is not refused.
-- The calls of one step are read against the calls before that step.
+- The calls of one step are read against the calls before that step. So calls that fail side by side are one failed step, and none of them refuses another. In a live call, the calls in one provider message are one step.
 - A text turn starts with no count, and so does each cycle of a live call. A turn that pauses and resumes starts again with no count.
 - `toolFailures` must be a whole number, 1 or more. Any other value is a `config` error when the profile is registered.
 
@@ -1812,7 +1817,7 @@ Profile `outputs` pins behavior the kernel enforces before the protocol runs:
 | Pin | Effect |
 | --- | --- |
 | `structured` | Schema id or option-mapped ids. Sent as the response format, or as the answer tool's input when the turn has function tools ([Structured output](#structured-output)) |
-| `streaming` | `mode`, `streamThoughts`. Under `sse`, the reply, tool calls, and tool output stream as they are written, each piece checked first; thinking streams unless `streamThoughts` is `false`. Under `buffered`, each arrives whole |
+| `streaming` | `mode`, `streamThoughts`. Under `sse`, the reply, tool calls, and tool output stream as they are written, each piece checked first; thinking streams unless `streamThoughts` is `false`, and then a `thinking` event without words takes its place, for the agents this one calls too. Under `buffered`, each arrives whole |
 | `validation` | Field validators, `maxRetries` (repair guidance is the labels' `repair.default_guidance`) |
 
 ### Structured output
@@ -2898,7 +2903,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
-| Tools | `ClientRenderable`, `ClientRenderableContent`, `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Tools | `ClientRenderable`, `ClientRenderableContent`, `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `TOOL_FAILURE_CODES`, `ToolFailureCode`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
 | Ask the user | `askUserQuestionTool`, `askCardInputSchema`, `showAskCard`, `askUserQuestionOutputSchema`, `askCardSchema`, `askResponseSchema`, `askResponseIssues`, `askUploadTakes`, `askResponseText`, `askAnswerText`, `askTakesSomethingElse`, `askNumberStart`, `ASK_QUESTION_KINDS`, `ASK_SOMETHING_ELSE_KINDS`, `ASK_ISSUE_CODES`, `ASK_MAX_QUESTIONS`, `ASK_SCALE_STOPS`, `AskUserQuestionConfig`, `AskUserQuestionToolDef`, `AskUserQuestionOutput`, `AskUserQuestionOutputSchema`, `AskCardInputSchema`, `AskCardShown`, `AskUnknownRef`, `AskOptionResolver`, `AskResolvedOption`, `AskResolvedField`, `AskResolvedReadBack`, `AskCardInput`, `AskCard`, `AskAllows`, `AskAsked`, `AskQuestion`, `AskQuestionInput`, `AskQuestionOf`, `AskQuestionBase`, `AskQuestionKind`, `AskSomethingElseKind`, `AskOption`, `AskOptionInput`, `AskWrittenOption`, `AskRefOption`, `AskOptionImage`, `AskResponse`, `AskAnswer`, `AskAnswerOf`, `AskAnswered`, `AskAgentDecides`, `AskSomethingElse`, `AskAnswerValues`, `AskConstraints`, `AskDates`, `AskSentFile`, `AskUpload`, `AskIssue`, `AskIssueCode` — see [Ask the user](#ask-the-user-ask_user_question) |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Auth (stateless OAuth/PKCE) | `createOAuthPkceFlow`, `exchangeOAuthPkce`, `refreshOAuthToken`, `revokeOAuthToken`, `OAuthTokenError`, `callsOfOAuthError`, `RevokeOAuthTokenOptions`, `OAuthRevocation`, `OAuthRevokeResult`, `OAuthCall`, `NoRenewal`, `RenewedCredential`, `FailedRenewal`, `RenewalMaker`, `discoverResourceMetadata`, `discoverAuthServerMetadata`, `validateIssuer`, `tokenAudienceCovers`, `generateCodeVerifier`, `computeCodeChallenge`, `sealStatePayload`, `unsealStatePayload`, `sealSecret`, `openSecret`, `SealSecretInput`, `OpenSecretInput`, `ToolCredentialSource`, `memoryCredentialSource`, `CredentialSource`, `SealedCredentialSource`, `SealedCredential`, `SealedRequest`, `isSealedSource`, `ProtectedResourceMetadata`, `AuthorizationServerMetadata`, `OAuthTokens`, `OAuth2Credential`, `ToolCredential`, `OAuthTransportOptions`, `OAuthEndpoints`, `CreatePkceFlowOptions`, `PkceFlowResult`, `ExchangePkceCodeOptions`, `ExchangePkceCodeResult`, `RefreshOAuthTokenOptions`, `SealedStatePayload`, `toBase64Url`, `fromBase64Url`, `credentialFromTypedSecret`, `credentialForSignInGate` |

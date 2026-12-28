@@ -14,13 +14,20 @@ export interface OpenRouterEmbeddingsOptions {
   encodingFormat?: 'float' | 'base64';
 }
 
+// labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<OpenRouterEmbeddingsOptions> = z.strictObject({
   encodingFormat: z
     .enum(['float', 'base64'])
     .optional()
-    .describe(
-      'How OpenRouter sends each vector back: as a list of numbers (`float`) or packed into a base64 string (`base64`, smaller on the wire). Theorem decodes both to the same numbers. Absent: `float`.',
-    ),
+    .meta({
+      description:
+        'How OpenRouter sends each vector back. Theorem decodes both to the same numbers.',
+      optionDescriptions: {
+        float: 'A list of numbers.',
+        base64: 'The same numbers packed into a string, which is smaller to send.',
+      },
+      unset: 'Sent as float',
+    }),
 });
 
 // why: OpenRouter's embeddings reference takes images only and caps neither inputs nor images per input; a text-only model refuses an image itself.

@@ -35,6 +35,7 @@ import type { ProviderHostOptions } from '../../protocols/runtime.ts';
 import { hostAgentModel, nestedTurnModel } from '../../provider-dispatch.ts';
 import { profileInputs, requireModelBinding } from '../../registry/catalog.ts';
 import type { KernelRegistry } from '../../registry/kernel-registry.ts';
+import { profileKeepsThoughts } from '../../registry/profile-outputs.ts';
 import { resolveTurnInRegistry } from '../../registry/resolve.ts';
 import { type BoundSystem, bindSystem } from '../../system-parts.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
@@ -107,7 +108,6 @@ import {
   type StepExecutionState,
   type TurnTraceState,
 } from './state.ts';
-import { shouldSkipStreamEvent } from './stream.ts';
 
 function projectForObs(
   event: TurnEvent,
@@ -133,14 +133,21 @@ function deliver(ctx: TraceCtx, event: TurnEvent): TurnEvent {
   return out;
 }
 
-function* emitObservedStage(
-  ctx: TraceCtx,
-  stageEv: TurnEvent,
-  profile: Profile,
-): Generator<TurnEvent> {
-  const stageOut = projectForObs(stageEv, ctx.observability);
-  if (shouldSkipStreamEvent(stageOut, profile)) return;
-  yield deliver(ctx, stageOut);
+/**
+ * Deliver an event, or for a thought the turn keeps (`ctx.keepsThoughts`), only that the model is
+ * thinking.
+ * invariant: A kept thought's words never reach the host; the one event in their place has no text.
+ */
+function* deliverShown(ctx: TraceCtx, event: TurnEvent): Generator<TurnEvent> {
+  if (event.type !== 'thought' || !ctx.keepsThoughts) {
+    yield deliver(ctx, event);
+    return;
+  }
+  if (ctx.seen.at(-1)?.type !== 'thinking') yield deliver(ctx, { type: 'thinking' });
+}
+
+function* emitObservedStage(ctx: TraceCtx, stageEv: TurnEvent): Generator<TurnEvent> {
+  yield* deliverShown(ctx, projectForObs(stageEv, ctx.observability));
 }
 
 function getCompactionSpec(profile: ModelProfile, modelId: string): CompactionSpec | undefined {
@@ -164,6 +171,8 @@ function runNestedTurn(args: {
   parent: SpanHandle;
   canaries: string[];
   agentDepth: number;
+  /** Set when an agent above this turn keeps its thoughts, so this one's are kept too. */
+  keepsThoughts?: boolean;
   compacting?: TraceCtx['compacting'];
   summarize?: TraceCtx['summarize'];
   steers?: SteerQueue;
@@ -175,6 +184,7 @@ function runNestedTurn(args: {
     args.canaries,
   );
   ctx.agentDepth = args.agentDepth;
+  if (args.keepsThoughts) ctx.keepsThoughts = true;
   if (args.compacting) ctx.compacting = args.compacting;
   if (args.summarize) ctx.summarize = args.summarize;
   if (args.steers) ctx.steers = args.steers;
@@ -642,7 +652,7 @@ async function* streamTurnEvents(
     const attached = await maybeAttachAfter(event, ctx, gen, compactionSpec, crashes);
     for (const crash of crashes) yield deliver(ctx, crash);
     const out = projectForObs(attached, ctx.observability);
-    if (!shouldSkipStreamEvent(out, profile)) yield deliver(ctx, out);
+    yield* deliverShown(ctx, out);
 
     if (out.type === 'done' && ctx.state) {
       // why: Skip duplicate post_turn when pre_turn abort already emitted it inside emitTurn.
@@ -661,7 +671,7 @@ async function* streamTurnEvents(
           stop: out.stop,
           host: gen.host,
         })) {
-          yield* emitObservedStage(ctx, stageEv, profile);
+          yield* emitObservedStage(ctx, stageEv);
         }
       }
     }
@@ -693,6 +703,11 @@ type TraceCtx = {
   compacting: false | 'self' | 'other';
   /** How many agent tool calls deep this turn runs: 0 for the host's own turn. */
   agentDepth: number;
+  /**
+   * Whether the host gets `thinking` in place of this turn's thoughts: its own profile keeps them,
+   * or an agent that called it does, however far up.
+   */
+  keepsThoughts: boolean;
   canary: string;
   /** Every canary bound in this record; a nested turn shares its parent's list. */
   canaries: string[];
@@ -713,15 +728,17 @@ function newTraceCtx(
   root: SpanHandle,
   canaries: string[],
 ): TraceCtx {
+  const known = registry.profiles.find(req.profile);
   return {
     registry,
     req,
-    known: registry.profiles.find(req.profile),
+    known,
     seen: [],
     delivered: new OutputFold(),
     root,
     compacting: false,
     agentDepth: 0,
+    keepsThoughts: known !== undefined && profileKeepsThoughts(known),
     canary: '',
     canaries,
   };
@@ -852,7 +869,7 @@ async function* emitCancelledDoneAfterAbort(ctx: TraceCtx): AsyncGenerator<TurnE
     stop,
     host: gen.host,
   })) {
-    yield* emitObservedStage(ctx, stageEv, profile);
+    yield* emitObservedStage(ctx, stageEv);
   }
 }
 
@@ -974,6 +991,7 @@ function agentCallerFor(
     provider,
     own,
     depth: ctx.agentDepth,
+    keepsThoughts: ctx.keepsThoughts,
     runNested: (nested) =>
       runNestedTurn({ ...nested, registry: ctx.registry, canaries: ctx.canaries }),
   });

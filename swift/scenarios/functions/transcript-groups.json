@@ -94,5 +94,120 @@
         ]
       }
     ]
+  },
+  {
+    "name": "a reply waits for the calls that are written or run, and for no other",
+    "calls": [
+      {
+        "call": "runningTools",
+        "args": [[]]
+      },
+      {
+        "call": "runningTools",
+        "args": [
+          [
+            {
+              "id": "a",
+              "kind": "tool",
+              "tool": {
+                "callId": "a",
+                "name": "render_page",
+                "draft": "{\"p\":"
+              }
+            },
+            {
+              "id": "x",
+              "kind": "text",
+              "text": "On it"
+            },
+            {
+              "id": "b",
+              "kind": "tool",
+              "tool": {
+                "callId": "b",
+                "name": "render_page",
+                "activity": "Drawing the page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "b",
+                  "at": 1,
+                  "phase": "running"
+                }
+              }
+            },
+            {
+              "id": "c",
+              "kind": "tool",
+              "tool": {
+                "callId": "c",
+                "name": "render_page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "c",
+                  "at": 1,
+                  "phase": "background"
+                }
+              }
+            },
+            {
+              "id": "d",
+              "kind": "tool",
+              "tool": {
+                "callId": "d",
+                "name": "render_page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "d",
+                  "at": 1,
+                  "phase": "gate"
+                }
+              }
+            },
+            {
+              "id": "e",
+              "kind": "tool",
+              "tool": {
+                "callId": "e",
+                "name": "render_page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "e",
+                  "at": 1,
+                  "phase": "complete"
+                }
+              }
+            },
+            {
+              "id": "f",
+              "kind": "tool",
+              "tool": {
+                "callId": "f",
+                "name": "render_page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "f",
+                  "at": 1,
+                  "phase": "error"
+                }
+              }
+            },
+            {
+              "id": "g",
+              "kind": "tool",
+              "tool": {
+                "callId": "g",
+                "name": "render_page",
+                "state": {
+                  "name": "render_page",
+                  "callId": "g",
+                  "at": 1,
+                  "phase": "cancel"
+                }
+              }
+            }
+          ]
+        ]
+      }
+    ]
   }
 ]

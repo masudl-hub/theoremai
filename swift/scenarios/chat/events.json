@@ -53,6 +53,104 @@
     ]
   },
   {
+    "name": "the model is thinking until the next event, whether its thoughts are sent or not",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": false
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "thinking"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": true
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Well"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": false
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "thought",
+            "text": "Hm"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "thinking": true
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "thinking"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Well"]],
+          "state": {
+            "thinking": false
+          }
+        }
+      }
+    ]
+  },
+  {
     "name": "a structured reply fills in as it is written, and settles where it stood",
     "chat": {
       "iface": "text"

@@ -64,7 +64,15 @@ export type CaptureFields = { view: AnotherDeviceCaptureView | null };
 
 /** The fields sent in parts: only the items that changed. */
 export const LISTS = {
-  chat: ['rows', 'blocks', 'streamBlocks', 'pendingMessages', 'outgoing', 'backgroundJobs'],
+  chat: [
+    'rows',
+    'blocks',
+    'streamBlocks',
+    'pendingMessages',
+    'outgoing',
+    'backgroundJobs',
+    'runningTools',
+  ],
   live: ['rows', 'captionTurns', 'pastCalls', 'traces'],
   decision: [],
   embedding: [],

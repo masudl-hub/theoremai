@@ -45,14 +45,54 @@ public struct ComposerPill: Identifiable {
 /// The words of one of Theorem's pills.
 public enum ComposerPillWords: Sendable, Hashable {
   /// A reply runs.
-  case working(String)
+  case working(ComposerWorking)
   /// A tool runs in the background. `tool` is its name.
   case background(String, tool: String)
 
   public var text: String {
     switch self {
-    case .working(let text), .background(let text, _): text
+    case .working(let working): working.text
+    case .background(let text, _): text
     }
+  }
+}
+
+/// What the pill of a running reply says, and what an app needs to say it another way.
+public struct ComposerWorking: Sendable, Hashable {
+  /// What the reply does now. A tool that runs comes before the model's thinking.
+  public enum Doing: Sendable, Hashable { case thinking, tool, other }
+
+  /// A tool that runs, with its label as a row of the chat says it.
+  public struct Tool: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var label: String
+
+    public init(id: String, name: String, label: String) {
+      self.id = id
+      self.name = name
+      self.label = label
+    }
+  }
+
+  public var text: String
+  public var doing: Doing
+  /// How long the reply has run, in seconds. Nil until its start is known.
+  public var elapsed: TimeInterval?
+  /// `elapsed` in words, such as "5s".
+  public var duration: String?
+  /// The tools that run, oldest first.
+  public var tools: [Tool]
+
+  public init(
+    text: String, doing: Doing, elapsed: TimeInterval? = nil, duration: String? = nil,
+    tools: [Tool] = []
+  ) {
+    self.text = text
+    self.doing = doing
+    self.elapsed = elapsed
+    self.duration = duration
+    self.tools = tools
   }
 }
 
@@ -99,7 +139,7 @@ public enum ComposerVoice {
   public var ref: (@MainActor (_ ref: Wire.PartRef, _ words: String) -> AnyView)?
   /// The app's own pills. The row layout shows them.
   public var pills: [ComposerPill] = []
-  /// How a pill words a tool that runs in the background.
+  /// How a pill words a tool that runs.
   public var toolLabelCase: Client.ToolLabelCase?
   /// Takes the place of send while there is nothing to send, such as a button for a call.
   public var emptyAction: AnyView?
@@ -108,6 +148,9 @@ public enum ComposerVoice {
     (@MainActor (_ status: ComposerStatus, _ dismiss: (@MainActor () -> Void)?) -> AnyView)?
   /// Draws the words of Theorem's pills.
   public var pillWords: (@MainActor (ComposerPillWords) -> AnyView)?
+  /// One width for the words of the pill of a running reply, so that it stays still when they
+  /// change. The pill is as wide as its words when this is left out.
+  public var workingWidth: CGFloat?
   /// Draws the voice note. While the microphone is on it covers the composer.
   public var voice: (@MainActor (ComposerVoice) -> AnyView)?
   /// Takes the place of the menus for the model and the effort.
@@ -145,9 +188,13 @@ public enum ComposerVoice {
   /// The models, efforts and options that the person can choose from.
   public var pickers = Client.ComposerPickers(
     models: [], model: nil, efforts: [], effort: nil, options: [])
-  public var backgroundJobs: [Client.BackgroundJob] = []
+  public var backgroundJobs: [Client.RunningTool] = []
   /// When the reply started.
   public var workingSince: Date?
+  /// The model thinks now.
+  public var isThinking = false
+  /// The tools that the reply waits for, oldest first.
+  public var runningTools: [Client.RunningTool] = []
   /// The card of questions that waits for answers.
   public var asked: Client.AskAsked?
 

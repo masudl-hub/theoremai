@@ -789,7 +789,8 @@ export interface ProfileStreamingSpec {
   /**
    * Whether the model's thinking reaches the host.
    *
-   * @remarks When false, filter `thought` events from the turn stream.
+   * @remarks When false, a `thinking` event without words takes the place of each run of `thought`
+   * events, on this profile's turns and on those of every agent they call as a tool.
    */
   streamThoughts?: boolean;
 }

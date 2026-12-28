@@ -311,12 +311,37 @@ export const THEOREM_UI_CATALOG = {
   },
   '@theorem.composer.pill.working': {
     defaultMessage: 'Working',
-    description: "The row composer's pill while the agent replies, before its start is known.",
+    description:
+      "The row composer's pill while the agent replies and neither thinks nor runs a tool, before its start is known.",
   },
   '@theorem.composer.pill.working_for': {
     defaultMessage: 'Working for {duration}',
-    description: "The row composer's pill while the agent replies, with how long it has run.",
+    description:
+      "The row composer's pill while the agent replies and neither thinks nor runs a tool, with how long it has run.",
     params: ['duration'],
+  },
+  '@theorem.composer.pill.thinking': {
+    defaultMessage: 'Thinking',
+    description:
+      "The row composer's pill while the model thinks, before the reply's start is known.",
+  },
+  '@theorem.composer.pill.thinking_for': {
+    defaultMessage: 'Thinking for {duration}',
+    description:
+      "The row composer's pill while the model thinks, with how long the whole reply has run.",
+    params: ['duration'],
+  },
+  '@theorem.composer.pill.tool': {
+    defaultMessage: 'Working',
+    description:
+      "The row composer's pill while a tool runs, before the reply's start is known. {tool} is the latest call's label.",
+    params: ['tool'],
+  },
+  '@theorem.composer.pill.tool_for': {
+    defaultMessage: 'Working for {duration}',
+    description:
+      "The row composer's pill while a tool runs, with how long the whole reply has run. {tool} is the latest call's label.",
+    params: ['duration', 'tool'],
   },
   '@theorem.composer.pill.stop': {
     defaultMessage: 'Stop',

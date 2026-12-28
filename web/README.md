@@ -334,7 +334,7 @@ await chat.submit();
 - `state.delivery` says how far the latest message has got: `sending` while it posts, `sent` once the server has it, `delivered` once the model works on it, and `read` once the reply starts. The server's own events (`stage`, `guardrail`, `late_results`, `session`, `hook_failed`, `error`, `done`) leave it at `sent`, because they say nothing of the model. It is `null` before the first message and after its turn fails.
 - Give `held` in the options while your server takes no message from this person, for example at a plan's limit. The chat then sends nothing and keeps the draft, and `state.held` has your `message` to show. Each send the hold keeps back makes `state.held` a new object with the same words. If your page lets the person hide the words, keep the object they hid, and show the words when `state.held` is another one. In React, give that object to the composer as [`hiddenHold`](../react/README.md), so that a file it refuses still shows.
 
-`state.phase` is `'idle'`, `'streaming'`, or `'gated'`. At `'gated'`, the reply waits on a tool gate. `state.waitingGate` is that gate when the person must answer it: a confirmation, a permission or a sign-in. It is `null` at other times, and for a page gate, which the page answers.
+`state.phase` is `'idle'`, `'streaming'`, or `'gated'`. At `'gated'`, the reply waits on a tool gate. `state.thinking` is `true` while the model thinks, also when the profile keeps the thoughts (`streamThoughts: false`). `state.waitingGate` is that gate when the person must answer it: a confirmation, a permission or a sign-in. It is `null` at other times, and for a page gate, which the page answers.
 
 The methods for the composer depend on the phase:
 

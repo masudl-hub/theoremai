@@ -5,63 +5,122 @@ import { type JsonObject, jsonObjectSchema } from '../../kernel/json.ts';
 import { extendProtocol, type Protocol, type ProtocolEvent } from '../../kernel/protocols/mod.ts';
 import type { Source, TurnHistoryMessage } from '../../kernel/types.ts';
 import { openAi } from '../open-ai/protocol.ts';
-import { type CacheSpec, cache, cacheControl } from '../shared/prompt-cache.ts';
+import { type CacheSpec, cacheControl, cacheOption } from '../shared/prompt-cache.ts';
 import { httpError, statedError } from './openai/compat.ts';
 import { collectReasoning } from './openai/reasoning-state.ts';
 
 // labels-exempt: builder field description, read by the studio and docs
+/** The two routing fields that say who may keep your data, for each protocol that takes them. */
+export const dataPolicy = {
+  data_collection: z
+    .enum(['allow', 'deny'])
+    .optional()
+    .meta({
+      description: 'Whether an upstream that may store your data and train on it can answer.',
+      optionDescriptions: {
+        allow: 'It can answer.',
+        deny: 'Only upstreams that do not collect your data can answer.',
+      },
+      unset: 'Allow',
+    }),
+  zdr: z.boolean().optional().meta({
+    description:
+      "Route only to endpoints that keep none of your data. Off, your OpenRouter account's own setting still applies.",
+    unset: "Your OpenRouter account's setting",
+  }),
+};
+
+// labels-exempt: builder field description, read by the studio and docs
+const cache = cacheOption({
+  mode: 'How much of each request the upstream keeps, so the next request reads it back at a lower price. Claude models cache only when this is set.',
+  modes: {
+    automatic: 'The whole request, so the cached part grows with the conversation.',
+    system: 'The start of the request, up to the end of the system instruction.',
+  },
+  unset: 'Only what the upstream caches by itself',
+  ttl: 'How long the cached part is kept, on upstreams that let you choose.',
+  ttlUnset: "The upstream's default, five minutes on Claude",
+});
+
+// labels-exempt: builder field description, read by the studio and docs
 const routing: z.ZodType<OpenRouterRouting> = z
   .strictObject({
-    only: z
-      .array(z.string())
-      .optional()
-      .describe('Upstream endpoints to allow, by slug, such as `gmicloud/fp8`.'),
-    order: z.array(z.string()).optional().describe('Upstream endpoints to try first, in order.'),
-    ignore: z.array(z.string()).optional().describe('Upstream endpoints to skip.'),
-    allow_fallbacks: z
-      .boolean()
-      .optional()
-      .describe('Whether another upstream may answer when the listed ones cannot.'),
-    require_parameters: z
-      .boolean()
-      .optional()
-      .describe('Whether every upstream must support every supplied parameter. Unset: on.'),
-    data_collection: z
-      .enum(['allow', 'deny'])
-      .optional()
-      .describe('Whether an upstream that may store and train on data can answer.'),
-    zdr: z.boolean().optional().describe('Use only endpoints with zero data retention.'),
-    enforce_distillable_text: z
-      .boolean()
-      .optional()
-      .describe('Use only models whose authors allow text distillation.'),
-    quantizations: z
-      .array(z.string())
-      .optional()
-      .describe('Quantization levels to allow, such as `fp8`.'),
+    only: z.array(z.string()).optional().meta({
+      description:
+        'The upstreams that may answer, by slug, such as `gmicloud/fp8`. The call fails when none of them can.',
+      unset: 'Any upstream',
+    }),
+    order: z.array(z.string()).optional().meta({
+      description: 'The upstreams to try first, by slug, in this order.',
+      unset: 'OpenRouter picks the order',
+    }),
+    ignore: z.array(z.string()).optional().meta({
+      description: 'The upstreams that must not answer, by slug.',
+      unset: 'None is skipped',
+    }),
+    allow_fallbacks: z.boolean().optional().meta({
+      description:
+        'Let another upstream answer when the first choice cannot. Off, the call fails instead.',
+      unset: 'On',
+    }),
+    require_parameters: z.boolean().optional().meta({
+      description:
+        'Route only to upstreams that support every parameter the request sends. Off, an upstream may ignore one it does not know.',
+      unset: 'On',
+    }),
+    ...dataPolicy,
+    enforce_distillable_text: z.boolean().optional().meta({
+      description: 'Route only to models whose authors allow their text to train other models.',
+      unset: 'Any model',
+    }),
+    quantizations: z.array(z.string()).optional().meta({
+      description:
+        'The quantization levels an upstream may run the model at, such as `fp8`. A lower level can answer some prompts worse.',
+      unset: 'Any level',
+    }),
     sort: z
       .union([z.string(), z.strictObject({ by: z.string(), partition: z.string().optional() })])
       .optional()
-      .describe('What to order upstreams by: `price`, `throughput` or `latency`.'),
-    preferred_min_throughput: z
-      .union([z.number(), jsonObjectSchema])
-      .optional()
-      .describe('Tokens per second below which an upstream is tried later.'),
-    preferred_max_latency: z
-      .union([z.number(), jsonObjectSchema])
-      .optional()
-      .describe('Seconds above which an upstream is tried later.'),
+      .meta({
+        description: 'What to order upstreams by: `price`, `throughput`, or `latency`.',
+        unset: "OpenRouter's own balance",
+      }),
+    preferred_min_throughput: z.union([z.number(), jsonObjectSchema]).optional().meta({
+      description: 'Tokens per second below which an upstream is tried later.',
+      unset: 'No preference',
+    }),
+    preferred_max_latency: z.union([z.number(), jsonObjectSchema]).optional().meta({
+      description: 'Seconds above which an upstream is tried later.',
+      unset: 'No preference',
+    }),
     max_price: z
       .strictObject({
-        prompt: z.number().optional().describe('The most to pay per million input tokens.'),
-        completion: z.number().optional().describe('The most to pay per million output tokens.'),
-        request: z.number().optional().describe('The most to pay per request.'),
-        image: z.number().optional().describe('The most to pay per image.'),
+        prompt: price('per million input tokens'),
+        completion: price('per million output tokens'),
+        request: price('per request'),
+        image: price('per image'),
       })
       .optional()
-      .describe('The prices above which an upstream is refused.'),
+      .meta({
+        description: 'The prices above which an upstream is refused.',
+        unset: 'No price limit',
+      }),
   })
-  .describe('Which upstreams OpenRouter may route to. Absent: its own choice.');
+  .meta({
+    description: 'Which upstreams OpenRouter may route to.',
+    unset: "OpenRouter's own choice",
+  });
+
+/** A price limit, whose `per` is what it is charged for. */
+function price(per: string) {
+  return z
+    .number()
+    .optional()
+    .meta({
+      description: `The most to pay ${per}. The call fails when every upstream costs more.`, // labels-exempt: builder field description, read by the studio and docs
+      unset: 'No limit',
+    });
+}
 
 /** What OpenRouter's reasoning comes back as, to be sent back word for word. */
 const reasoning = z.strictObject({
@@ -202,7 +261,7 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
   name: 'OpenRouter Chat Completions',
   description:
     "Chat Completions with OpenRouter's caching, routing, web search, citations and reasoning.", // labels-exempt: builder field description, read by the studio and docs
-  options: z.strictObject({ cache: cache.optional(), provider: routing.optional() }),
+  options: z.strictObject({ cache, provider: routing.optional() }),
   reasoning,
   error: (failure) => httpError(failure, 'Chat Completions', refusedKind(failure.body)),
   body(body, at) {

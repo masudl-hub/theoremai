@@ -460,6 +460,62 @@ Deno.test("the working pill's end padding is a property the host sets, with Theo
   await drawn.close();
 });
 
+const CARE = { callId: 'c', label: 'Reading the care log', tool: 'read_care' };
+
+Deno.test('the working pill says what the reply is doing, and a tool that runs comes first', async () => {
+  const cases = [
+    { extra: {}, doing: 'other', words: 'Working' },
+    { extra: { thinking: true }, doing: 'thinking', words: 'Thinking' },
+    { extra: { thinking: true, runningTools: [CARE] }, doing: 'tool', words: 'Working' },
+  ];
+  for (const { extra, doing, words } of cases) {
+    const drawn = await row({ phase: 'streaming', onStop: () => {}, ...extra });
+    const pill = drawn.host.querySelector<HTMLElement>('[data-pill="working"]');
+    assertEquals(pill?.dataset.doing, doing);
+    assertEquals(pill?.querySelector('.theorem-composer-pill-words')?.textContent, words);
+    await drawn.close();
+  }
+});
+
+Deno.test("the working pill gives the host's words the time, and each running tool with its label", async () => {
+  const said: Record<string, unknown>[] = [];
+  const drawn = await row({
+    phase: 'streaming',
+    workingSince: Date.now() - 65_000,
+    runningTools: [
+      CARE,
+      { callId: 'd', label: 'Find plants', tool: 'find', unlabelledTool: 'find' },
+    ],
+    onStop: () => {},
+    renderPillWords: (words: Record<string, unknown>) => {
+      said.push(words);
+      return h('b', null, 'drawn');
+    },
+  });
+  const { elapsedMs, duration, ...rest } = said.at(-1) ?? {};
+  assert(typeof elapsedMs === 'number' && elapsedMs >= 65_000);
+  assertEquals(rest, {
+    pill: 'working',
+    doing: 'tool',
+    tools: [CARE, { callId: 'd', label: 'Find plants', tool: 'find' }],
+    words: `Working for ${duration}`,
+  });
+  const words = drawn.host.querySelector('.theorem-composer-pill-words');
+  assertEquals(words?.textContent, 'drawn');
+  await drawn.close();
+});
+
+Deno.test("the working pill's width and its space before stop are properties the host sets", async () => {
+  const drawn = await row({ phase: 'streaming', workingSince: Date.now(), onStop: () => {} });
+  const words = drawn.host.querySelector<HTMLElement>('.theorem-composer-pill-words');
+  assertEquals(words?.style.inlineSize, 'var(--theorem-composer-pill-working-width, auto)');
+  assertEquals(
+    words?.style.marginInlineEnd,
+    'var(--theorem-composer-pill-stop-gap, var(--spacing-2))',
+  );
+  await drawn.close();
+});
+
 Deno.test("a background call's pill names its tool, to the host's words and on the pill", async () => {
   const said: unknown[] = [];
   const renderPillWords = (words: unknown) => {

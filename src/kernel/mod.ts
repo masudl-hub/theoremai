@@ -279,6 +279,8 @@ export type { ToolCallCost, ToolCallUsage } from './tools/cost.ts';
 export { failedActivity } from './tools/events.ts';
 export type { StatedToolFailure } from './tools/failed.ts';
 export { ToolFailed } from './tools/failed.ts';
+export type { ToolFailureCode } from './tools/failure-codes.ts';
+export { TOOL_FAILURE_CODES } from './tools/failure-codes.ts';
 export {
   type AnsweredGate,
   answerGatedCall,

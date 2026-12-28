@@ -155,6 +155,7 @@ import {
   TOOL_KINDS,
 } from '@theoremjs/agents/guardrails';
 import { MODEL_SELECT_MIN_MODELS } from '@theoremjs/agents/interface';
+import type { FieldMeta } from '@theoremjs/agents/schema';
 import {
   type ContextType,
   createContext,
@@ -383,9 +384,24 @@ const HISTORY_HOLDER_SEGMENTS: Segment<'host' | 'stateless' | 'provider'>[] = [
 ];
 
 const CONTENT_OF_SEGMENTS: Segment<OwnDetectorDraft['contentOf']['reads']>[] = [
-  { value: 'everything', label: 'All', icon: IconCheck },
-  { value: 'only', label: 'Only', icon: IconFilter },
-  { value: 'except', label: 'Except', icon: IconBan },
+  {
+    value: 'everything',
+    label: 'All',
+    icon: IconCheck,
+    description: 'Every text, and what any tool makes for the person.',
+  },
+  {
+    value: 'only',
+    label: 'Only',
+    icon: IconFilter,
+    description: 'Only what the named tools make for the person, and no other text.',
+  },
+  {
+    value: 'except',
+    label: 'Except',
+    icon: IconBan,
+    description: 'Every text except what the named tools make for the person.',
+  },
 ];
 
 /** How the studio's own providers are named. A project's provider is named by its id. */
@@ -607,6 +623,7 @@ function OptionFields({
         <SwitchRow
           label="Shown in interface"
           path="inputs.options"
+          meta={fieldMeta('studio.optionShown')}
           field="options"
           value={isShown}
           onChange={(isShownInChat) => {
@@ -1098,6 +1115,7 @@ function DecisionModelEditor({
       <TextRow
         label="Id"
         path="models.*"
+        meta={fieldMeta('studio.modelId')}
         field="modelId"
         value={binding.modelId}
         isRequired
@@ -1165,6 +1183,7 @@ function LimitsSection({ binding, set }: { binding: ModelBindingDraft; set: SetB
 export function SlotRow({
   label,
   path,
+  meta,
   field,
   value,
   isRequired,
@@ -1173,6 +1192,8 @@ export function SlotRow({
 }: {
   label: string;
   path: string;
+  /** What describes it, for a slot the catalog has no entry for at `path`. */
+  meta?: FieldMeta;
   field?: string;
   value: string;
   isRequired?: boolean;
@@ -1187,6 +1208,7 @@ export function SlotRow({
       <TextRow
         label={label}
         path={path}
+        meta={meta}
         field={field}
         value={value}
         isRequired={isRequired}
@@ -1201,6 +1223,7 @@ export function SlotRow({
     <ChoiceRow
       label={label}
       path={path}
+      meta={meta}
       field={field}
       value={value}
       isRequired={isRequired}
@@ -1667,12 +1690,14 @@ function ProtocolOptionsSection({
   );
 }
 
-/** A setting a boolean option takes: left to the provider, on, or off. */
-const OPTION_SWITCH_SEGMENTS: Segment<'default' | 'on' | 'off'>[] = [
-  PROVIDER_DEFAULT,
-  { value: 'on', label: 'On', icon: IconCheck },
-  { value: 'off', label: 'Off', icon: IconX },
-];
+/** What a boolean option takes: left out, which does what its protocol says in `unset`, on, or off. */
+function optionSwitchSegments(unset: string | undefined): Segment<'default' | 'on' | 'off'>[] {
+  return [
+    { ...PROVIDER_DEFAULT, label: 'Left out', description: unset },
+    { value: 'on', label: 'On', icon: IconCheck },
+    { value: 'off', label: 'Off', icon: IconX },
+  ];
+}
 
 /** One protocol option, edited by the row its kind takes. */
 function ProtocolOptionRow({
@@ -1691,9 +1716,9 @@ function ProtocolOptionRow({
   };
   const common = {
     label: option.label,
-    path: 'models.*.options',
+    path: `models.*.options.${option.path}`,
+    meta: option.meta,
     field,
-    isRequired: option.required,
   };
   switch (option.kind) {
     case 'boolean':
@@ -1701,7 +1726,7 @@ function ProtocolOptionRow({
         <SegmentedRow<'default' | 'on' | 'off'>
           {...common}
           value={value === undefined ? 'default' : value ? 'on' : 'off'}
-          segments={OPTION_SWITCH_SEGMENTS}
+          segments={optionSwitchSegments(option.meta.unset)}
           onChange={(segment) => {
             write(segment === 'default' ? undefined : segment === 'on');
           }}
@@ -1730,7 +1755,6 @@ function ProtocolOptionRow({
         <NumberRow
           {...common}
           value={typeof value === 'number' ? value : null}
-          hint={option.description}
           onChange={(next) => {
             write(next ?? undefined);
           }}
@@ -1739,9 +1763,7 @@ function ProtocolOptionRow({
     case 'names':
       return (
         <NamesRow
-          label={option.label}
-          path="models.*.options"
-          field={field}
+          {...common}
           value={Array.isArray(value) ? value.filter((name) => typeof name === 'string') : []}
           onChange={(next) => {
             write(next.length ? next : undefined);
@@ -1753,7 +1775,6 @@ function ProtocolOptionRow({
         <TextRow
           {...common}
           value={typeof value === 'string' ? value : ''}
-          hint={option.description}
           onChange={(next) => {
             write(next || undefined);
           }}
@@ -1801,6 +1822,7 @@ function ModelSection({
       <TextRow
         label="Id"
         path="models.*"
+        meta={fieldMeta('studio.modelId')}
         field="modelId"
         // A model\'s id is its key in the profile\'s models, so it can\'t be left out.
         isRequired
@@ -1889,6 +1911,7 @@ function EffortRow({
       <InspectorRow
         label={`Effort ${String(index + 1)}`}
         path="models.*.efforts"
+        meta={fieldMeta('studio.effortAlias')}
         hasIssue={status !== undefined}
       >
         <StackItem size="fill">
@@ -2435,7 +2458,7 @@ function ContextPreviewRow() {
   return (
     <JsonRow
       label="Preview"
-      path="inputs.context"
+      path="studio.contextPreview"
       isRequired={false}
       value={values.contextJson}
       placeholder={CONTEXT_PLACEHOLDER}
@@ -2884,7 +2907,12 @@ function ImageReferenceRow({
   const label = `Reference ${String(index + 1)}`;
   const status = statusAt('references', index);
   return (
-    <InspectorRow label={label} path="image.references" hasIssue={status !== undefined}>
+    <InspectorRow
+      label={label}
+      path="image.references"
+      meta={fieldMeta('studio.imageReference')}
+      hasIssue={status !== undefined}
+    >
       {'data' in reference ? (
         <StackItem size="fill">
           <HStack gap={2} vAlign="center">
@@ -3411,6 +3439,7 @@ function OutputShapeSection({
           <TextRow
             label="Schema id"
             path="outputs.structured"
+            meta={fieldMeta('studio.schemaId')}
             field="schemaId"
             isRequired
             value={outputs.schemaId}
@@ -3422,6 +3451,7 @@ function OutputShapeSection({
           <JsonRow
             label="JSON Schema"
             path="outputs.structured"
+            meta={fieldMeta('registerStructured.jsonSchema')}
             field="schemaJson"
             isRequired
             value={outputs.schemaJson}
@@ -3534,7 +3564,11 @@ const STOP_KIND_LABEL: Record<ContinueStopKind, string> = {
   answer_missing: 'No answer',
 };
 
-/** Which stops a reply is continued after: `allow` offers a Continue, `auto` continues unasked. */
+/**
+ * Which stops a reply is continued after: `allow` offers a Continue, `auto` continues unasked.
+ *
+ * @catalog studio.continueAfter Which early stops a reply is continued after. Offer shows the user a Continue button, and Auto continues without asking.
+ */
 interface Resumption {
   allow: ContinueStopKind[];
   auto: ContinueStopKind[];
@@ -3678,7 +3712,11 @@ function ResumptionRow({
   onChange: (next: Resumption) => void;
 }) {
   return (
-    <InspectorRow label="Continue after" path="turnBehaviour.resumption">
+    <InspectorRow
+      label="Continue after"
+      path="turnBehaviour.resumption"
+      meta={fieldMeta('studio.continueAfter')}
+    >
       <StackItem size="fill">
         <ComplexSelector
           label="Continue after"
@@ -4357,8 +4395,18 @@ function ActionSection({
 }
 
 const PATTERN_KIND_SEGMENTS: Segment<PatternDraft['kind']>[] = [
-  { value: 'words', label: 'Words', icon: IconAbc },
-  { value: 'pattern', label: 'Regular expression', icon: IconRegex },
+  {
+    value: 'words',
+    label: 'Words',
+    icon: IconAbc,
+    description: 'A list of words, each matched whole, whatever its case.',
+  },
+  {
+    value: 'pattern',
+    label: 'Regular expression',
+    icon: IconRegex,
+    description: 'One regular expression, with its own flags.',
+  },
 ];
 
 /** The flags a regular expression takes, each by what it does. */
@@ -4454,6 +4502,7 @@ function PatternRows({
       <SegmentedRow
         label="Matches"
         path={`guardrails.detect.${detector}.patterns`}
+        meta={fieldMeta('studio.patternKind')}
         value={pattern.kind}
         segments={PATTERN_KIND_SEGMENTS}
         onChange={(kind) => {
@@ -4962,6 +5011,7 @@ function OwnDetectorPage({
         <TextRow
           label="Key"
           path="guardrails.detect.*"
+          meta={fieldMeta('studio.detectorKey')}
           status={status}
           value={detector.key}
           placeholder="acme.codenames"
@@ -4991,6 +5041,7 @@ function OwnDetectorPage({
           <NamesRow
             label="Tools"
             path="guardrails.detect.*.contentOf"
+            meta={fieldMeta('studio.contentTools')}
             field={`own.${String(index)}.contentOf`}
             value={detector.contentOf.tools}
             onChange={(tools) => {
@@ -5790,9 +5841,9 @@ function ToolsEditor({
       {draftAllows(draft, 'tools.loopGuard.toolFailures') && (
         <InspectorSection path="tools.loopGuard.toolFailures">
           <NumberRow
-            label="Failures that close a tool"
+            label="Failed steps that close a tool"
             path="tools.loopGuard.toolFailures"
-            units="failures"
+            units="steps"
             field="toolFailures"
             value={draft.tools.toolFailures}
             min={1}

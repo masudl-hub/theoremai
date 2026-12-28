@@ -1,6 +1,12 @@
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
 import type { ChatController, ChatState } from './chat.ts';
-import { type BackgroundJob, backgroundJobs, groupTranscriptBlocks } from './transcript-groups.ts';
+import {
+  type BackgroundJob,
+  backgroundJobs,
+  groupTranscriptBlocks,
+  type RunningTool,
+  runningTools,
+} from './transcript-groups.ts';
 import { liveTurnStart, type TurnClock, TurnClockKeeper } from './turn-clock.ts';
 
 /** The composer's draft: its words, and its words and refs while it holds a ref. */
@@ -19,6 +25,8 @@ export type ChatViewState = Omit<ChatState, keyof ChatDraft> & {
   workingSince: number | undefined;
   /** The tool calls still running in the background, oldest first, until their results land. */
   backgroundJobs: BackgroundJob[];
+  /** The tool calls the reply waits on right now, oldest first; empty when no reply streams. */
+  runningTools: RunningTool[];
 };
 
 /** What a screen reads of a chat. Each method is bound. */
@@ -49,6 +57,7 @@ export function createChatView(chat: ChatController): ChatView {
       view.streaming === rest.streaming;
     const shownBlocks = same && view ? view.shownBlocks : [...rest.blocks, ...rest.streamBlocks];
     const groups = groupTranscriptBlocks(shownBlocks);
+    const waitedOn = rest.streaming ? rest.streamBlocks : [];
     const turnClock = same && view ? view.turnClock : clock.see(groups, rest.streaming);
     return {
       ...rest,
@@ -57,6 +66,7 @@ export function createChatView(chat: ChatController): ChatView {
       workingSince:
         rest.runningElsewhere?.since ?? liveTurnStart(groups, turnClock, rest.streaming),
       backgroundJobs: same && view ? view.backgroundJobs : backgroundJobs(shownBlocks),
+      runningTools: same && view ? view.runningTools : runningTools(waitedOn),
     };
   };
 

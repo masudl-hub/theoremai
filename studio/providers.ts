@@ -26,22 +26,40 @@ import {
   openRouterProvider,
   typesafeProvider,
 } from '@theoremjs/agents/providers';
+import type { FieldMeta } from '@theoremjs/agents/schema';
 import { z } from 'zod';
 
 /** One provider the workspace's models can name. */
 export interface StudioProvider {
-  /** What a model's `provider` says. */
+  /**
+   * What a model's `provider` says.
+   *
+   * @catalog studio.provider.id The name a model picks this provider by, and your code registers it under.
+   */
   id: string;
-  /** The id of the definition it is registered from: `anthropic`, `gemini`, `openrouter`, `local`, `typesafe`, or a project's own. */
+  /**
+   * The id of the definition it is registered from: `anthropic`, `gemini`, `openrouter`, `local`, `typesafe`, or a project's own.
+   *
+   * @catalog studio.provider.definition Which service this provider calls: it decides what the provider connects with and which protocols its models can use.
+   */
   definition: string;
   /**
    * What it connects with. Left out for a definition that is the project's own: what that one
    * connects with stays with the project.
    */
   connection?: Record<string, string>;
-  /** The slot its models read their key from, unless a model names its own. */
+  /**
+   * The slot its models read their key from, unless a model names its own.
+   *
+   * @catalog studio.provider.keySlot
+   */
   keySlot?: string;
-  /** The slot they read when the first one's key is refused. */
+  /**
+   * The slot its models try once after a rate limit or a busy model on the first one, unless a
+   * model names its own. Must differ from the first.
+   *
+   * @catalog studio.provider.fallbackKeySlot
+   */
   fallbackKeySlot?: string;
 }
 
@@ -142,8 +160,8 @@ export interface ConnectionField {
   required: boolean;
   /** The setting is an address. */
   url: boolean;
-  /** What the definition says the setting is. */
-  description?: string;
+  /** What the definition says the setting is, as its row describes it. */
+  meta: FieldMeta;
 }
 
 /**
@@ -155,15 +173,18 @@ export function connectionFields(definition: string): ConnectionField[] | undefi
   if (!provider) return undefined;
   if (!provider.connection) return [];
   const shape = z.toJSONSchema(provider.connection, { io: 'input' }) as {
-    properties?: Record<string, { format?: string; description?: string }>;
+    properties?: Record<string, OptionSchema & { format?: string }>;
     required?: string[];
   };
-  return Object.entries(shape.properties ?? {}).map(([name, property]) => ({
-    name,
-    required: shape.required?.includes(name) ?? false,
-    url: property.format === 'uri',
-    ...(property.description ? { description: property.description } : {}),
-  }));
+  return Object.entries(shape.properties ?? {}).map(([name, property]) => {
+    const required = shape.required?.includes(name) ?? false;
+    return {
+      name,
+      required,
+      url: property.format === 'uri',
+      meta: metaOf(property, 'string', { required: required || undefined }),
+    };
+  });
 }
 
 /** Whether a provider from the definition takes a key. A project's own is taken to. */
@@ -322,8 +343,8 @@ export interface ProtocolOptionField {
   kind: 'boolean' | 'choice' | 'text' | 'number' | 'names';
   /** The protocol refuses the model without it. */
   required: boolean;
-  /** What the protocol says the option is. */
-  description?: string;
+  /** What the protocol says the option is, as its row describes it. */
+  meta: FieldMeta;
   /** The values a choice takes, each with the name and description the protocol gives it. */
   choices?: { value: string; label?: string; description?: string }[];
   /** Choice values are numbers in the protocol schema and must remain numbers in the draft. */
@@ -337,6 +358,10 @@ interface OptionSchema {
   const?: unknown;
   anyOf?: OptionSchema[];
   description?: string;
+  /** What leaving it out does: a key of its own that a schema's `.meta()` carries. */
+  unset?: string;
+  /** What each value of an `enum` does, by value: a key of its own, as `unset` is. */
+  optionDescriptions?: Record<string, string>;
   items?: OptionSchema;
   properties?: Record<string, OptionSchema>;
   required?: string[];
@@ -356,7 +381,7 @@ export function protocolOptionFields(
     io: 'input',
     unrepresentable: 'any',
   }) as OptionSchema;
-  const fields = fieldsOf(schema, '', true);
+  const fields = fieldsOf(schema, { prefix: '', held: true });
   const refused = model ? (protocol.refusedOptions?.(model.apiId.trim()) ?? []) : [];
   return fields.filter((field) => {
     const top = field.path.split('.')[0] ?? field.path;
@@ -364,61 +389,109 @@ export function protocolOptionFields(
   });
 }
 
-function fieldsOf(node: OptionSchema, prefix: string, held: boolean): ProtocolOptionField[] {
+/** A setting's entry, from what its own schema says of it. */
+function metaOf(
+  property: OptionSchema,
+  type: string,
+  { required, unset }: Pick<FieldMeta, 'required' | 'unset'>,
+  choices?: ProtocolOptionField['choices'],
+): FieldMeta {
+  const described = (choices ?? []).flatMap(({ value, description }) =>
+    description ? [[value, description] as const] : [],
+  );
+  const leftOut = property.unset ?? unset;
+  return {
+    type,
+    doc: property.description ?? '',
+    ...(choices ? { options: choices.map(({ value }) => value) } : {}),
+    ...(described.length ? { optionDescriptions: Object.fromEntries(described) } : {}),
+    ...(required ? { required } : {}),
+    ...(leftOut && required !== true ? { unset: leftOut } : {}),
+  };
+}
+
+/** Where a node's settings sit: under what path, and whether the options always hold the node. */
+interface FieldsScope {
+  prefix: string;
+  held: boolean;
+  /** What leaving the node out does, which is what leaving out a setting it needs does. */
+  unset?: string;
+}
+
+function fieldsOf(node: OptionSchema, scope: FieldsScope): ProtocolOptionField[] {
   return Object.entries(node.properties ?? {}).flatMap(([name, property]) => {
-    const path = prefix ? `${prefix}.${name}` : name;
-    const required = held && (node.required?.includes(name) ?? false);
+    const path = scope.prefix ? `${scope.prefix}.${name}` : name;
+    const needed = node.required?.includes(name) ?? false;
+    const required = scope.held && needed;
     if (property.type === 'object' && property.properties)
-      return fieldsOf(property, path, required);
-    const base = {
-      path,
-      label: optionLabel(name),
-      required,
-      ...(property.description ? { description: property.description } : {}),
-    };
-    const literals = property.anyOf?.filter(
-      (choice): choice is OptionSchema & { const: string | number } =>
-        typeof choice.const === 'string' || typeof choice.const === 'number',
-    );
-    const literalChoices = literals?.map((choice) => choice.const);
-    if (property.enum?.every((value) => typeof value === 'string')) {
-      return [
-        {
-          ...base,
-          kind: 'choice' as const,
-          choices: property.enum.map((value) => ({ value: value as string })),
-        },
-      ];
-    }
-    if (
-      literalChoices &&
-      literalChoices.length === property.anyOf?.length &&
-      literalChoices.length > 0
-    ) {
-      const numeric = literalChoices.every((value) => typeof value === 'number');
-      if (numeric || literalChoices.every((value) => typeof value === 'string')) {
-        return [
-          {
-            ...base,
-            kind: 'choice' as const,
-            choices: (literals ?? []).map((choice) => ({
-              value: String(choice.const),
-              ...(choice.title ? { label: choice.title } : {}),
-              ...(choice.description ? { description: choice.description } : {}),
-            })),
-            ...(numeric ? { choiceType: 'number' as const } : {}),
-          },
-        ];
-      }
-    }
-    if (property.type === 'boolean') return [{ ...base, kind: 'boolean' as const }];
-    if (property.type === 'array' && property.items?.type === 'string')
-      return [{ ...base, kind: 'names' as const }];
-    if (property.type === 'string') return [{ ...base, kind: 'text' as const }];
-    if (property.type === 'number' || property.type === 'integer')
-      return [{ ...base, kind: 'number' as const }];
-    return [];
+      return fieldsOf(property, {
+        prefix: path,
+        held: required,
+        unset: property.unset ?? (needed ? scope.unset : undefined),
+      });
+    const row = rowOf(property);
+    if (!row) return [];
+    const { type, ...held } = row;
+    const presence = needed ? presenceOf(node, name, scope) : {};
+    const meta = metaOf(property, type, presence, held.choices);
+    return [{ path, label: optionLabel(name), required, ...held, meta }];
   });
+}
+
+/** When a setting its group needs must be set: always, or once another setting of an optional group is. */
+function presenceOf(
+  node: OptionSchema,
+  name: string,
+  { held, unset }: FieldsScope,
+): Pick<FieldMeta, 'required' | 'unset'> {
+  if (held) return { required: true };
+  const others = Object.keys(node.properties ?? {}).filter((other) => other !== name);
+  if (others.length === 0) return { unset };
+  return { unset, required: `when ${others.map(optionLabel).join(' or ')} is set` };
+}
+
+/** How a row holds a setting, and the type its entry shows. */
+type OptionRow = Pick<ProtocolOptionField, 'kind' | 'choices' | 'choiceType'> & { type: string };
+
+const PLAIN_ROWS: Record<string, OptionRow> = {
+  boolean: { kind: 'boolean', type: 'boolean' },
+  string: { kind: 'text', type: 'string' },
+  number: { kind: 'number', type: 'number' },
+  integer: { kind: 'number', type: 'number' },
+};
+
+/** The row for a setting, or none when a row cannot hold it. */
+function rowOf(property: OptionSchema): OptionRow | undefined {
+  const choice = enumRow(property) ?? literalRow(property);
+  if (choice) return choice;
+  if (property.type === 'array')
+    return property.items?.type === 'string' ? { kind: 'names', type: 'string[]' } : undefined;
+  return PLAIN_ROWS[property.type ?? ''];
+}
+
+function enumRow({ enum: values, optionDescriptions }: OptionSchema): OptionRow | undefined {
+  if (!values?.every((value) => typeof value === 'string')) return undefined;
+  const choices = values.map((value) => {
+    const description = optionDescriptions?.[value];
+    return { value, ...(description ? { description } : {}) };
+  });
+  return { kind: 'choice', type: 'string', choices };
+}
+
+/** A union of named values, all text or all numbers. */
+function literalRow({ anyOf = [] }: OptionSchema): OptionRow | undefined {
+  const values = anyOf.map((choice) => choice.const);
+  if (values.length === 0) return undefined;
+  const numeric = values.every((value) => typeof value === 'number');
+  if (!numeric && !values.every((value) => typeof value === 'string')) return undefined;
+  const choices = anyOf.map((choice) => ({
+    value: String(choice.const),
+    ...(choice.title ? { label: choice.title } : {}),
+    ...(choice.description ? { description: choice.description } : {}),
+  }));
+  return numeric
+    ? { kind: 'choice', type: 'number', choices, choiceType: 'number' }
+    : { kind: 'choice', type: 'string', choices };
 }
 
 /** An option's name as a row labels it: `persistViaInteractionId` is Persist via interaction id. */

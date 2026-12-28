@@ -1561,6 +1561,14 @@ public enum LabelKey: String, CaseIterable, Hashable, Sendable {
   case composerPillWorking = "@theorem.composer.pill.working"
   /// "Working for {duration}" Takes `duration`.
   case composerPillWorkingFor = "@theorem.composer.pill.working_for"
+  /// "Thinking"
+  case composerPillThinking = "@theorem.composer.pill.thinking"
+  /// "Thinking for {duration}" Takes `duration`.
+  case composerPillThinkingFor = "@theorem.composer.pill.thinking_for"
+  /// "Working" Takes `tool`.
+  case composerPillTool = "@theorem.composer.pill.tool"
+  /// "Working for {duration}" Takes `duration`, `tool`.
+  case composerPillToolFor = "@theorem.composer.pill.tool_for"
   /// "Stop"
   case composerPillStop = "@theorem.composer.pill.stop"
   /// "Running in the background"

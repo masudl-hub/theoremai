@@ -1,5 +1,9 @@
 import { assertEquals } from '@std/assert';
-import { mediaFileName, toolMediaShows } from '../../react/src/ui/tool-media-shown.ts';
+import {
+  mediaFileName,
+  modelGenerated,
+  toolMediaShows,
+} from '../../react/src/ui/tool-media-shown.ts';
 
 Deno.test('under sent a chat shows only what a tool sent; under all, everything', () => {
   const read = { fromTool: true as const };
@@ -13,6 +17,13 @@ Deno.test('under sent a chat shows only what a tool sent; under all, everything'
     [read, sent, generated].map((block) => toolMediaShows(block, 'all')),
     [true, true, true],
   );
+});
+
+Deno.test('a file with either of a tool marks is not one a model generated', () => {
+  assertEquals(modelGenerated({}), true);
+  assertEquals(modelGenerated({ fromTool: true }), false);
+  assertEquals(modelGenerated({ sent: true }), false, 'a saved file that kept only `sent`');
+  assertEquals(modelGenerated({ fromTool: true, sent: true }), false);
 });
 
 Deno.test('a reference nothing resolves reads as the file it names', () => {

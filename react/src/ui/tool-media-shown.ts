@@ -13,6 +13,14 @@ export function toolMediaShows(
   return shown === 'all' || !block.fromTool || block.sent === true;
 }
 
+/**
+ * Whether a model generated the reply's file, rather than a tool returning it. A saved file may
+ * keep only `sent`, which is a tool's mark too.
+ */
+export function modelGenerated(file: { fromTool?: true; sent?: true }): boolean {
+  return !file.fromTool && !file.sent;
+}
+
 /** The last segment of a reference, the name it reads as; the whole reference when it has none. */
 export function mediaFileName(uri: string): string {
   const path = uri.split(/[?#]/)[0] ?? uri;

@@ -8,8 +8,12 @@ export type SentFile = Pick<
   'name' | 'mimeType' | 'data' | 'uri' | 'type' | 'metadata'
 >;
 
-/** A file the chat shows, the person's or the reply's: its bytes, or a saved `uri`. */
-export type ChatFile = Omit<SentFile, 'name'>;
+/**
+ * A file the chat shows, the person's or the reply's: its bytes, or a saved `uri`. A reply's file
+ * also says what it shows and whether a tool sent it.
+ */
+export type ChatFile = Omit<SentFile, 'name'> &
+  Pick<Extract<TranscriptBlock, { kind: 'media' }>, 'description' | 'fromTool' | 'sent'>;
 
 /** `data` as an address the page can show, or `undefined` without it. */
 export function dataUrl(mimeType: string, data?: string): string | undefined {
@@ -22,6 +26,7 @@ export function sentReference(file: ChatFile, uri: string, kind: MediaInputKind)
     type: file.type ?? kind,
     mimeType: file.mimeType,
     uri,
+    ...(file.description === undefined ? {} : { description: file.description }),
     ...(file.metadata ? { metadata: file.metadata } : {}),
   };
 }

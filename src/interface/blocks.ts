@@ -341,7 +341,12 @@ function appendToolParts(blocks: TranscriptBlock[], tool: ToolCallEvent, idPrefi
       fromTool: true,
       ...('data' in part
         ? { data: part.data, ...(part.sent ? { sent: true as const } : {}) }
-        : { uri: part.uri, type: part.type, sent: true as const }),
+        : {
+            uri: part.uri,
+            type: part.type,
+            sent: true as const,
+            ...(part.description === undefined ? {} : { description: part.description }),
+          }),
       ...(part.metadata ? { metadata: part.metadata } : {}),
     });
   }

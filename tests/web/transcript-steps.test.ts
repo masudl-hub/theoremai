@@ -35,7 +35,13 @@ Deno.test('tool media keeps sent, its reference, and its metadata live, and afte
         metadata: { alt: 'a' },
       },
       { type: 'image', mimeType: 'image/png', data: 'UkVBRA==' },
-      { type: 'document', mimeType: 'application/pdf', uri, metadata: { caption: 'Your card' } },
+      {
+        type: 'document',
+        mimeType: 'application/pdf',
+        uri,
+        description: 'A library card',
+        metadata: { caption: 'Your card' },
+      },
     ],
   };
   // Live: the events cross the wire and are read back through the turn event schema.
@@ -59,6 +65,7 @@ Deno.test('tool media keeps sent, its reference, and its metadata live, and afte
       uri,
       type: 'document',
       sent: true,
+      description: 'A library card',
       metadata: { caption: 'Your card' },
     },
   ];

@@ -95,16 +95,17 @@ const mediaSource = {
   uri: z.string().optional(),
   type: z.enum(MEDIA_INPUT_KIND_VALUES).optional(),
 };
+const userBlock = { ...blockId, messageId: z.string().optional() };
 const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({
-    ...blockId,
+    ...userBlock,
     kind: z.literal('user-text'),
     text: z.string(),
     parts: z.array(userPartSchema).optional(),
     answers: askResponseSchema.optional(),
   }),
   z.object({
-    ...blockId,
+    ...userBlock,
     kind: z.enum(['user-attachment', 'user-voice']),
     name: z.string(),
     mimeType: z.string(),

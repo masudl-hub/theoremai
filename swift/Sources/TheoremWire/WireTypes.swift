@@ -8081,6 +8081,7 @@ extension Wire {
   public struct TranscriptBlockUserFile: Codable, Hashable, Sendable {
     public var id: String
     public var host: [String: JSONValue]?
+    public var messageId: String?
     public var kind: UserFileKind
     public var name: String
     public var mimeType: String
@@ -8093,6 +8094,7 @@ extension Wire {
     public init(
       id: String,
       host: [String: JSONValue]? = nil,
+      messageId: String? = nil,
       kind: UserFileKind,
       name: String,
       mimeType: String,
@@ -8104,6 +8106,7 @@ extension Wire {
     ) {
       self.id = id
       self.host = host
+      self.messageId = messageId
       self.kind = kind
       self.name = name
       self.mimeType = mimeType
@@ -8118,6 +8121,7 @@ extension Wire {
   public struct TranscriptBlockUserText: Codable, Hashable, Sendable {
     public var id: String
     public var host: [String: JSONValue]?
+    public var messageId: String?
     public var text: String
     public var parts: [UserPart]?
     public var answers: AskResponse?
@@ -8125,12 +8129,14 @@ extension Wire {
     public init(
       id: String,
       host: [String: JSONValue]? = nil,
+      messageId: String? = nil,
       text: String,
       parts: [UserPart]? = nil,
       answers: AskResponse? = nil
     ) {
       self.id = id
       self.host = host
+      self.messageId = messageId
       self.text = text
       self.parts = parts
       self.answers = answers

@@ -522,7 +522,7 @@ Pass the ref as `conversation` and the view as `conversationView`. The chat draw
 The conversation store keeps the transcript, the history that the model reads, the provider's native state, and a reply that waits for a gate.
 The session store keeps gates, permissions, and operations. The two stores are separate.
 
-**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule.
+**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule. It finds the blocks of the stopped message by `messageId`, which every block of one message shares. If your app makes a person's blocks itself, give the words and the files of one message the same `messageId`. A file block without it belongs to the message before it.
 
 | Store | Where the conversation is kept |
 | --- | --- |

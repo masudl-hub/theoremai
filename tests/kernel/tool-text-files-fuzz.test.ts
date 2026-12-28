@@ -11,6 +11,7 @@ import type { ToolStageSupport } from '../../src/kernel/tools/stage-run.ts';
 import type { FunctionToolDef, ToolContext } from '../../src/kernel/tools/types.ts';
 import type { Profile, TurnEvent } from '../../src/kernel/types.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
+import { growth, growthName } from '../fixtures/growth.ts';
 
 const KEY = TEST_OPENAI_KEY;
 const PLACEHOLDER = '[omitted - sensitive]';
@@ -577,28 +578,37 @@ Deno.test('fuzz: text-file bytes that are not base64 fail the call, and are neve
     throw new Error('bytes that are not text are not decoded, so they are not checked as base64');
 });
 
-Deno.test('a large text file is read whole, in bounded time', async () => {
+Deno.test('a large text file is read whole, in time linear in its size', async () => {
   const row = `alpha,beta,=SUM(A1),café,${'x'.repeat(40)}\n`;
-  const text = `${row.repeat(40_000)} ${KEY} \n${row.repeat(10)}`;
-  const data = toBase64(new TextEncoder().encode(text));
-  const started = performance.now();
-  const { settlement, events } = await runCall(
-    toolOf([{ type: 'document', mimeType: 'text/csv', data, sent: true }], false),
-    profileOf('redact', 'redact'),
-  );
-  const took = performance.now() - started;
-  const [complete] = toolEventsOf(events, 'complete');
-  const shown = new TextDecoder().decode(
-    fromBase64(String((complete?.parts?.[0] as { data?: string } | undefined)?.data)),
-  );
-  if (shown.includes(KEY) || !shown.includes(PLACEHOLDER))
-    throw new Error('the key was not redacted in a large file');
-  const model = new TextDecoder().decode(
-    fromBase64(String((settlement.modelResult?.parts?.[0] as { data?: string } | undefined)?.data)),
-  );
-  if (model.includes(KEY)) throw new Error('the model read the key in a large file');
-  console.log(`${(data.length / 1e6).toFixed(1)} MB of base64 read in ${took.toFixed(0)} ms`);
-  if (took > 20_000) throw new Error(`a ${data.length}-byte file took ${took} ms`);
+  const read = async (data: string) => {
+    const { settlement, events } = await runCall(
+      toolOf([{ type: 'document', mimeType: 'text/csv', data, sent: true }], false),
+      profileOf('redact', 'redact'),
+    );
+    const [complete] = toolEventsOf(events, 'complete');
+    const shown = new TextDecoder().decode(
+      fromBase64(String((complete?.parts?.[0] as { data?: string } | undefined)?.data)),
+    );
+    if (shown.includes(KEY) || !shown.includes(PLACEHOLDER))
+      throw new Error('the key was not redacted in a large file');
+    const model = new TextDecoder().decode(
+      fromBase64(
+        String((settlement.modelResult?.parts?.[0] as { data?: string } | undefined)?.data),
+      ),
+    );
+    if (model.includes(KEY)) throw new Error('the model read the key in a large file');
+  };
+  const ratio = await growth({
+    short: 5_000,
+    long: 40_000,
+    prepare: (rows) =>
+      toBase64(new TextEncoder().encode(`${row.repeat(rows)} ${KEY} \n${row.repeat(10)}`)),
+    work: read,
+    runs: 2,
+  });
+  const name = growthName(ratio, 24);
+  console.log(`8x the rows took ${ratio.toFixed(1)}x as long`);
+  if (name !== 'linear') throw new Error(`reading a text file ${name} for 8x the rows`);
 });
 
 Deno.test('fuzz: a text attachment reaches the model as UTF-8, redacted and escaped, under a charset that says so', () => {

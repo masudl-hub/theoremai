@@ -1,5 +1,6 @@
 import { historyHash, withoutUserFence } from '../../src/kernel/checkpoint.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
+import { growth, growthName } from '../fixtures/growth.ts';
 
 Deno.test('historyHash reads a user message the same with or without its fence and id', async () => {
   const bare = await historyHash([{ role: 'user', content: 'hi' }]);
@@ -59,13 +60,19 @@ Deno.test('historyHash still tells an edited word, file or reply apart', async (
   assertEquals(new Set(hashes).size, 4);
 });
 
-Deno.test('withoutUserFence takes linear time on text made of many context blocks', () => {
+Deno.test('withoutUserFence takes linear time on text made of many context blocks', async () => {
   const block = '<turn_context from="client">\n\n</turn_context>\n\n';
   const crafted = block.repeat(20_000);
-  const start = performance.now();
   assertEquals(withoutUserFence(crafted), crafted);
   assertEquals(withoutUserFence(`${crafted}<user_data>\nhi\n</user_data>`), 'hi');
-  assertEquals(performance.now() - start < 1_000, true);
+  const ratio = await growth({
+    short: 5_000,
+    long: 40_000,
+    prepare: (blocks) => block.repeat(blocks),
+    work: withoutUserFence,
+  });
+  // A rescan of the whole text at each block is sixty-four times.
+  assertEquals(growthName(ratio, 24), 'linear');
 });
 
 Deno.test('withoutUserFence reads the blocks, the fence, and what follows it', () => {

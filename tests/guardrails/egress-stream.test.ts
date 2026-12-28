@@ -393,7 +393,6 @@ async function assertLinear(sentence: string, context: GuardrailContext): Promis
   const ratio = await growth({
     short: 10_000,
     long: 40_000,
-    runs: 5,
     prepare: async (length) => ({
       text: sentence.repeat(Math.ceil(length / sentence.length)).slice(0, length),
       gate: await replyGate(context),

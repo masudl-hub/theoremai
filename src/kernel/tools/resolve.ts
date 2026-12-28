@@ -68,6 +68,11 @@ export function profileToolsShowData(profile: Profile): boolean | undefined {
   return profileToolsSpec(profile)?.showData;
 }
 
+/** `tools.loopGuard` as the profile sets it: when a tool that repeats or fails is stopped. */
+export function profileToolsLoopGuard(profile: Profile): ProfileToolsSpec['loopGuard'] {
+  return profileToolsSpec(profile)?.loopGuard;
+}
+
 export function resolveAllowedCustomToolIds(
   tools: ToolRegistry,
   profile: Profile,

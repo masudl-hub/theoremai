@@ -12,6 +12,7 @@ import {
   pathMatches,
   prepareTurnToolSnapshot,
   profileToolAllow,
+  profileToolsLoopGuard,
   profileToolsSpec,
   promoteBuiltin,
   promoteLoadedTools,
@@ -197,6 +198,13 @@ Deno.test('profileToolAllow and profileToolsSpec read the allow list and tools s
     'host has no t1Policy spec',
   );
   check(profileToolsSpec(as<Profile>({ type: 'decision' })), undefined, 'decision');
+});
+
+Deno.test("profileToolsLoopGuard reads the profile's loop guard, and nothing off a profile with no tools", () => {
+  const loopGuard = { toolFailures: 2 };
+  const profile = as<Profile>({ type: 'text', tools: { allow: [], loopGuard } });
+  assertEquals(profileToolsLoopGuard(profile), loopGuard);
+  assertEquals(profileToolsLoopGuard(as<Profile>({ type: 'decision' })), undefined);
 });
 
 Deno.test('resolveAllowedCustomToolIds keeps registered custom tools in allow order, filtered by path except for host', () => {

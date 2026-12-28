@@ -111,6 +111,7 @@ import {
 import {
   extractLoadedIds,
   profileToolAllow,
+  profileToolsLoopGuard,
   profileToolsSpec,
   promoteLoadedTools,
 } from './resolve.ts';
@@ -1990,7 +1991,7 @@ function offeredTool(
   }
   const closed = fromModel
     ? closedToolFailure({
-        guard: profileToolsSpec(profile)?.loopGuard,
+        guard: profileToolsLoopGuard(profile),
         calls: ctx.turn?.calls,
         tool: name,
         labels: profile.labels,
@@ -2023,7 +2024,7 @@ function callEligibilityFailure(
   return (
     replaces ??
     sameCallFailure({
-      guard: profileToolsSpec(profile)?.loopGuard,
+      guard: profileToolsLoopGuard(profile),
       calls: ctx.turn?.calls,
       tool: name,
       input: args.input,

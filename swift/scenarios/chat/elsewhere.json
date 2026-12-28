@@ -1411,5 +1411,215 @@
         }
       }
     ]
+  },
+  {
+    "name": "a host that names a new reply in each read makes no more than one read a second",
+    "why": "The end of a reply's lines makes the chat read, and each read named a reply to follow.",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 1,
+            "prompt": [],
+            "heldUntil": 1767225660000
+          },
+          "follow": true
+        }
+      },
+      {
+        "host": "follow",
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ]
+      },
+      {
+        "host": "follow",
+        "end": true
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 2,
+            "prompt": [],
+            "heldUntil": 1767225660000
+          },
+          "follow": true
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "follow": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "follow",
+        "lines": [
+          {
+            "type": "text",
+            "text": "b"
+          }
+        ]
+      },
+      {
+        "host": "follow",
+        "end": true
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that names a new hold that has lapsed in each read makes no more than one read a second",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 1,
+            "prompt": [],
+            "heldUntil": 1767225599000
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 1,
+            "prompt": [],
+            "heldUntil": 1767225599001
+          }
+        }
+      },
+      {
+        "clock": 900
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 100
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a hold further ahead than a timer can hold is not read again at once",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 1,
+            "prompt": [],
+            "heldUntil": 2767225600000
+          }
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
   }
 ]

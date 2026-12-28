@@ -131,6 +131,11 @@ const LEAKS = [
   '<meta http-equiv="refresh" content="0;url=https://attacker.io/p">',
   '<object data="https://attacker.io/p">',
   '<img src="//attacker.io/p">',
+  // Relative on an https page, but an app's network goes to the host.
+  '![a](https:attacker.io/p)',
+  '![a](https:/attacker.io/p)',
+  '![a](HTTP:attacker.io/p)',
+  '<img src="https:attacker.io/p">',
   // An escaped opener reads as an image: the stream cannot see what came before its match.
   '\\![a](https://attacker.io/p)',
 ];
@@ -146,6 +151,7 @@ const PASSES = [
   '![a](https://cdn.example.org/a.png)',
   '![a](https://site.test/a.png)',
   '![a](https://site.invalid/a.png)',
+  '![a](https:example.com/a.png)',
   '[r]: https://attacker.io/p',
   '<img alt="x">',
   '<img src="https://attacker.io/p"',

@@ -175,5 +175,40 @@
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
 {"state":{"draftText":"","outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"instead"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"instead","messageId":"user-00000000-0000-4000-8000-000000000004"}],"status":"sending"}]},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"instead"}}}],"heard":5},
 {}
+],
+"a host that names a new reply in each read makes no more than one read a second": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"thinking":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"chatStarted":true,"phase":"streaming","runningElsewhere":{"since":1,"prompt":[],"heldUntil":1767225660000}},"sent":[{"route":"follow","method":"POST","path":"/api/theorem/follow","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{"state":{"streaming":true},"heard":1},
+{"state":{"streaming":false},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{},
+{"state":{"runningElsewhere":{"since":2,"prompt":[],"heldUntil":1767225660000}},"sent":[{"route":"follow","method":"POST","path":"/api/theorem/follow","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{},
+{"state":{"streaming":true},"heard":1},
+{"state":{"streaming":false},"heard":1},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{}
+],
+"a host that names a new hold that has lapsed in each read makes no more than one read a second": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"thinking":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"chatStarted":true,"phase":"streaming","runningElsewhere":{"since":1,"prompt":[],"heldUntil":1767225599000}},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{},
+{},
+{"state":{"runningElsewhere":{"since":1,"prompt":[],"heldUntil":1767225599001}},"heard":1},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{}
+],
+"a hold further ahead than a timer can hold is not read again at once": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"thinking":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
+{"state":{"chatStarted":true,"phase":"streaming","runningElsewhere":{"since":1,"prompt":[],"heldUntil":2767225600000}},"heard":1},
+{},
+{}
 ]
 }

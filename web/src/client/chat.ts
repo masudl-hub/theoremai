@@ -5,6 +5,7 @@ import {
   type GateReference,
   type ProfileOptions,
   TheoremError,
+  TIMER_MAX_MS,
   type TurnEvent,
 } from '@theoremjs/agents';
 import {
@@ -475,11 +476,21 @@ type RunOptions = {
 /** The message a run sends: its id, and its draft. */
 type SentMessage = { id: string; draft: UserTurnDraft };
 
-/** The least time from one opening of the host's push to the next, when the host gives no wait. */
-const PUSH_GAP_MS = 1000;
+/** The least time from one read that the host causes to the next, and from one opening of its push to the next. */
+const HOST_GAP_MS = 1000;
 /** The time from a wake to the next while results still wait; it doubles with each wake in a row. */
 const WAKE_GAP_MS = 1000;
 const WAKE_GAP_MAX_MS = 600_000;
+
+/** A wait the host gave, as a timer keeps it: a timer runs at once for a wait it cannot hold. */
+function timerWait(ms: number): number {
+  return ms > 0 ? Math.min(ms, TIMER_MAX_MS) : 0;
+}
+
+/** The wait after `wakes` wakes in a row. */
+function wakeGap(wakes: number): number {
+  return Math.min(WAKE_GAP_MS * 2 ** (wakes - 1), WAKE_GAP_MAX_MS);
+}
 
 /** Resolves after `ms`, or as `signal` aborts. */
 function waited(ms: number, signal: AbortSignal): Promise<void> {
@@ -714,7 +725,14 @@ class Chat implements ChatController {
   #wakes = 0;
   /** When the next wake may run, while results wait after the last one. */
   #wakeFrom = 0;
+  /** When a read first said that nothing waits, since the last one that said results do. */
+  #wakeQuietFrom: number | null = null;
   #wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The host asked for a read that has not begun. */
+  #hostReadDue = false;
+  /** When the next read that the host causes may begin. */
+  #hostReadFrom = 0;
+  #hostReadTimer: ReturnType<typeof setTimeout> | null = null;
   /** The ids a reply names the run's message by, once the host said it saved the message itself. */
   #savedAs: readonly string[] | null = null;
   /** How many blocks, at the end of the transcript, are the message the run posted. */
@@ -807,12 +825,14 @@ class Chat implements ChatController {
     this.#followHold();
     this.#followReply();
     this.#wakeLater();
+    this.#hostReadLater();
     return () => {
       this.#listeners.delete(listener);
       this.#followPush();
       this.#followHold();
       this.#followReply();
       this.#wakeLater();
+      this.#hostReadLater();
     };
   };
 
@@ -827,6 +847,36 @@ class Chat implements ChatController {
     return this.#reading;
   };
 
+  /**
+   * Reads the conversation because the host said so: its push, the end of a reply's lines, or the
+   * end of a hold. The first is read at once. Those that come within `HOST_GAP_MS` of it are one
+   * read at the end of that time, so no answer of the host's makes the page read without a pause.
+   * A read the person causes does not wait.
+   */
+  #hostRead(): void {
+    this.#hostReadDue = true;
+    if (this.#hostReadFrom > Date.now()) {
+      this.#hostReadLater();
+      return;
+    }
+    this.#hostReadFrom = Date.now() + HOST_GAP_MS;
+    void this.refresh();
+  }
+
+  /** Runs the read that waits for its time, while someone is here to see it. */
+  #hostReadLater(): void {
+    if (this.#hostReadTimer) clearTimeout(this.#hostReadTimer);
+    this.#hostReadTimer = null;
+    if (!this.#hostReadDue || this.#listeners.size === 0) return;
+    this.#hostReadTimer = setTimeout(
+      () => {
+        this.#hostReadTimer = null;
+        this.#hostRead();
+      },
+      timerWait(this.#hostReadFrom - Date.now()),
+    );
+  }
+
   /** invariant: Reads never overlap, so an older view never draws over a newer one. */
   async #readHost(): Promise<void> {
     do {
@@ -838,6 +888,9 @@ class Chat implements ChatController {
   async #readOnce(): Promise<void> {
     const { iface, transport } = this.#options;
     const ref = this.#conversation;
+    // why: This read begins after the host asked, so it shows what the host asked for.
+    this.#hostReadDue = false;
+    this.#hostReadLater();
     if (!iface || ref === undefined || !keepsConversation(iface) || this.#busy) return;
     const before = this.#state.blocks;
     let view: ConversationView;
@@ -893,9 +946,9 @@ class Chat implements ChatController {
       () => {
         this.#holdTimer = null;
         this.#heldUntilRead = running.heldUntil;
-        void this.refresh();
+        this.#hostRead();
       },
-      Math.max(0, running.heldUntil - Date.now()),
+      timerWait(running.heldUntil - Date.now()),
     );
   }
 
@@ -963,7 +1016,7 @@ class Chat implements ChatController {
     this.#following = null;
     this.#endFollow();
     // why: A host with no reply to follow yet (it began a moment later) says nothing has changed; its push says when.
-    if (lines > 0 && !following.abort.signal.aborted) void this.refresh();
+    if (lines > 0 && !following.abort.signal.aborted) this.#hostRead();
   }
 
   /** Nothing follows: the frame in flight is dropped or drawn, and the reply no longer shows as streaming. */
@@ -986,7 +1039,7 @@ class Chat implements ChatController {
         const since = this.#notify?.since;
         await this.#options.transport.notify?.(
           since === undefined ? {} : { since },
-          () => void this.refresh(),
+          () => this.#hostRead(),
           signal,
         );
       } catch {
@@ -994,8 +1047,8 @@ class Chat implements ChatController {
       }
       const retryMs = this.#notify?.retryMs;
       if (signal.aborted) break;
-      // why: A push that says `changed` and closes is opened again by the read it asks for, so with no wait from the host the two would go round without a pause.
-      this.#pushFrom = retryMs ? Date.now() + retryMs : opened + PUSH_GAP_MS;
+      // why: A push that says `changed` and closes is opened again by the read it asks for, so with no wait, or a short one from the host, the two would go round without a pause.
+      this.#pushFrom = Math.max(opened + HOST_GAP_MS, Date.now() + timerWait(retryMs ?? 0));
       if (retryMs === undefined) break;
     }
     if (this.#listening === listening) this.#listening = null;
@@ -1540,7 +1593,7 @@ class Chat implements ChatController {
    * Wakes the conversation when the host said results wait. A message the queue sends goes first:
    * its reply reads them. The host takes each result once, so a wake is never run twice for it.
    * Results that still wait after a wake are new ones, or ones the host never takes: each wake in
-   * a row waits twice as long after the one before began, so a host that always asks is not a loop
+   * a row waits twice as long after the one before began, so a host that always asks, or asks by turns, is not a loop
    * of model runs.
    */
   #wake(): void {
@@ -1552,8 +1605,8 @@ class Chat implements ChatController {
       return;
     }
     this.#wakeDue = false;
-    this.#wakeFrom = Date.now() + Math.min(WAKE_GAP_MS * 2 ** this.#wakes, WAKE_GAP_MAX_MS);
     this.#wakes++;
+    this.#wakeFrom = Date.now() + wakeGap(this.#wakes);
     void this.#runTurn(
       ({ iface, view, transport, scope, signal }) =>
         streamInterfaceWake({
@@ -1645,7 +1698,6 @@ class Chat implements ChatController {
     );
   }
 
-  /** Draws the conversation as the host shows it: its transcript, and the reply that waits on gates. */
   /**
    * The session a run leaves, with the model and effort picked now.
    * why: the run carries the pick it started with; one made while it ran must outlast it.
@@ -1655,6 +1707,22 @@ class Chat implements ChatController {
     return { ...sessionAfter(session, events), selectedModel, selectedEffort };
   }
 
+  /**
+   * Takes what the read said of results that wait. The wakes in a row are over once nothing has
+   * waited for as long as the last of them had to: a host that says it by turns is still one row.
+   */
+  #setWakeDue(due: boolean): void {
+    const now = Date.now();
+    const quietFrom = this.#wakeQuietFrom;
+    if (due && quietFrom !== null && now - quietFrom >= wakeGap(this.#wakes)) {
+      this.#wakes = 0;
+      this.#wakeFrom = 0;
+    }
+    this.#wakeDue = due;
+    this.#wakeQuietFrom = due ? null : (quietFrom ?? now);
+  }
+
+  /** Draws the conversation as the host shows it: its transcript, and the reply that waits on gates. */
   #draw(view: ConversationView, session: InterfaceTurnSession, events: readonly TurnEvent[]): void {
     const shown = [...this.#state.blocks, ...this.#state.streamBlocks];
     this.#holdNewest(view);
@@ -1681,11 +1749,7 @@ class Chat implements ChatController {
       runningElsewhere: view.running ?? null,
     });
     this.#clearLost(view);
-    this.#wakeDue = view.wake === true;
-    if (!this.#wakeDue) {
-      this.#wakes = 0;
-      this.#wakeFrom = 0;
-    }
+    this.#setWakeDue(view.wake === true);
     this.#followOffered = view.follow === true;
     this.#setPush(view.notify);
     this.#followHold();

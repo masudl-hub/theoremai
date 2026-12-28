@@ -956,7 +956,11 @@
               "callId": "r2",
               "at": 2,
               "phase": "error",
-              "failure": { "code": "tool_failed", "kind": "unavailable", "message": "No" }
+              "failure": {
+                "code": "tool_failed",
+                "kind": "unavailable",
+                "message": "No"
+              }
             }
           },
           {
@@ -1528,7 +1532,8 @@
                 }
               ],
               "running": {
-                "since": 9000
+                "since": 9000,
+                "heldUntil": 1767225660000
               }
             }
           }

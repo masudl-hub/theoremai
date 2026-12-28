@@ -186,6 +186,8 @@ const CLOSE_REASON_MAX_BYTES = 123;
 
 /** The close frame's code for a socket closed on purpose (RFC 6455 7.4.1). */
 const NORMAL_CLOSURE = 1000;
+/** The least time a call stays open before a later drop starts the tries to reconnect afresh. */
+const STAYED_OPEN_MS = 1000;
 
 /** A caught value as an `Error`; one that is not keeps its text as `internal` detail. */
 function asError(err: unknown): Error {
@@ -341,6 +343,8 @@ export class LiveSessionClient {
   /** When the call that could not reconnect dropped: the next call takes it up again. */
   private lostAt: number | undefined;
   private reconnectTries = 0;
+  /** When the call last opened: one that drops again soon after goes on with the same tries. */
+  private openSince: number | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped on each teardown, so a socket that arrives after its open was given up is closed. */
   private openGeneration = 0;
@@ -430,6 +434,7 @@ export class LiveSessionClient {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.reconnectTries = 0;
+    this.openSince = undefined;
     this.droppedAt = undefined;
     this.lastOpenError = undefined;
   }
@@ -530,9 +535,17 @@ export class LiveSessionClient {
       return;
     }
     this.droppedAt ??= Date.now();
+    // why: A relay that opens each call and drops it would else be dialed again without end.
+    if (this.openSince !== undefined && this.stayedOpen(this.openSince)) this.reconnectTries = 0;
+    this.openSince = undefined;
     this.teardownConnection({ kind: 'drop' });
     this.setStatus('reconnecting');
     this.scheduleReconnect();
+  }
+
+  /** The call has been open since `since` for longer than any wait between two tries. */
+  private stayedOpen(since: number): boolean {
+    return Date.now() - since > Math.max(STAYED_OPEN_MS, ...this.tuning.reconnectDelaysMs);
   }
 
   private scheduleReconnect(): void {
@@ -974,7 +987,9 @@ export class LiveSessionClient {
   private becomeReady(): void {
     this.callConnected = true;
     this.sessionEnd = undefined;
-    this.clearReconnect();
+    this.openSince = Date.now();
+    this.droppedAt = undefined;
+    this.lastOpenError = undefined;
     this.setConnectPhase(null);
     this.setStatus('listening');
     this.flushContext();

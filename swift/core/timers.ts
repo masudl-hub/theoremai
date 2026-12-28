@@ -2,12 +2,12 @@
 
 type Timer = { due: number; run: () => void; every?: number };
 
-/** The longest wait the timer functions of a browser keep; a longer one is as none. */
+/** The longest wait a timer keeps. A longer one waits this long: at once, a far time would be a loop. */
 const LONGEST_MS = 2 ** 31 - 1;
 
 function waitOf(ms: unknown): number {
   const wait = Math.trunc(Number(ms));
-  return wait > 0 && wait <= LONGEST_MS ? wait : 0;
+  return wait > 0 ? Math.min(wait, LONGEST_MS) : 0;
 }
 
 export type Clock = {

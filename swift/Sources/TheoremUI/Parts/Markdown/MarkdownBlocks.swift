@@ -192,7 +192,7 @@ enum MarkdownReader {
         words = AttributedString()
       }
       for (url, range) in text.runs[\.imageURL] {
-        guard let url, isSafe(url) else {
+        guard let url, isSafe(url), namesItsHost(url) else {
           words.append(text[range])
           continue
         }
@@ -250,6 +250,12 @@ enum MarkdownReader {
 
   private static func isLineBreak(_ tag: String) -> Bool {
     ["<br>", "<br/>", "<br />"].contains(tag.lowercased())
+  }
+
+  /// `https:a.example/p` has no host here, but the network goes to `a.example` for it.
+  static func namesItsHost(_ url: URL) -> Bool {
+    guard ["http", "https"].contains(url.scheme?.lowercased()) else { return true }
+    return !(url.host() ?? "").isEmpty
   }
 
   /// No link may run a script or carry its own page.

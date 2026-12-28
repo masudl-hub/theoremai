@@ -1020,5 +1020,589 @@
         }
       }
     ]
+  },
+  {
+    "name": "a push that says changed over and over is one read at once, then one a second",
+    "why": "Each read the host caused could cause the next, and the chat read without a pause.",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a read the person causes does not wait for the host's, and takes its place",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a read that waits for its time runs only while someone is here to see it",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "notify": {}
+        }
+      },
+      {
+        "host": "notify",
+        "lines": [
+          {
+            "type": "changed"
+          }
+        ]
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push whose host gives a very short wait keeps the pause of a second",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": [],
+          "notify": {
+            "retryMs": 1
+          }
+        }
+      },
+      "notify": {
+        "end": true
+      }
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push whose host gives a wait below zero keeps the pause of a second",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": [],
+          "notify": {
+            "retryMs": -5
+          }
+        }
+      },
+      "notify": {
+        "end": true
+      }
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push whose host gives a wait of a part of a millisecond keeps the pause of a second",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": [],
+          "notify": {
+            "retryMs": 0.001
+          }
+        }
+      },
+      "notify": {
+        "end": true
+      }
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a push whose host gives a wait no timer can hold is not opened again without a pause",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "answers": {
+      "conversation": {
+        "json": {
+          "transcript": [],
+          "notify": {
+            "retryMs": 1000000000000
+          }
+        }
+      },
+      "notify": {
+        "end": true
+      }
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "expect": {
+          "sent": {
+            "notify": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that says by turns that results wait and that none do is still woken ever less often",
+    "why": "One read that said nothing waits began the waits again from the first.",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "wake": true
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "answers": {
+          "conversation": {
+            "json": {
+              "transcript": []
+            }
+          }
+        }
+      },
+      {
+        "host": "wake",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "answers": {
+          "conversation": {
+            "json": {
+              "transcript": [],
+              "wake": true
+            }
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "answers": {
+          "conversation": {
+            "json": {
+              "transcript": []
+            }
+          }
+        }
+      },
+      {
+        "host": "wake",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "answers": {
+          "conversation": {
+            "json": {
+              "transcript": [],
+              "wake": true
+            }
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "clock": 1999
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "sent": {
+            "wake": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
   }
 ]

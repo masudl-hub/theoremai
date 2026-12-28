@@ -232,7 +232,7 @@ export {
 export type { LiveClientOptions, LiveConnection, LiveConnectOptions } from './live-client.ts';
 export { LiveSessionClient, prepareLiveAudio } from './live-client.ts';
 export type { ExecuteToolOnRelay, LiveSocket, LiveSocketOpen } from './live-messages.ts';
-export { isOAuthComplete, notifyOAuthComplete } from './oauth-popup.ts';
+export { isOAuthComplete, notifyOAuthComplete, OAUTH_CHANNEL } from './oauth-popup.ts';
 export type { OneCallState } from './one-call.ts';
 export { type PageDispatchResult, withPageToolDispatch } from './page-dispatch.ts';
 export { sessionAfter, stampWorked } from './run-commit.ts';

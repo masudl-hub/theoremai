@@ -217,7 +217,7 @@ Set these options when your app needs a different retry plan, microphone, or rel
 
 | Option | What it sets | Default |
 | --- | --- | --- |
-| `reconnectDelaysMs` | The wait before each try to take a dropped call up again, in milliseconds. After the last try, the call fails with `network`. `[]` never tries again. | `[500, 1000, 2000, 4000, 8000]` |
+| `reconnectDelaysMs` | The wait before each try to take a dropped call up again, in milliseconds. After the last try, the call fails with `network`. The tries start again from the first when the call stayed open longer than the longest wait, and at least one second. `[]` never tries again. | `[500, 1000, 2000, 4000, 8000]` |
 | `connectTimeoutMs` | How long a connect may take before it fails with `timeout`. | `20000` |
 | `resumeOnEnded` | `false` ends the call when the provider ends the session at its time limit, even with a resumption handle. The client then calls `onSessionEnded`. | `true` |
 | `audio.microphone` | The `MediaTrackConstraints` the client asks the browser for. | One channel, with echo cancellation, noise suppression, and auto gain on |
@@ -950,6 +950,8 @@ The view the page reads has the same `running`. While it is set, the chat's phas
 - A message sent while it works waits in the queue. Send now stops the reply, then sends the message. When the stop is refused, the message stays in the composer.
 
 The page reads again at `heldUntil` once for each `heldUntil`. When your server's clock and the browser's differ, a hold can look lapsed to the page while your store still returns it. The page then waits for your `notifier.publish`, or for a read that returns a new `heldUntil`.
+
+Your server cannot make the page read without a pause. A push, the end of a followed reply, or a lapsed `heldUntil` makes the page read at once, and those that come in the next second make one read together, at the end of that second. The page also waits at least one second between two openings of `/notify`, whatever `notifyRetryMs` says. A read that the person causes never waits.
 
 Call `notifier.publish` after each save that ends the reply. The page reads the conversation again. When `running` is gone, the queue sends its next message, unless the person stopped the reply.
 

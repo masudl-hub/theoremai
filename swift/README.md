@@ -173,6 +173,8 @@ struct SignedInChat: View {
 
 Without a scheme the sheet opens, but the app cannot know that the person signed in. To open the page your own way, use `theoremSignIn`.
 
+A sign-in opens only an `https` address, or an `http` address on this device (`localhost`, `127.0.0.1` or `[::1]`). With another address, the gate says that there is no sign-in page.
+
 ## Change the look and the words
 
 A theme applies to every Theorem view inside the view that has it.
@@ -230,7 +232,7 @@ A picture or video from a tool can have a `description`, which the tool gives on
 
 A model writes the text of a reply, and text that the model read can change what it writes. So a reply does two things only when you or the person allow them:
 
-- **Pictures in the text.** The address of a picture can carry words of the conversation to its host. Until the person taps it, the reply shows the picture's name and host. To load pictures from your own hosts at once, name the hosts. Pictures that a tool returns always load.
+- **Pictures in the text.** The address of a picture can carry words of the conversation to its host. Until the person taps it, the reply shows the picture's name and host. To load pictures from your own hosts at once, name the hosts. Pictures that a tool returns always load. A web address that does not name its host in the usual way, such as `https:example.com/a.png`, shows as words and never loads.
 - **Links.** Web, mail and phone links open. A link with another scheme, such as `myapp:`, shows as plain text until you name the scheme.
 
 ```swift

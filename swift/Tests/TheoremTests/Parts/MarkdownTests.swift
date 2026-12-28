@@ -261,6 +261,18 @@ private func words(_ block: MarkdownBlock) -> String {
     #expect(PictureHosts.any.allow(picture))
   }
 
+  /// The network goes to `attacker.example` for these, though the address names no host here.
+  @Test(arguments: ["https:attacker.example/p", "https:/attacker.example/p", "HTTP:attacker.example/p"])
+  func anAddressThatHidesItsHostIsNoPicture(_ address: String) throws {
+    let url = try #require(URL(string: address))
+    #expect(!PictureHosts.only(["attacker.example"]).allow(url))
+    let blocks = MarkdownReader.blocks(of: "![a](\(address))")
+    guard case .paragraph(let words)? = blocks.first, blocks.count == 1 else {
+      return #expect(Bool(false), "\(blocks)")
+    }
+    #expect(String(words.characters) == "a")
+  }
+
   @Test func numbersNestedLists() {
     #expect([1, 26, 27, 703].map(ListNumber.letters) == ["a", "z", "aa", "aaa"])
     #expect([4, 9, 1994, 0].map(ListNumber.roman) == ["iv", "ix", "mcmxciv", "0"])

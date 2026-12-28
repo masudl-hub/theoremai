@@ -887,7 +887,7 @@
     ]
   },
   {
-    "name": "a call that is up again starts its waits from the first",
+    "name": "a call that stays up for longer than its longest wait starts its waits from the first",
     "live": {
       "voiceIngress": false
     },
@@ -960,6 +960,9 @@
             }
           ]
         }
+      },
+      {
+        "clock": 8001
       },
       {
         "relay": {
@@ -1931,7 +1934,9 @@
       "voiceIngress": false,
       "stated": {
         "options": {
-          "options": { "plan": "free" }
+          "options": {
+            "plan": "free"
+          }
         }
       }
     },
@@ -1978,7 +1983,9 @@
               "type": "open",
               "stated": {
                 "options": {
-                  "options": { "plan": "free" }
+                  "options": {
+                    "plan": "free"
+                  }
                 }
               }
             }
@@ -1990,7 +1997,9 @@
         "args": [
           {
             "options": {
-              "options": { "plan": "free" }
+              "options": {
+                "plan": "free"
+              }
             }
           }
         ]
@@ -2008,7 +2017,9 @@
         "args": [
           {
             "options": {
-              "options": { "plan": "paid" }
+              "options": {
+                "plan": "paid"
+              }
             }
           }
         ]
@@ -2030,7 +2041,9 @@
             {
               "stated": {
                 "options": {
-                  "options": { "plan": "paid" }
+                  "options": {
+                    "plan": "paid"
+                  }
                 }
               },
               "resume": {
@@ -2038,6 +2051,288 @@
               }
             }
           ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a relay that opens each call and drops it runs out of tries",
+    "why": "Each call that opened began the tries again, so the app dialed such a relay without end.",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 2000
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 4000
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "clock": 8000
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "sockets": {
+            "$size": 6
+          },
+          "told": {
+            "onError": [
+              {
+                "kind": "network"
+              }
+            ]
+          }
         }
       }
     ]

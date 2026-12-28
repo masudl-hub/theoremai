@@ -158,11 +158,23 @@ extension Wire.AuthChallenge {
   fileprivate var signInPage: SignInRequest? {
     // A tool's server gives the address, so it opens no other app.
     authorizationUrl.flatMap(URL.init(string:))
-      .flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
+      .flatMap { $0.isSignInPage ? $0 : nil }
       .map { SignInRequest(url: $0, service: service, slot: slot) }
   }
 
   fileprivate var takesKey: Bool { authType != .oauth2 }
+}
+
+extension URL {
+  /// An `https` page, or an `http` one on this device: a sign-in over plain `http` can be read on its way.
+  var isSignInPage: Bool {
+    guard let host = host()?.lowercased(), !host.isEmpty else { return false }
+    switch scheme?.lowercased() {
+    case "https": return true
+    case "http": return ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
+    default: return false
+    }
+  }
 }
 
 /// Takes a key. It never shows, and leaves with the view.

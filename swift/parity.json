@@ -352,6 +352,7 @@
         "SEGMENT_FLOATS": "Buffers for a WebGL canvas; a SwiftUI view draws the points of `EmbeddingSpace` itself.",
         "SpaceGeometry": "Buffers for a WebGL canvas; a SwiftUI view draws the points of `EmbeddingSpace` itself.",
         "SpacePoint": "A Swift view has the three numbers of a point as a list in the space it draws.",
+        "OAUTH_CHANNEL": "A web page finishes a sign-in in a popup window; an app uses the system sign-in sheet.",
         "TurnClock": "The core keeps it inside the controller, whose state says the result; an app has no part of its own to build with it.",
         "TurnClockKeeper": "The core keeps it inside the controller, whose state says the result; an app has no part of its own to build with it.",
         "TurnSpan": "The core keeps it inside the controller, whose state says the result; an app has no part of its own to build with it.",

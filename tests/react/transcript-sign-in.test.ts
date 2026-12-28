@@ -2,6 +2,7 @@
 /// <reference lib="deno.ns" />
 import { assert, assertEquals } from '@std/assert';
 import { Window } from 'happy-dom';
+import { notifyOAuthComplete, OAUTH_CHANNEL } from '../../web/src/client/oauth-popup.ts';
 
 const win = new Window({ url: 'http://localhost/' });
 for (const key of [
@@ -127,12 +128,14 @@ Deno.test('Not now answers the sign-in with deny', async () => {
   assertEquals(decided, [[2, 'deny']]);
 });
 
-Deno.test('a sign-in opens web pages only', async () => {
+Deno.test('a sign-in opens secure web pages only, with no hold on this one', async () => {
   const opened: unknown[] = [];
+  const features = new Set<string>();
   const had = Object.getOwnPropertyDescriptor(globalThis, 'open');
   Object.defineProperty(globalThis, 'open', {
-    value: (url: unknown) => {
+    value: (url: unknown, _target: string, how: string) => {
       opened.push(url);
+      for (const feature of how.split(',')) features.add(feature);
       return null;
     },
     configurable: true,
@@ -143,7 +146,12 @@ Deno.test('a sign-in opens web pages only', async () => {
       ' JavaScript:alert(1)',
       'data:text/html,hi',
       'not an address',
+      'http://accounts.example/auth',
+      'http://localhost.accounts.example/auth',
       'https://accounts.example/auth',
+      'http://localhost:9000/auth',
+      'http://127.0.0.1:9000/auth',
+      'http://[::1]:9000/auth',
     ]) {
       const authChallenge = { ...gate.authChallenge, authorizationUrl };
       const state = { ...asking.tool.state, gate: { ...gate, authChallenge } };
@@ -159,7 +167,68 @@ Deno.test('a sign-in opens web pages only', async () => {
     if (had) Object.defineProperty(globalThis, 'open', had);
     else Reflect.deleteProperty(globalThis, 'open');
   }
-  assertEquals(opened, ['https://accounts.example/auth']);
+  assertEquals(opened, [
+    'https://accounts.example/auth',
+    'http://localhost:9000/auth',
+    'http://127.0.0.1:9000/auth',
+    'http://[::1]:9000/auth',
+  ]);
+  assert(features.has('noopener'));
+});
+
+Deno.test('the callback page’s word resumes the sign-in it is for, and no other', async () => {
+  const decided: unknown[] = [];
+  const own = new Map(
+    ['open', 'location'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]),
+  );
+  const channel = new BroadcastChannel(OAUTH_CHANNEL);
+  const said = () =>
+    new Promise<string>((resolve) => {
+      channel.onmessage = (event) => setTimeout(() => resolve(event.origin), 0);
+    });
+  // why: Deno gives its messages an origin of its own, so the page takes that one.
+  const first = said();
+  notifyOAuthComplete('none');
+  const origin = await first;
+  Object.defineProperty(globalThis, 'open', { value: () => null, configurable: true });
+  Object.defineProperty(globalThis, 'location', { value: { origin }, configurable: true });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  try {
+    await act(() =>
+      root.render(
+        h(ChatTranscript, {
+          handle: 'Bonsai',
+          stepLayout: 'inline',
+          blocks: [prompt, words, asking, paused],
+          onAuthenticated: (index: number, secret?: string) => decided.push([index, secret]),
+        }),
+      ),
+    );
+    await act(() => {
+      [...host.querySelectorAll('button')]
+        .find((button) => button.textContent?.trim() === 'Continue')
+        ?.click();
+    });
+    for (const [slot, answers] of [
+      ['other', 0],
+      ['google', 1],
+      ['google', 1],
+    ] as const) {
+      const heard = said();
+      notifyOAuthComplete(slot);
+      await act(() => heard);
+      assertEquals(decided.length, answers, slot);
+    }
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    channel.close();
+    for (const [key, had] of own) {
+      if (had) Object.defineProperty(globalThis, key, had);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
 });
 
 Deno.test('a call that went on after the sign-in keeps one line where it is', async () => {

@@ -14,8 +14,11 @@ and every resumed call.
   binding it to the `sessionId` you're given, and return its URL; the gate card
   opens it in a popup. Your callback route exchanges the code, saves the
   credential under that session, then its page calls `notifyOAuthComplete(slot)`.
-  The card takes that message only from its own popup and origin, and resumes the
-  gate with its id alone.
+  The word goes over a `BroadcastChannel`, so the callback page must have the same
+  origin as the chat page. The card takes it only for its own slot, and resumes the
+  gate with its id alone. The popup cannot reach the chat page: it opens with
+  `noopener`. The sign-in URL must be `https`, or `http` on `localhost`,
+  `127.0.0.1` or `[::1]`.
 - **Refresh** — a refreshed OAuth token is saved to the store before the call
   goes on, so a rotated refresh token is never lost.
 

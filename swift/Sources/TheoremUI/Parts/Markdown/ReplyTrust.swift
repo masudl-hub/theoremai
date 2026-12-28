@@ -11,7 +11,8 @@ public enum PictureHosts: Sendable, Hashable {
   case only(Set<String>)
 
   func allow(_ url: URL) -> Bool {
-    guard case .only(let hosts) = self, let host = url.host()?.lowercased() else { return true }
+    guard case .only(let hosts) = self else { return true }
+    guard let host = url.host()?.lowercased() else { return false }
     return hosts.contains { $0.lowercased() == host }
   }
 }

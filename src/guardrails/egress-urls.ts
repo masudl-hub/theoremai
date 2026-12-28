@@ -139,16 +139,18 @@ function unescapeCss(text: string): string {
   });
 }
 
-/** The canonical absolute URL `url` loads, or undefined for one relative to the page. */
+/**
+ * The canonical absolute URL `url` loads, or undefined for one relative to the page.
+ * `https:a.example/p` is relative on an https page and goes to `a.example` in an app, so it is
+ * read with no page too.
+ */
 function canonicalUrl(url: string): string | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(url, RELATIVE_BASE);
-  } catch {
-    return undefined;
+  for (const base of [RELATIVE_BASE, undefined]) {
+    if (!URL.canParse(url, base)) continue;
+    const parsed = new URL(url, base);
+    if (parsed.hostname && parsed.hostname !== RELATIVE_HOST) return parsed.href;
   }
-  if (parsed.hostname === RELATIVE_HOST || !parsed.hostname) return undefined;
-  return parsed.href;
+  return undefined;
 }
 
 const URL_IN_TEXT = /(?:(?:https?|wss?|ftp):\/\/|www\.)[^\s<>\x22\x27\x60\\]+/gi;

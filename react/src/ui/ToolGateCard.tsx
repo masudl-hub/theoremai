@@ -11,7 +11,7 @@ import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ToolAccess, ToolGate } from '@theoremjs/agents/kernel';
 import type { ToolDecisionAction } from '@theoremjs/web/client';
-import { humanize, isOAuthComplete } from '@theoremjs/web/client';
+import { humanize, isOAuthComplete, OAUTH_CHANNEL } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { approvalHeading } from './approval-heading.ts';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
@@ -217,31 +217,39 @@ export function AuthChallengeCard(props: AuthChallengeCardProps) {
   );
 }
 
-/** Wait for the sign-in popup to report its slot signed in. */
+/** The hosts that are this device, where a sign-in page may be plain `http`. */
+const THIS_DEVICE = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 /**
  * Where a sign-in opens. A tool's server gives the address, so only a web page counts: a
- * `javascript:` address would run on this page.
+ * `javascript:` address would run on this page. Plain `http` can be read on its way, so it counts
+ * only on this device.
  */
 function signInPage(authorizationUrl: string | undefined): string | undefined {
   if (!authorizationUrl || !URL.canParse(authorizationUrl)) return undefined;
-  const { protocol } = new URL(authorizationUrl);
-  return protocol === 'https:' || protocol === 'http:' ? authorizationUrl : undefined;
+  const { protocol, hostname } = new URL(authorizationUrl);
+  const opens = protocol === 'https:' || (protocol === 'http:' && THIS_DEVICE.has(hostname));
+  return opens ? authorizationUrl : undefined;
 }
 
+/** Wait for the sign-in popup to report its slot signed in. */
 function useOAuthPopup(slot: string, onComplete: () => void): (url: string) => void {
-  const [popup, setPopup] = useState<Window | null>(null);
+  const [waits, setWaits] = useState(false);
   useEffect(() => {
-    if (!popup) return;
-    function onMessage(event: MessageEvent) {
-      if (!popup || !isOAuthComplete(event, { popup, slot, origin: globalThis.location.origin }))
-        return;
-      setPopup(null);
+    if (!waits) return;
+    const channel = new BroadcastChannel(OAUTH_CHANNEL);
+    channel.onmessage = (event) => {
+      if (!isOAuthComplete(event, { slot, origin: globalThis.location.origin })) return;
+      setWaits(false);
       onComplete();
-    }
-    globalThis.addEventListener('message', onMessage);
-    return () => globalThis.removeEventListener('message', onMessage);
-  }, [popup, slot, onComplete]);
-  return (url) => setPopup(globalThis.open(url, '_blank', 'width=600,height=700'));
+    };
+    return () => channel.close();
+  }, [waits, slot, onComplete]);
+  return (url) => {
+    setWaits(true);
+    // why: The sign-in page is another party's: with an opener it could send this page elsewhere.
+    globalThis.open(url, '_blank', 'noopener,width=600,height=700');
+  };
 }
 
 function AuthChallengeBody({

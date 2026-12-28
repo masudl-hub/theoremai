@@ -118,7 +118,7 @@
 {"log":[{"told":"onConnectPhase","value":null},{"socket":2,"closed":{}},{"told":"onConnectPhase","value":null},{"told":"onError","value":{"name":"TheoremError","message":"live call dropped and could not reconnect","kind":"network"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live call dropped and could not reconnect","kind":"network"}}}]},
 {}
 ],
-"a call that is up again starts its waits from the first": [
+"a call that stays up for longer than its longest wait starts its waits from the first": [
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
 {"log":[{"socket":0,"sent":{"type":"open"}}]},
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
@@ -128,6 +128,7 @@
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":2,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
 {"log":[{"socket":2,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":1500}}}]},
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{},
 {"log":[{"told":"onConnectPhase","value":null},{"socket":2,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":3,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
 {}
@@ -257,6 +258,33 @@
 {},
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
 {"log":[{"socket":1,"sent":{"type":"open","stated":{"options":{"options":{"plan":"paid"}}},"resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":500}}}]},
+{}
+],
+"a relay that opens each call and drops it runs out of tries": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":1,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":500}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":1,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":2,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":2,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":1000}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":2,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":3,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":3,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":2000}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":3,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":4,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":4,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":4000}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":4,"closed":{}},{"told":"onStatusChange","value":"reconnecting"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"reconnecting"},{"socket":5,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":5,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":8000}}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":5,"closed":{}},{"told":"onStatusChange","value":"reconnecting"},{"told":"onConnectPhase","value":null},{"told":"onError","value":{"name":"TheoremError","message":"live call dropped and could not reconnect","kind":"network"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"live call dropped and could not reconnect","kind":"network"}}}]},
 {}
 ]
 }

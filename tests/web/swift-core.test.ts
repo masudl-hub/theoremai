@@ -1171,7 +1171,7 @@ Deno.test('Timers run in the order they are due, each after the promises of the 
     void Promise.resolve().then(() => say('promise'));
   }, 0);
   timers.setTimeout(say, -1, 'negative');
-  timers.setTimeout(say, 2 ** 31, 'too long is none');
+  timers.setTimeout(say, 2 ** 31, 'too long waits the longest');
   timers.setTimeout(() => {
     throw new Error('thrown');
   }, 6);
@@ -1188,7 +1188,6 @@ Deno.test('Timers run in the order they are due, each after the promises of the 
     'zero 0',
     'promise 0',
     'negative 0',
-    'too long is none 0',
     'every 4',
     'five 5',
     'every 8',
@@ -1197,7 +1196,7 @@ Deno.test('Timers run in the order they are due, each after the promises of the 
     'every 12',
   ]);
   assertEquals(host.uncaughts, ['Error: thrown']);
-  assertStrictEquals(host.alarm, undefined);
+  assertEquals(host.alarm !== undefined, true);
 });
 
 Deno.test('fetch sends a whole request and gives the reply as it comes', async () => {

@@ -4192,69 +4192,43 @@ extension Client {
 
   public struct IsOAuthCompleteEvent: Codable, Hashable, Sendable {
     public var data: JSONValue?
-    public var source: JSONValue?
     public var origin: String
 
     public init(
       data: JSONValue? = nil,
-      source: JSONValue? = nil,
       origin: String
     ) {
       self.data = data
-      self.source = source
       self.origin = origin
     }
 
     private enum CodingKeys: String, CodingKey {
-      case data, source, origin
+      case data, origin
     }
 
     public init(from decoder: any Decoder) throws {
       let values = try decoder.container(keyedBy: CodingKeys.self)
       self.data = values.contains(.data) ? try values.decode(JSONValue.self, forKey: .data) : nil
-      self.source = values.contains(.source) ? try values.decode(JSONValue.self, forKey: .source) : nil
       self.origin = try values.decode(String.self, forKey: .origin)
     }
 
     public func encode(to encoder: any Encoder) throws {
       var values = encoder.container(keyedBy: CodingKeys.self)
       try values.encodeIfPresent(data, forKey: .data)
-      try values.encodeIfPresent(source, forKey: .source)
       try values.encode(origin, forKey: .origin)
     }
   }
 
   public struct IsOAuthCompleteExpected: Codable, Hashable, Sendable {
-    public var popup: JSONValue?
     public var slot: String
     public var origin: String
 
     public init(
-      popup: JSONValue? = nil,
       slot: String,
       origin: String
     ) {
-      self.popup = popup
       self.slot = slot
       self.origin = origin
-    }
-
-    private enum CodingKeys: String, CodingKey {
-      case popup, slot, origin
-    }
-
-    public init(from decoder: any Decoder) throws {
-      let values = try decoder.container(keyedBy: CodingKeys.self)
-      self.popup = values.contains(.popup) ? try values.decode(JSONValue.self, forKey: .popup) : nil
-      self.slot = try values.decode(String.self, forKey: .slot)
-      self.origin = try values.decode(String.self, forKey: .origin)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-      var values = encoder.container(keyedBy: CodingKeys.self)
-      try values.encodeIfPresent(popup, forKey: .popup)
-      try values.encode(slot, forKey: .slot)
-      try values.encode(origin, forKey: .origin)
     }
   }
 
@@ -14349,7 +14323,7 @@ extension Client {
     try Helpers.call("isEditable", .value(message))
   }
 
-  /// The message is `popup`'s, from `origin` (the chat page's own), saying `slot` is signed in.
+  /// The message on `OAUTH_CHANNEL` is from `origin` (the chat page's own) and says `slot` is signed in.
   @MainActor public static func isOAuthComplete(_ event: IsOAuthCompleteEvent, expected: IsOAuthCompleteExpected) throws -> Bool {
     try Helpers.call("isOAuthComplete", .value(event), .value(expected))
   }
@@ -14527,8 +14501,8 @@ extension Client {
   }
 
   /// Tell the chat that opened this popup that `slot`'s token is saved. Call it on
-  /// the callback page once the credential is in the host's credential store. On a
-  /// page no chat opened, it does nothing.
+  /// the callback page once the credential is in the host's credential store. The
+  /// page must have the chat page's origin.
   @MainActor public static func notifyOAuthComplete(_ slot: String) throws {
     try Helpers.call("notifyOAuthComplete", .value(slot))
   }
@@ -15011,6 +14985,10 @@ extension Client {
 
   @MainActor public static var iphoneBargeInRms: Double {
     get throws { try Helpers.value("IPHONE_BARGE_IN_RMS") }
+  }
+
+  @MainActor public static var oauthChannel: String {
+    get throws { try Helpers.value("OAUTH_CHANNEL") }
   }
 
   @MainActor public static var maxRows: Double {

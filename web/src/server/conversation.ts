@@ -27,6 +27,7 @@ import {
   type Profile,
   type ProviderCheckpoint,
   TheoremError,
+  type ToolCallEvent,
   type TurnEvent,
   type TurnHistoryMessage,
   type TurnInput,
@@ -52,6 +53,7 @@ import {
   replyCarriedFromEvents,
   settlesToolCall,
   streamThoughtsEnabled,
+  type ToolCall,
   type TranscriptBlock,
   type UserTurnDraft,
   type UserTurnHistoryMedia,
@@ -59,7 +61,7 @@ import {
   withClientRenderables,
   withoutClientRenderables,
 } from '@theoremjs/agents/interface';
-import { base64ToBytes } from '@theoremjs/agents/kernel';
+import { base64ToBytes, type JsonObject } from '@theoremjs/agents/kernel';
 import { stampWorked, stoppedReply } from '../client/run-commit.ts';
 import { withoutHost } from '../client/transcript-schema.ts';
 import type {
@@ -112,6 +114,8 @@ export type ConversationHost = {
   showThoughts: boolean;
   /** An event as the host's reader may have it (`forClient`). */
   forReader(event: TurnEvent): TurnEvent;
+  /** The app's own values on a saved block, as the host's reader may have them (`redactHost`). */
+  hostForReader(values: JsonObject): JsonObject | undefined;
   /** A failure as the host's reader reads it: the profile's wording, by `forClient`'s rule. */
   failureText(failure: ErrorEvent): string;
   /** The registry of the profile's tools: what a saved call made for the person is read by it. */
@@ -137,6 +141,7 @@ export function readerConversationHost(args: {
     store: args.store,
     showThoughts: streamThoughtsEnabled(profile.outputs),
     forReader: readerOf({ clientEvents, labels: profile.labels }),
+    hostForReader: clientEvents?.redactHost ?? ((values) => values),
     failureText(failure) {
       const worded = forClient(withPublicLabels(failure, profile.labels), clientEvents);
       return worded.type === 'error' && worded.error
@@ -326,7 +331,8 @@ function conversationFromBlocks(
  * the chat's `conversationView`, and the guardrail events for what matched.
  */
 export async function startConversation(
-  host: Pick<ConversationHost, 'sessionId' | 'store'> & Partial<Pick<ConversationHost, 'tools'>>,
+  host: Pick<ConversationHost, 'sessionId' | 'store'> &
+    Partial<Pick<ConversationHost, 'tools' | 'forReader' | 'hostForReader'>>,
   profile: Profile,
   blocks: readonly TranscriptBlock[],
 ): Promise<{ ref: string; view: ConversationView; events: TurnEvent[] }> {
@@ -339,9 +345,13 @@ export async function startConversation(
       'the conversation store did not keep the new conversation',
     );
   }
+  const reader: BlockReader = {
+    forReader: host.forReader ?? readerOf({ labels: profile.labels }),
+    hostForReader: host.hostForReader ?? ((values) => values),
+  };
   // why: A new conversation has no paused reply, so its view is the transcript alone.
   const transcript = withClientRenderables(
-    conversation.transcript,
+    conversation.transcript.map((block) => readerBlock(reader, block)),
     host.tools ?? defaultKernelScope.tools,
   );
   return { ref: result.ref, view: { transcript }, events };
@@ -363,17 +373,108 @@ function foldedFor(
 }
 
 /**
- * A saved block as the host's reader reads it. A failed call saved without its failure in the
- * profile's wording (saved before the chat worded every end it saves) gets that wording here.
+ * A reply's `events` folded into the blocks the store keeps: as the host's reader reads them, with
+ * the signed thinking each call was made with.
+ *
+ * why: A rewind rebuilds the model's history from these blocks, and the model reads its thinking
+ * back with the call. A page reads them through `readerBlock`, which takes it out for a visitor.
  */
-function readerBlock(host: ConversationHost, block: TranscriptBlock): TranscriptBlock {
-  if (block.kind !== 'tool' && block.kind !== 'tool-end') return block;
-  const { state } = block.tool;
-  if (state?.phase !== 'error' || state.failure.error !== undefined) return block;
-  const event = host.forReader({ type: 'tool', tool: state });
-  return event.type === 'tool' && event.tool.phase === 'error'
-    ? { ...block, tool: { ...block.tool, state: event.tool } }
-    : block;
+function foldedToKeep(
+  host: ConversationHost,
+  events: readonly TurnEvent[],
+  idPrefix: string,
+): TranscriptBlock[] {
+  return foldTurnEvents(
+    events.map((event) => withReasoningOf(event, host.forReader(event))),
+    { showThoughts: host.showThoughts, idPrefix },
+  );
+}
+
+/** `read`, a reader's copy of `event`, with the signed thinking of the call `event` makes. */
+function withReasoningOf(event: TurnEvent, read: TurnEvent): TurnEvent {
+  if (event.type !== 'tool' || event.tool.phase !== undefined || !event.tool.reasoning) return read;
+  if (read.type !== 'tool' || read.tool.phase !== undefined) return read;
+  return { ...read, tool: { ...read.tool, reasoning: event.tool.reasoning } };
+}
+
+type CallState = NonNullable<ToolCall['state']>;
+
+/** How a host's reader reads a saved block. */
+export type BlockReader = Pick<ConversationHost, 'forReader' | 'hostForReader'>;
+
+/**
+ * A saved call as the host's reader reads it: the call as made, where it stands, and its agent's
+ * own calls, each by the rule its live event went by.
+ */
+function readerCall(host: BlockReader, call: ToolCall): ToolCall {
+  const { reasoning, activity, state, steps, ...rest } = call;
+  const { name, callId } = call;
+  const made = host.forReader({
+    type: 'tool',
+    tool: {
+      name,
+      callId,
+      arguments: call.arguments,
+      ...(activity === undefined ? {} : { activity }),
+      ...(reasoning ? { reasoning } : {}),
+    },
+  });
+  const request = made.type === 'tool' && made.tool.phase === undefined ? made.tool : undefined;
+  return {
+    ...rest,
+    arguments: request?.arguments ?? {},
+    ...(request?.activity === undefined ? {} : { activity: request.activity }),
+    ...(request?.reasoning ? { reasoning: request.reasoning } : {}),
+    ...(state ? { state: readerState(host, state) } : {}),
+    ...(steps ? { steps: steps.map((step) => readerCall(host, step)) } : {}),
+  };
+}
+
+/**
+ * Where a saved call stands, as the host's reader reads it. A failure saved without the profile's
+ * wording (saved before the chat worded every end it saves) gets that wording here.
+ */
+function readerState(host: BlockReader, state: CallState): CallState {
+  // why: A state the host set has the fields of the phase it names that `forClient` reads.
+  const event = host.forReader({ type: 'tool', tool: state as ToolCallEvent });
+  return event.type === 'tool' ? (event.tool as CallState) : state;
+}
+
+/** What a saved block says, as the host's reader reads it: by the rule its live event went by. */
+function readerContent(host: BlockReader, block: TranscriptBlock): TranscriptBlock {
+  switch (block.kind) {
+    case 'tool':
+    case 'tool-end':
+      return { ...block, tool: readerCall(host, block.tool) };
+    case 'evidence': {
+      const event = host.forReader({ type: 'evidence', evidence: block.evidence });
+      return event.type === 'evidence' ? { ...block, evidence: event.evidence } : block;
+    }
+    case 'guardrail': {
+      const event = host.forReader({ type: 'guardrail', guardrail: block.guardrail });
+      return event.type === 'guardrail' ? { ...block, guardrail: event.guardrail } : block;
+    }
+    case 'turn-done': {
+      const { tokens, ...rest } = block;
+      if (!tokens) return block;
+      const event = host.forReader({ type: 'done', stop: { kind: 'completed' }, tokens });
+      return event.type === 'done' && event.tokens ? { ...rest, tokens: event.tokens } : rest;
+    }
+    default:
+      return block;
+  }
+}
+
+/**
+ * A saved block as the host's reader reads it. The store keeps the whole block: history replays a
+ * call with the thinking it was made with, and a save writes the app's own values back.
+ */
+export function readerBlock(host: BlockReader, block: TranscriptBlock): TranscriptBlock {
+  const read = readerContent(host, block);
+  if (read.host === undefined) return read;
+  const { host: values, ...rest } = read;
+  const shown = host.hostForReader(values);
+  return shown === undefined ? rest : { ...rest, host: shown };
 }
 
 /** The conversation as the browser draws it. */
@@ -769,7 +870,7 @@ function committed(
     transcript: [
       ...conversation.transcript,
       ...stampWorked(
-        closing(withoutClientRenderables(foldedFor(host, reply.events, reply.idPrefix))),
+        closing(withoutClientRenderables(foldedToKeep(host, reply.events, reply.idPrefix))),
         {
           workedMs: reply.workedMs,
           endedAt: Date.now(),

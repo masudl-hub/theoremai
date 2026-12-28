@@ -6,6 +6,7 @@ import {
 } from '../guardrails/error.ts';
 import { projectGuardrailTurnEvent } from '../guardrails/events.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
+import type { JsonObject } from '../kernel/json.ts';
 import type { TurnEvent } from '../kernel/types.ts';
 
 /** Options for `forClient` and `clientError`: who reads the copy, whether evidence keeps its provider-native payload, and the app's own rule for the copy. */
@@ -26,6 +27,12 @@ export interface ClientTurnOptions {
    * returns the event to send.
    */
   redact?: (event: TurnEvent) => TurnEvent;
+  /**
+   * The app's own rule for the values it keeps on a saved block (`host`), run on each block of a
+   * conversation the page reads. It returns the values to send, or `undefined` for none. Default:
+   * the page gets them all. The stored block keeps its own.
+   */
+  redactHost?: (host: JsonObject) => JsonObject | undefined;
 }
 
 /**
@@ -139,6 +146,15 @@ function stripLoadedTools(event: TurnEvent): TurnEvent {
   return { ...event, tool };
 }
 
+/** The signed thinking a call was made with goes back to the model from the host's copy, never the page's. */
+function stripReasoning(event: TurnEvent): TurnEvent {
+  if (event.type !== 'tool' || event.tool.phase !== undefined || !event.tool.reasoning) {
+    return event;
+  }
+  const { reasoning: _reasoning, ...tool } = event.tool;
+  return { ...event, tool };
+}
+
 function stripEvidenceRaw(event: TurnEvent): TurnEvent {
   if (event.type !== 'evidence' || !event.evidence?.raw) {
     return event;
@@ -167,10 +183,12 @@ function forClient(event: TurnEvent, options?: ClientTurnOptions): TurnEvent {
   let out =
     options?.reader === 'builder'
       ? builderWording(outer)
-      : stripLoadedTools(
-          stripMediaRefused(
-            stripSavedState(
-              stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+      : stripReasoning(
+          stripLoadedTools(
+            stripMediaRefused(
+              stripSavedState(
+                stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+              ),
             ),
           ),
         );

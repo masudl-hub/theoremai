@@ -2210,6 +2210,73 @@ Deno.test('a rewind cuts the conversation and the next message goes on from the 
     'error.request',
   );
 });
+registerTool({
+  type: 'function',
+  name: 'handler_signed_look',
+  description: 'Looks around',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.strictObject({}),
+  output: z.strictObject({ ok: z.boolean() }),
+  handler: () => ({ ok: true }),
+});
+Deno.test('a rewound chat gives the model its signed thinking back, and the page never has it', async () => {
+  const seen: (TurnHistoryMessage[] | undefined)[] = [];
+  const signing: TurnModel = {
+    async *complete(req) {
+      seen.push(req.history);
+      if (seen.length === 1) {
+        yield { type: 'reasoning', data: { signature: 'sig-1' }, origin: { protocol: 'scripted' } };
+        yield {
+          type: 'tool',
+          tool: { name: 'handler_signed_look', arguments: {}, callId: 'look-1' },
+        };
+        return;
+      }
+      yield { type: 'text', text: 'Looked.' };
+      yield { type: 'done', stop: { kind: 'completed' } };
+    },
+  };
+  const handler = handlerFor({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: profile('handler-signed-rewind', ['handler_signed_look']),
+    provider: () => fixtureHostOptions(signing),
+  });
+  const chat = transportFor(handler);
+  const sent = await collect((onLine) => chat.turn({ input: { text: 'one' } }, onLine));
+  await collect((onLine) => chat.turn({ input: { text: 'two' } }, onLine));
+  const kept = await chat.conversation({ conversation: refOf(chat) });
+  const firstEnd = kept.transcript.find((block) => block.kind === 'turn-done');
+  const rewound = await chat.rewind({
+    conversation: refOf(chat),
+    after: firstEnd?.id ?? null,
+  });
+  await collect((onLine) =>
+    chat.turn({ input: { text: 'three' }, conversation: rewound.conversation }, onLine),
+  );
+  assertEquals(
+    seen.at(-1)?.map((message) => [message.role, message.reasoning]),
+    [
+      ['user', undefined],
+      [
+        'assistant',
+        [
+          {
+            data: { signature: 'sig-1' },
+            origin: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' },
+          },
+        ],
+      ],
+      ['tool', undefined],
+      ['assistant', undefined],
+      ['user', undefined],
+    ],
+  );
+  assertEquals(JSON.stringify([sent, kept, rewound]).includes('sig-1'), false);
+});
 /** The page of the conversation before `before`, as the browser reads it. */
 function olderPage(chat: Chat, request: { conversation: string; before: string }) {
   if (!chat.earlier) throw new Error('expected the browser to read older pages');

@@ -478,7 +478,7 @@ const transport = withPageToolDispatch(
 | `maxRequestBytes` | The largest browser request body, in bytes. Unset, a body of any size is read. |
 | `pageToolTimeoutMs` | How long the page has to answer a tool call it runs. A call it has not answered by then settles as timed out. Unset, the call waits until the page answers or the turn stops. The browser clients answer every call they get, so only a page function that never returns holds a turn. |
 | `operationRetentionMs` | Required. How long the session keeps a finished tool call's result, in milliseconds from when it finished. While it is kept, the same call asked for again gets that result and does not run again. Your app decides it: the handler has no default. |
-| `clientEvents` | Options for `forClient` and `clientError`, which prepare each event and each caught failure for the browser. `reader: 'builder'` sends the raw reason in place of the wording of the profile. Use it only in a development tool on your own machine. |
+| `clientEvents` | Options for `forClient` and `clientError`, which prepare each event and each caught failure for the browser. `reader: 'builder'` sends the raw reason in place of the wording of the profile. Use it only in a development tool on your own machine. `redact` and `redactHost` are your own rules for an event and for the values that you keep on a saved block. All of them apply again when a page reads a saved conversation. |
 | `onError` | Receives each error that the handler catches. A visitor sees the wording of the profile for that kind of error, never the error. |
 
 ### Defaults
@@ -1003,7 +1003,7 @@ const core = createTheoremConversationCore({
 
 Return `{ blocks, told, host? }`:
 
-- `blocks` replaces `reply.blocks` in the transcript. Add, remove, or reword blocks here. Set `host` on a block, a JSON object, to keep your own values with it, such as the id of its record. The core never reads a block's `host`.
+- `blocks` replaces `reply.blocks` in the transcript. Add, remove, or reword blocks here. Set `host` on a block, a JSON object, to keep your own values with it, such as the id of its record. The core never reads a block's `host`. The page gets it with the block: set `clientEvents.redactHost` to send only part of it.
 - `told` is the ids of the inbox items that this save marks as told.
 - `host` is a value of your own for the store.
 

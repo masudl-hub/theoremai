@@ -4,9 +4,12 @@ import {
   type ModelRequest,
   type ProfileDefinition,
   TheoremError,
+  type TurnEvent,
   type TurnModel,
 } from '../../mod.ts';
 import { createMemoryInbox, type InboxItem, type ReplyRun } from '../../src/conversation/mod.ts';
+import type { ClientTurnOptions } from '../../src/host/mod.ts';
+import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import {
   type ConversationCore,
   type CoreContext,
@@ -616,6 +619,113 @@ Deno.test("a block's host values reach the page that reads the conversation", as
       ['turn-done', { row: 'row-1' }],
     ],
   );
+});
+
+/** A saved reply that holds, in each kind of block, what only the host may keep. */
+const KEPT: TranscriptBlock[] = [
+  {
+    id: 'b1',
+    kind: 'tool',
+    host: { row: 'row-1', cost: 'HOSTONLY' },
+    tool: {
+      name: 'ask_helper',
+      callId: 'c1',
+      arguments: { q: 'ferns' },
+      reasoning: [
+        {
+          data: { signature: 'HOSTONLY' },
+          origin: { apiId: 'HOSTONLY', protocol: 'p', provider: 'q' },
+        },
+      ],
+      state: {
+        phase: 'complete',
+        name: 'ask_helper',
+        callId: 'c1',
+        at: 1,
+        output: 'Ferns.',
+        loadedTools: [
+          { type: 'function', name: 'HOSTONLY', description: 'HOSTONLY', parameters: {} },
+        ],
+      },
+      steps: [
+        {
+          name: 'look',
+          callId: 'c2',
+          arguments: {},
+          reasoning: [
+            {
+              data: { signature: 'HOSTONLY' },
+              origin: { apiId: 'HOSTONLY', protocol: 'p', provider: 'q' },
+            },
+          ],
+          state: {
+            phase: 'error',
+            name: 'look',
+            callId: 'c2',
+            at: 1,
+            failure: { kind: 'internal', code: 'broke', message: 'It failed.' },
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: 'b2',
+    kind: 'turn-done',
+    stop: { kind: 'completed' },
+    tokens: { input: 5, output: 2, total: 7, cost: { usd: 1 } },
+    compaction: false,
+  },
+];
+
+/** What a page reads of a reply saved as `KEPT`, and the store it was read from. */
+async function readKept(clientEvents?: ClientTurnOptions) {
+  const conversationStore = createMemoryConversationStore();
+  const { core } = harness({
+    conversationStore,
+    ...(clientEvents ? { clientEvents } : {}),
+    beforeSave: () => Promise.resolve({ blocks: KEPT, told: [] }),
+  });
+  const { lines } = await say(core, 'hello');
+  const ref = refOf(lines);
+  const { transcript } = await core.read(at(), { ref });
+  const stored = await conversationStore.read(PERSON, ref, { kind: 'whole' });
+  return { transcript, stored: JSON.stringify(stored) };
+}
+
+Deno.test('a page reads a saved reply without what its live events would have kept from it', async () => {
+  const { transcript, stored } = await readKept({
+    redact: (event) => {
+      if (event.type !== 'done') return event;
+      const { tokens: _tokens, ...done } = event;
+      return done as TurnEvent;
+    },
+    redactHost: ({ row }) => (row === undefined ? undefined : { row }),
+  });
+  assertEquals(JSON.stringify(transcript).includes('HOSTONLY'), false);
+  assertEquals(
+    transcript.map((block) => [block.kind, block.host, 'tokens' in block]),
+    [
+      ['user-text', undefined, false],
+      ['tool', { row: 'row-1' }, false],
+      ['turn-done', undefined, false],
+    ],
+  );
+  const [, call] = transcript;
+  assert(call?.kind === 'tool');
+  assertEquals(call.tool.arguments, { q: 'ferns' });
+  assertEquals(call.tool.state?.phase, 'complete');
+  assertEquals(call.tool.steps?.[0]?.state?.phase, 'error');
+  assert(stored.includes('HOSTONLY'), 'the store no longer holds the whole reply');
+});
+
+Deno.test('a builder reads a saved reply whole', async () => {
+  const { transcript } = await readKept({ reader: 'builder' });
+  const [, call, done] = transcript;
+  assert(call?.kind === 'tool' && done?.kind === 'turn-done');
+  assertEquals(call.tool.reasoning, (KEPT[0] as typeof call).tool.reasoning);
+  assertEquals(call.host, KEPT[0]?.host);
+  assertEquals(done.tokens?.cost, { usd: 1 });
 });
 
 Deno.test('a stage after a line sees that line as delivered, however slowly the page takes it', async () => {

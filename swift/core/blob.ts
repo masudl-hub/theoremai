@@ -22,24 +22,50 @@ function place(at: number | undefined, size: number, missing: number): number {
   return whole < 0 ? Math.max(0, size + whole) : Math.min(whole, size);
 }
 
+/** Bytes that Swift holds, read when they are asked for. `core.js` makes files of them. */
+export type NativeBytes = { size: number; read(from: number, to: number): ArrayBuffer };
+
+/** Where a file's bytes come from: `files.ts` is in another script, and has only this name. */
+export const NATIVE_BYTES = Symbol.for('theorem.native-bytes');
+/** Gives a blob's bytes at once, not as a promise. */
+export const BYTES_NOW = Symbol.for('theorem.bytes-now');
+
 export class Blob {
-  readonly #bytes: Bytes;
+  readonly #bytes: Bytes | NativeBytes;
   readonly #type: string;
 
-  constructor(parts: Iterable<unknown> = [], options: { type?: string } = {}) {
+  constructor(
+    parts: Iterable<unknown> = [],
+    options: { type?: string; [NATIVE_BYTES]?: NativeBytes } = {},
+  ) {
     if (typeof parts !== 'object' || parts === null || !(Symbol.iterator in parts)) {
       throw new TypeError('A Blob is made from a list of parts');
     }
-    this.#bytes = joined(
-      Array.from(parts, (part) =>
-        part instanceof Blob ? part.#bytes : (viewOf(part) ?? encodeUtf8(String(part))),
-      ),
-    );
+    this.#bytes =
+      options?.[NATIVE_BYTES] ??
+      joined(
+        Array.from(parts, (part) =>
+          part instanceof Blob ? part.#read() : (viewOf(part) ?? encodeUtf8(String(part))),
+        ),
+      );
     this.#type = typeOf(options?.type);
   }
 
+  /** The bytes, not copied when the core holds them. */
+  #read(from = 0, to = this.size): Bytes {
+    const bytes = this.#bytes;
+    return bytes instanceof Uint8Array
+      ? bytes.subarray(from, to)
+      : new Uint8Array(bytes.read(from, to));
+  }
+
+  [BYTES_NOW](): Bytes {
+    return this.#read();
+  }
+
   get size(): number {
-    return this.#bytes.length;
+    const bytes = this.#bytes;
+    return bytes instanceof Uint8Array ? bytes.length : bytes.size;
   }
 
   get type(): string {
@@ -48,26 +74,32 @@ export class Blob {
 
   slice(start?: number, end?: number, type?: string): Blob {
     const from = place(start, this.size, 0);
-    const to = place(end, this.size, this.size);
-    return new Blob([this.#bytes.subarray(from, Math.max(from, to))], { type });
+    const to = Math.max(from, place(end, this.size, this.size));
+    const bytes = this.#bytes;
+    if (bytes instanceof Uint8Array) return new Blob([bytes.subarray(from, to)], { type });
+    const part = {
+      size: to - from,
+      read: (a: number, b: number) => bytes.read(from + a, from + b),
+    };
+    return new Blob([], { type, [NATIVE_BYTES]: part });
   }
 
   arrayBuffer(): Promise<ArrayBuffer> {
-    return Promise.resolve(this.#bytes.slice().buffer);
+    return new Promise((resolve) => resolve(this.#read().slice().buffer));
   }
 
   bytes(): Promise<Bytes> {
-    return Promise.resolve(this.#bytes.slice());
+    return new Promise((resolve) => resolve(this.#read().slice()));
   }
 
   text(): Promise<string> {
-    return Promise.resolve(decodeUtf8(this.#bytes));
+    return new Promise((resolve) => resolve(decodeUtf8(this.#read())));
   }
 
   stream(): ReadableStream<Bytes> {
     return new ReadableStream({
       start: (controller) => {
-        if (this.size > 0) controller.enqueue(this.#bytes.slice());
+        if (this.size > 0) controller.enqueue(this.#read().slice());
         controller.close();
       },
     });
@@ -85,7 +117,7 @@ export class File extends Blob {
   constructor(
     parts: Iterable<unknown>,
     name: string,
-    options: { type?: string; lastModified?: number } = {},
+    options: { type?: string; lastModified?: number; [NATIVE_BYTES]?: NativeBytes } = {},
   ) {
     super(parts, options);
     this.#name = String(name);

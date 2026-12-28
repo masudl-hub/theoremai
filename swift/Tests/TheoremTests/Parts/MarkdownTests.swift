@@ -1,0 +1,342 @@
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import TheoremUI
+
+extension MarkdownLabels {
+  static let test = MarkdownLabels(
+    code: CodeLabels(copy: "Copy", copied: "Copied", code: "Code"), task: "Task")
+}
+
+private let everything = """
+  # Quarterly plan with a title that runs on to a second line
+
+  A paragraph with **bold**, *italic*, ***both***, `inline code`, ~~struck~~ and [a link](https://example.com).
+
+  ## Steps
+
+  1. First, with a nested list:
+     - a bullet
+     - another, with `code`
+       - and one more level
+  2. Second
+     1. lettered
+     2. lettered too
+  3. Third
+
+  - [x] Done
+  - [ ] Not done
+
+  > A quote on
+  > two lines.
+  >
+  > - with a list
+
+  | Name | Count | Note |
+  | :--- | ---: | :---: |
+  | Alpha | 1,204 | Fine |
+  | A rather long name for a row | 7 | |
+
+  ```swift
+  /// Adds.
+  func add(_ a: Int, _ b: Int) -> Int {
+    let text = "sum \\(a)" // note
+    return a + b * 0x1F
+  }
+  ```
+
+  ---
+
+  ### Third level
+
+  Last words.
+  """
+
+private func whole(_ source: String) -> [MarkdownBlock] {
+  var document = MarkdownDocument()
+  document.update(source, isStreaming: false)
+  return document.sections.flatMap(\.blocks)
+}
+
+private func words(_ block: MarkdownBlock) -> String {
+  switch block {
+  case .paragraph(let text), .heading(_, let text): String(text.characters)
+  default: ""
+  }
+}
+
+@Suite struct MarkdownDocumentTests {
+  @Test func readsEveryKindOfBlock() {
+    let blocks = whole(everything)
+    #expect(blocks.count == 11)
+    guard case .list(let list) = blocks[3] else { return #expect(Bool(false), "no list") }
+    #expect(list.isOrdered && list.items.count == 3)
+    guard case .list(let nested) = list.items[0].blocks[1] else {
+      return #expect(Bool(false), "no nested list")
+    }
+    #expect(nested.items.count == 2)
+    guard case .list(let tasks) = blocks[4] else { return #expect(Bool(false), "no tasks") }
+    #expect(tasks.items.map(\.isDone) == [true, false])
+    guard case .table(let table) = blocks[6] else { return #expect(Bool(false), "no table") }
+    #expect(table.columns == [.leading, .trailing, .center])
+    #expect(table.rows[1].count == 3 && table.rows[1][2].characters.isEmpty)
+  }
+
+  /// Sections must read as the whole does, whatever the text is cut into.
+  @Test func sectionsReadLikeTheWhole() {
+    let sources = [
+      everything, "a\n\n    code\n\n    more\n\nb", "- a\n\n- b\n\n\n- c\n\ntext\n\n- d",
+      "1. a\n\n   ```\n   x\n\n   y\n   ```\n\n2. b", "text\n```\ncode\n```\nafter", "~~~\n```\n~~~",
+      "> a\n\n> b", "a\r\n\r\nb\r\n\r\n```js\r\nx\r\n```\r\n", "[a]\n\ntext\n\n[a]: https://a.example",
+    ]
+    for source in sources {
+      let one = MarkdownReader.blocks(of: source)
+      #expect(whole(source).map(\.kind) == one.map(\.kind), "\(source)")
+    }
+  }
+
+  @Test func finishedTextIsReadOnce() {
+    var document = MarkdownDocument()
+    let source = (0..<300).map { "Paragraph \($0) with **bold** words." }.joined(separator: "\n\n")
+    var text = ""
+    var updates = 0
+    for word in source.split(separator: " ", omittingEmptySubsequences: false) {
+      text += (text.isEmpty ? "" : " ") + word
+      document.update(text, isStreaming: true)
+      updates += 1
+    }
+    document.update(text, isStreaming: false)
+    #expect(document.sections.count == 300)
+    // Each update reads the open paragraph and at most the one that just ended.
+    #expect(document.readCount <= updates + 301)
+    let before = document.readCount
+    document.update(text, isStreaming: false)
+    #expect(document.readCount == before)
+  }
+
+  @Test func everyPrefixEndsLikeTheWhole() {
+    var document = MarkdownDocument()
+    var text = ""
+    for character in everything {
+      text.append(character)
+      document.update(text, isStreaming: true)
+    }
+    document.update(text, isStreaming: false)
+    #expect(document.sections.flatMap(\.blocks) == whole(everything))
+  }
+
+  @Test func textThatChangesIsReadAgain() {
+    var document = MarkdownDocument()
+    document.update("one\n\ntwo\n\nthree", isStreaming: true)
+    document.update("uno\n\ntwo", isStreaming: false)
+    #expect(document.sections.flatMap(\.blocks).map(words) == ["uno", "two"])
+    document.update("", isStreaming: false)
+    #expect(document.sections.isEmpty)
+  }
+
+  @Test(arguments: [
+    ("a **bo", "a **bo**"), ("a **", "a "), ("a [link](http", "a "), ("a ![pic", "a "),
+    ("a `co", "a `co"), ("a `", "a "), ("a ~~x", "a ~~x~~"), ("* item", "* item"),
+    ("- [ ] do", "- [ ] do"), ("a *b* *c", "a *b* *c*"), ("a [b](c) d", "a [b](c) d"),
+    ("**bold** ", "**bold** "), ("a **b ", "a **b** "), ("```\n**x", "```\n**x"),
+  ])
+  func holdsBackHalfWrittenMarks(source: String, shown: String) {
+    #expect(MarkdownTail.trimmed(source) == shown)
+  }
+
+  @Test func dropsUnsafeLinks() {
+    let blocks = whole("[a](javascript:alert(1)) [b](https://b.example) [c](data:text/html,x)")
+    guard case .paragraph(let text) = blocks[0] else { return #expect(Bool(false)) }
+    #expect(text.runs.compactMap(\.link).map(\.absoluteString) == ["https://b.example"])
+  }
+
+  @Test func linksReachDefinitionsThatComeLater() {
+    var document = MarkdownDocument()
+    document.update("See [docs].\n\nMore.\n\nEnd", isStreaming: true)
+    document.update("See [docs].\n\nMore.\n\nEnd\n\n[docs]: https://d.example\n", isStreaming: false)
+    guard case .paragraph(let text)? = document.sections.first?.blocks.first else {
+      return #expect(Bool(false))
+    }
+    #expect(text.runs.contains { $0.link?.absoluteString == "https://d.example" })
+  }
+
+  @Test func namesTheLanguageOfFinishedCodeOnly() {
+    var document = MarkdownDocument()
+    let detect: MarkdownDocument.LanguageDetector = { _ in "swift" }
+    document.update("```\nlet a = 1", isStreaming: true, detectLanguage: detect)
+    #expect(document.sections[0].blocks == [.code(language: nil, text: "let a = 1")])
+    document.update("```\nlet a = 1\n```", isStreaming: false, detectLanguage: detect)
+    #expect(document.sections[0].blocks == [.code(language: "swift", text: "let a = 1")])
+  }
+
+  @Test func readsHostileText() {
+    let sources = [
+      String(repeating: "*", count: 5_000), String(repeating: "[", count: 2_000),
+      String(repeating: "> ", count: 200) + "x", String(repeating: "`", count: 999),
+      String(repeating: "👩‍👩‍👧‍👦", count: 500), "\u{0}\u{fffd}\u{202e}abc", "|", "||\n|-|", "- ", "#", "```",
+      String(repeating: "- a\n  ", count: 200),
+    ]
+    for source in sources {
+      var document = MarkdownDocument()
+      document.update(source, isStreaming: true)
+      document.update(source, isStreaming: false)
+      #expect(document.sections.count >= 1)
+    }
+  }
+
+  @Test func numbersNestedLists() {
+    #expect([1, 26, 27, 703].map(ListNumber.letters) == ["a", "z", "aa", "aaa"])
+    #expect([4, 9, 1994, 0].map(ListNumber.roman) == ["iv", "ix", "mcmxciv", "0"])
+  }
+
+  @Test func findsTheDirectionOfText() {
+    #expect(TextDirection.of("123 שלום abc") == .rightToLeft)
+    #expect(TextDirection.of("✅ hello مرحبا") == .leftToRight)
+    #expect(TextDirection.of("123 — 👍") == nil)
+  }
+}
+
+extension MarkdownBlock {
+  fileprivate var kind: String {
+    switch self {
+    case .heading(let level, let text): "h\(level) \(String(text.characters))"
+    case .paragraph(let text): "p \(String(text.characters))"
+    case .code(let language, let text): "code \(language ?? "") \(text)"
+    case .quote(let blocks): "quote \(blocks.map(\.kind))"
+    case .list(let list): "list \(list.isOrdered) \(list.items.map { $0.blocks.map(\.kind) })"
+    case .table(let table): "table \(table.rows.count)"
+    case .image(let url, _): "image \(url)"
+    case .rule: "rule"
+    }
+  }
+}
+
+@MainActor @Suite struct CodeTests {
+  private func tokens(_ line: String, _ language: String) -> [String] {
+    CodeScanner(grammar: CodeGrammar.named(language)!)
+      .spans(of: line[...], from: .none).spans
+      .filter { $0.token != .plain }.map { "\($0.token):\($0.text)" }
+  }
+
+  @Test func coloursWords() {
+    #expect(
+      tokens("const x = foo(\"a\\\"b\", 12); // hi", "tsx")
+        == [
+          "keyword:const", "punctuation:=", "function:foo", "punctuation:(", "string:\"a\\\"b\"",
+          "punctuation:,", "number:12", "punctuation:);", "comment:// hi",
+        ])
+    #expect(tokens("{\"a\": true, \"b\": \"c\"}", "json").contains("property:\"a\""))
+    #expect(tokens("<a href=\"x\">text</a>", "html").contains("tag:a"))
+    #expect(tokens("SELECT * from t -- all", "sql").contains("keyword:SELECT"))
+    #expect(tokens("name: yes # note", "yaml") == [
+      "property:name", "punctuation::", "constant:yes", "comment:# note",
+    ])
+  }
+
+  @Test func everyLetterIsKept() {
+    let nasty = "🙂 \"open 'x' `t` /* c */ <a b='1'> 0x1f #no // yes \\ \u{202e} é"
+    for language in ["js", "py", "html", "css", "json", "yaml", "md", "sql", "bash", "swift"] {
+      let spans = CodeScanner(grammar: CodeGrammar.named(language)!)
+        .spans(of: nasty[...], from: .none).spans
+      #expect(spans.map { String($0.text) }.joined() == nasty, "\(language)")
+    }
+  }
+
+  @Test func commentsAndStringsCarryOverLines() {
+    let scanner = CodeScanner(grammar: CodeGrammar.named("js")!)
+    let first = scanner.spans(of: "a /* open", from: .none)
+    #expect(first.carry == .comment)
+    let second = scanner.spans(of: "still */ let", from: first.carry)
+    #expect(second.carry == .none && second.spans.first?.token == .comment)
+    #expect(scanner.spans(of: "x = `tpl", from: .none).carry == .string("`"))
+  }
+
+  @Test func fullPagesAreColouredOnce() {
+    let pages = CodePages()
+    let name = CodeName("swift")
+    var code = ""
+    for line in 0..<2_000 {
+      code += "let value\(line) = \(line)\n"
+      if line % 10 == 0 { _ = pages.pages(of: code, name: name) }
+    }
+    let all = pages.pages(of: code, name: name)
+    #expect(all.flatMap(\.lines).count >= 2_000)
+    #expect(pages.readCount < 200 + 2 * 2_000 / CodePages.size)
+  }
+
+  @Test func readsDiffs() {
+    let name = CodeName("diff-ts")
+    #expect(name.isDiff && name.grammar == "ts")
+    let page = CodePages().pages(of: "+const a = 1\n-let b\n c", name: name)[0]
+    #expect(page.lines.map(\.change) == [.added, .removed, nil])
+  }
+}
+
+@MainActor @Suite struct MarkdownPictureTests {
+  @Test func everyBlock() throws {
+    let shot = try Snapshot.draw("markdown") { MarkdownView(everything, labels: .test) }
+    #expect(shot.hasInk)
+  }
+
+  @Test func thoughtAndLargeType() throws {
+    #expect(
+      try Snapshot.draw("markdown-thought") {
+        MarkdownView(everything, tone: .thought, headingLevelStart: 3, labels: .test)
+      }.hasInk)
+    #expect(
+      try Snapshot.draw("markdown-huge-type", growth: 2.2) {
+        MarkdownView(everything, labels: .test)
+      }.hasInk)
+  }
+
+  @Test func rightToLeft() throws {
+    let source = """
+      ## مرحبا بالعالم
+
+      هذا نص **عريض** مع `code` ورابط [هنا](https://example.com).
+
+      1. الأول
+      2. الثاني
+
+      > اقتباس
+
+      An English paragraph between them.
+
+      | اسم | عدد |
+      | --- | --- |
+      | ألف | 1 |
+      """
+    #expect(try Snapshot.draw("markdown-rtl") { MarkdownView(source, labels: .test) }.hasInk)
+  }
+
+  @Test func wideTableAndLongWords() throws {
+    let word = String(repeating: "unbreakable", count: 12)
+    let head = (1...9).map { "Column \($0)" }.joined(separator: " | ")
+    let rule = Array(repeating: "---", count: 9).joined(separator: " | ")
+    let row = (1...9).map { "Cell \($0) with words" }.joined(separator: " | ")
+    let source = "\(word)\n\n| \(head) |\n| \(rule) |\n| \(row) |\n\n```\n\(word)\n```\n\n1000. big\n1001. bigger"
+    #expect(try Snapshot.draw("markdown-wide") { MarkdownView(source, labels: .test) }.hasInk)
+  }
+
+  @Test func chips() throws {
+    let items = (1...12).map {
+      CitationItem(
+        id: "\($0)", title: $0 == 2 ? String(repeating: "A very long title ", count: 9) : "Source \($0)",
+        url: URL(string: "https://example.com/\($0)"))
+    }
+    let shot = try Snapshot.draw("chips") {
+      VStack(alignment: .leading, spacing: 16) {
+        CitationRow(items, label: "Sources", itemLabel: { "\($0), \($1)" }, moreLabel: { "+\($0) more" })
+        CitationRow(
+          [items[1]], label: "Sources", itemLabel: { "\($0), \($1)" }, moreLabel: { "+\($0)" })
+        RefText([
+          .text("Compare "), .ref("Annual report.pdf"), .text(" with "), .ref("🙂 Q3"),
+          .text(" and tell me what changed since the last time we looked at it, "),
+          .ref("a long reference that has to wrap on to the next line"), .text("."),
+        ])
+      }
+    }
+    #expect(shot.hasInk)
+  }
+}

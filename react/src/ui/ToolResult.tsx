@@ -14,10 +14,11 @@ import {
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
-import { MediaGallery, ReferencedMedia, showsInGallery } from './ChatTranscript.tsx';
+import { MediaGallery, ReferencedMedia } from './ChatTranscript.tsx';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { PageMediaViewer, ViewerCard } from './media-viewer.tsx';
+import { showsInGallery } from './reply-rows.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ChartCard } from './trace-patterns.tsx';

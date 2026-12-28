@@ -85,6 +85,35 @@ export type MicrophoneEvents = {
   heard(samples: ArrayBuffer): void;
 };
 
+export type CameraFacing = 'user' | 'environment';
+
+/** What the camera takes: the size asked for, and how each picture is encoded. */
+export type CameraAsked = {
+  facing: CameraFacing;
+  width: number;
+  height: number;
+  mimeType: string;
+  /** 0 to 1. */
+  quality: number;
+};
+
+export type CameraEvents = {
+  opened(facing: CameraFacing): void;
+  /** A `DOMException` name: `NotAllowedError`, `NotFoundError` or `NotReadableError`. */
+  refused(name: string, message: string): void;
+  /** The camera stopped by itself after it opened. */
+  ended(name: string, message: string): void;
+};
+
+/** One camera, from its opening to its stop. The host draws its preview itself. */
+export interface HostCamera {
+  stop(): void;
+  /** Changes to the other camera. When that one is refused, this one goes on. */
+  flip(events: Pick<CameraEvents, 'opened' | 'refused'>): void;
+  /** The newest picture, upright and encoded; `null` before the first. `data` is base64. */
+  grab(): { data: string; mimeType: string; width: number; height: number } | null;
+}
+
 export interface TheoremHost {
   /** Where the app's own server is. A relative request and the default relay URL start from it. */
   readonly baseUrl: string;
@@ -102,4 +131,5 @@ export interface TheoremHost {
   openSound(events: SoundEvents): HostSound;
   /** `asked` is the `audio` of a `getUserMedia` call: echo cancellation and the like. */
   openMicrophone(asked: unknown, events: MicrophoneEvents): Running;
+  openCamera(asked: CameraAsked, events: CameraEvents): HostCamera;
 }

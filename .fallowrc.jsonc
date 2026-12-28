@@ -23,6 +23,9 @@
     "swift/core/bridge.ts",
     "swift/runner/play.ts",
     "swift/runner/shims.ts",
+    // scripts/gen-swift-client.ts writes the Swift types from these, and scripts/ is ignored.
+    "swift/core/app-types.ts",
+    "swift/core/states.ts",
     "tests/fixtures/**/*.ts",
     "tests/cassettes/**/*.ts",
     "tests/fixtures/**/*.js",

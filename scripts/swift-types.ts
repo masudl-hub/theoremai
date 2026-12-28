@@ -22,9 +22,11 @@ export type Shape =
   | { is: 'object'; fields: Record<string, Field> }
   | { is: 'union'; key: string; cases: Case[] }
   | { is: 'kinds'; kinds: Shape[] }
-  | { is: 'ref'; to: string };
+  | { is: 'ref'; to: string }
+  /** A Swift type that another file declares. */
+  | { is: 'outside'; name: string };
 export type ObjectShape = Extract<Shape, { is: 'object' }>;
-export type Field = { shape: Shape; required: boolean };
+export type Field = { shape: Shape; required: boolean; about?: string[] };
 /** One case of a union: the values of its key it takes, or none for the objects without the key. */
 export type Case = { values: string[]; object: ObjectShape };
 
@@ -187,6 +189,9 @@ const SHARED_CASES: [string[], string][] = [
   [['confirmation', 'permission', 'page'], 'approval'],
   [['input_transcription', 'output_transcription'], 'transcription'],
   [['voice_activity', 'url_context'], 'signal'],
+  [['user', 'agent'], 'words'],
+  [['invalid_json', 'no_inputs'], 'unreadable'],
+  [['empty_input', 'text_off'], 'refusedInput'],
   [['waiting_for_input', 'turn_complete', 'working', 'idle'], 'status'],
 ];
 
@@ -199,11 +204,38 @@ type Declared = { shape: Named; paths: string[][]; name: string; isCase: boolean
 export class Types {
   readonly #declared = new Map<string, Declared>();
   readonly #defs = new Map<string, Shape>();
+  /** Types that hold some of these shapes already, and the Swift name they are in. */
+  readonly #base?: { types: Types; name: string };
+
+  constructor(base?: { types: Types; name: string }) {
+    this.#base = base;
+  }
+
+  /** The type for `key` here or in the base. A whole number counts as a number. */
+  #found(key: string): string | undefined {
+    const own = this.#declared.get(key)?.name;
+    if (own) return own;
+    if (!this.#base) return;
+    const name = this.#base.types.#byNumber().get(plainNumbers(key));
+    return name && `${this.#base.name}.${name}`;
+  }
+
+  #numbered?: Map<string, string>;
+  #byNumber(): Map<string, string> {
+    this.#numbered ??= new Map(
+      [...this.#declared].map(([key, one]) => [plainNumbers(key), one.name]),
+    );
+    return this.#numbered;
+  }
 
   add(root: string, shape: Shape, defs: Map<string, Shape>) {
     for (const [name, definition] of defs) this.#defs.set(name, definition);
-    if (!isNamed(shape)) throw new Error(`${root} is no object or union`);
     this.#visit(shape, [root]);
+  }
+
+  /** Declares what a shape with no name of its own holds. `place` names what needs a name. */
+  within(place: string, shape: Shape) {
+    this.#visit(shape, [place, '']);
   }
 
   /** The shape's key: a reference counts as what it names, so one shape read twice is one type. */
@@ -248,6 +280,7 @@ export class Types {
     }
     if (!isNamed(shape)) return;
     const key = this.#key(shape);
+    if (this.#base && this.#found(key)) return;
     const known = this.#declared.get(key);
     if (known) {
       known.paths.push(path);
@@ -256,8 +289,10 @@ export class Types {
     this.#declared.set(key, { shape, paths: [path], name: '', isCase });
     if (shape.is === 'object') this.#visitFields(shape, path);
     if (shape.is === 'union') {
-      for (const one of shape.cases)
+      for (const one of shape.cases) {
+        if (isBare(shape, one)) continue;
         this.#visit(payload(shape, one), [...path, caseName(one)], true);
+      }
     }
     if (shape.is === 'kinds') {
       for (const kind of shape.kinds) this.#visit(kind, [...path, kindName(kind)]);
@@ -314,6 +349,8 @@ export class Types {
         return 'Int';
       case 'double':
         return 'Double';
+      case 'outside':
+        return shape.name;
       case 'literal':
         return { string: 'String', boolean: 'Bool', number: 'Int' }[typeof shape.value as 'string'];
       case 'array':
@@ -323,11 +360,24 @@ export class Types {
       case 'nullable':
         return `${this.type(shape.of)}?`;
       default: {
-        const found = this.#declared.get(this.#key(shape));
-        if (!found?.name) throw new Error('a shape was not declared');
-        return found.name;
+        const found = this.#found(this.#key(shape));
+        if (!found) throw new Error('a shape was not declared');
+        return found;
       }
     }
+  }
+
+  /** The other names of a shape that has more than one, each for the name it is declared by. */
+  aliases(): string[] {
+    const all = [...this.#declared.values()];
+    const taken = new Set(all.map((one) => one.name));
+    return all
+      .flatMap((one) => {
+        const roots = one.paths.filter((path) => path.length === 1).map(([root]) => root);
+        const others = [...new Set(roots)].filter((root) => !taken.has(root));
+        return others.map((root) => `public typealias ${root} = ${one.name}`);
+      })
+      .sort();
   }
 
   swift(): string[] {
@@ -349,7 +399,7 @@ export class Types {
       const literal = inner.is === 'literal' && field.required ? inner.value : undefined;
       return {
         key,
-        name: quoted(key),
+        name: quoted(fieldName(key)),
         type: optional && !type.endsWith('?') ? `${type}?` : type,
         fallback: literal === undefined ? (optional ? 'nil' : undefined) : JSON.stringify(literal),
         read:
@@ -365,10 +415,11 @@ export class Types {
       '',
       `  public init(${args.length > 0 ? `\n    ${args.join(',\n    ')}\n  ` : ''}) {`,
     );
-    for (const field of fields) lines.push(`    self.${field.key} = ${field.name}`);
+    for (const field of fields) lines.push(`    self.${bareName(field.name)} = ${field.name}`);
     lines.push('  }');
     // why: Swift's own coding reads a null as a missing value, and writes neither.
-    if (fields.some((field) => field.read)) lines.push('', ...coding(fields));
+    if (fields.some((field) => field.read || bareName(field.name) !== field.key))
+      lines.push('', ...coding(fields));
     return [...lines, '}'].join('\n');
   }
 
@@ -376,13 +427,13 @@ export class Types {
     const cases = shape.cases.map((one) => ({
       ...one,
       name: camel(caseName(one)),
-      type: this.type(payload(shape, one)),
+      type: isBare(shape, one) ? '' : this.type(payload(shape, one)),
     }));
     const bare = cases.find((one) => one.values.length === 0);
     const lines = [
       `/// Told apart by \`${shape.key}\`.`,
       `public enum ${name}: Codable, Hashable, Sendable {`,
-      ...cases.map((one) => `  case ${quoted(one.name)}(${one.type})`),
+      ...cases.map((one) => `  case ${quoted(one.name)}${one.type && `(${one.type})`}`),
       '  /// One this app does not know, from a newer host.',
       '  case unknown(JSONValue)',
       '',
@@ -395,7 +446,8 @@ export class Types {
     for (const one of cases) {
       const match =
         one.values.length === 0 ? 'nil' : one.values.map((v) => JSON.stringify(v)).join(', ');
-      lines.push(`    case ${match}: self = .${one.name}(try ${one.type}(from: decoder))`);
+      const held = one.type && `(try ${one.type}(from: decoder))`;
+      lines.push(`    case ${match}: self = .${one.name}${held}`);
     }
     lines.push(
       '    default: self = .unknown(try JSONValue(from: decoder))',
@@ -406,17 +458,44 @@ export class Types {
       '    switch self {',
     );
     for (const one of cases) {
-      lines.push(`    case .${one.name}(let value):`);
+      lines.push(`    case .${one.name}${one.type && '(let value)'}:`);
       if (one.values.length === 1) {
         lines.push(
           '      var key = encoder.container(keyedBy: Key.self)',
           `      try key.encode(${JSON.stringify(one.values[0])}, forKey: .key)`,
         );
       }
-      lines.push('      try value.encode(to: encoder)');
+      if (one.type) lines.push('      try value.encode(to: encoder)');
     }
-    lines.push('    case .unknown(let value): try value.encode(to: encoder)', '    }', '  }', '}');
-    return lines.join('\n');
+    lines.push('    case .unknown(let value): try value.encode(to: encoder)', '    }', '  }');
+    return [...lines, ...this.#sharedFields(shape, cases), '}'].join('\n');
+  }
+
+  /** What every case of a union holds, read without a switch. A case may not share its name. */
+  #sharedFields(
+    shape: Extract<Shape, { is: 'union' }>,
+    cases: { name: string; type: string; object: ObjectShape }[],
+  ): string[] {
+    if (cases.some((one) => !one.type)) return [];
+    const names = new Set(cases.map((one) => one.name));
+    return Object.keys(cases[0].object.fields).flatMap((key) => {
+      const name = fieldName(key);
+      const fields = cases.map((one) => one.object.fields[key]);
+      if (key === shape.key || names.has(name) || fields.some((field) => !field)) return [];
+      const types = new Set(fields.map((field) => this.type(field.shape).replace(/\?$/, '')));
+      if (types.size > 1) return [];
+      const [type] = types;
+      const unknown = type === 'String' ? `value[${JSON.stringify(key)}]?.string` : 'nil';
+      return [
+        '',
+        `  public var ${quoted(name)}: ${type}? {`,
+        '    switch self {',
+        ...cases.map((one) => `    case .${one.name}(let value): value.${name}`),
+        `    case .unknown${unknown === 'nil' ? '' : '(let value)'}: ${unknown}`,
+        '    }',
+        '  }',
+      ];
+    });
   }
 
   #kindsEnum(name: string, kinds: Shape[]): string {
@@ -463,6 +542,11 @@ function payload(shape: Extract<Shape, { is: 'union' }>, one: Case): ObjectShape
   return { is: 'object', fields };
 }
 
+/** Whether a union's case says all there is: its value, and no field beside it. */
+function isBare(shape: Extract<Shape, { is: 'union' }>, one: Case): boolean {
+  return one.values.length === 1 && Object.keys(payload(shape, one).fields).length === 0;
+}
+
 function kindName(kind: Shape): string {
   if (kind.is === 'strings' || kind.is === 'string') return 'text';
   if (kind.is === 'array') return 'list';
@@ -478,25 +562,39 @@ const SWIFT_TYPES = new Set(
   ),
 );
 
+/** A field's name in Swift: its key, or the key's words when Swift cannot spell it. */
+const fieldName = (key: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? key : camel(key));
+const bareName = (name: string) => name.replaceAll('`', '');
+
+function codingCases(fields: CodedField[]): string[] {
+  const same = fields.filter((field) => bareName(field.name) === field.key);
+  const others = fields.filter((field) => !same.includes(field));
+  return [
+    ...(same.length > 0 ? [`    case ${same.map((field) => field.name).join(', ')}`] : []),
+    ...others.map((field) => `    case ${field.name} = ${JSON.stringify(field.key)}`),
+  ];
+}
+
 type CodedField = { key: string; name: string; type: string; read: string };
 
 function coding(fields: CodedField[]): string[] {
   const bare = (field: CodedField) => field.type.replace(/\?$/, '');
   return [
     '  private enum CodingKeys: String, CodingKey {',
-    `    case ${fields.map((field) => field.name).join(', ')}`,
+    ...codingCases(fields),
     '  }',
     '',
     '  public init(from decoder: any Decoder) throws {',
     '    let values = try decoder.container(keyedBy: CodingKeys.self)',
     ...fields.map((field) => {
-      const at = `forKey: .${field.key}`;
+      const own = bareName(field.name);
+      const at = `forKey: .${own}`;
       if (field.read === 'json') {
-        return `    self.${field.key} = values.contains(.${field.key}) ? try values.decode(JSONValue.self, ${at}) : nil`;
+        return `    self.${own} = values.contains(.${own}) ? try values.decode(JSONValue.self, ${at}) : nil`;
       }
       const optional = field.type.endsWith('?') && !field.read;
       const type = field.read ? field.type : bare(field);
-      return `    self.${field.key} = try values.decode${optional ? 'IfPresent' : ''}(${type}.self, ${at})`;
+      return `    self.${own} = try values.decode${optional ? 'IfPresent' : ''}(${type}.self, ${at})`;
     }),
     '  }',
     '',
@@ -504,7 +602,7 @@ function coding(fields: CodedField[]): string[] {
     '    var values = encoder.container(keyedBy: CodingKeys.self)',
     ...fields.map((field) => {
       const optional = field.type.endsWith('?') && field.read !== 'null';
-      return `    try values.encode${optional ? 'IfPresent' : ''}(${field.name}, forKey: .${field.key})`;
+      return `    try values.encode${optional ? 'IfPresent' : ''}(${field.name}, forKey: .${bareName(field.name)})`;
     }),
     '  }',
   ];
@@ -541,5 +639,8 @@ function stringEnum(name: string, values: string[]): string {
     '}',
   ].join('\n');
 }
+
+/** A shape's key, with its whole numbers as numbers. */
+const plainNumbers = (key: string) => key.replaceAll('{"is":"int"}', '{"is":"double"}');
 
 export const indented = (text: string) => text.replace(/^(?=.)/gm, '  ');

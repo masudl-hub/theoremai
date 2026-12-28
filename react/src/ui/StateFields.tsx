@@ -22,7 +22,7 @@ import { Icons } from './icons.ts';
 import { fieldNameLabel } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMediaViewer } from './media-viewer.tsx';
-import { useKeyedRows } from './row-keys.ts';
+import { useKeyedRows } from './use-keyed-rows.ts';
 
 export type Edit<T = DecisionJson> = { value: T; onChange: (next: T) => void };
 type FieldProps = Edit & { label: string; isLabelHidden?: boolean };

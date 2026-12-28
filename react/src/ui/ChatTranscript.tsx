@@ -27,41 +27,23 @@ import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type {
-  AwaitingToolContext,
   ClientRenderableBlock,
   ComposerPendingMessage,
-  ToolBlock,
+  TranscriptBlock,
   UserPart,
   UserRef,
 } from '@theoremjs/agents/interface';
-import { askedCalls, askedIn, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import { type JsonObject, sameShape } from '@theoremjs/agents/kernel';
 import {
   type AnsweringGate,
-  assistantTurnCopyText,
-  assistantTurnTiming,
   type ChatState,
   type ComposeAssistantTurnOptions,
-  citationsFromBlock,
-  composeAssistantTurn,
-  endedOperations,
   groupTranscriptBlocks,
-  hostTimes,
-  isEditable,
   type OutgoingMessage,
-  pendingPromptOf,
-  promptReplyKey,
-  promptTime,
   type SourceCitation,
   type StepLayout,
-  type TraceItem,
-  type TranscriptTurnGroup,
   type TurnClock,
   type TurnUsage,
-  takenAnswers,
-  toolCallLabel,
-  withOneCallPerItem,
-  workStatus,
 } from '@theoremjs/web/client';
 import {
   type CSSProperties,
@@ -82,24 +64,27 @@ import {
 } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { useTurnClock } from '../hooks/use-turn-clock.ts';
-import { AskAnswersList, type AskSent, answersOf, askSentByCall } from './AskAnswers.tsx';
+import { AskAnswersList } from './AskAnswers.tsx';
 import { ChatPicture, ChatPictures } from './ChatPicture.tsx';
 import { useDisclosureMotion } from './disclosure-motion.ts';
 import { useEarlierPages } from './earlier-pages.ts';
-import { type FarRows, useFarRows } from './far-rows.ts';
+import { useFarRows } from './far-rows.ts';
 import { Icons, useCitationIcons } from './icons.ts';
-import {
-  type LabelText,
-  type ToolLabelCase,
-  toolLabelText,
-  toolNameLabel,
-  usageLine,
-  workDuration,
-  workStatusLabel,
-} from './labels.ts';
+import { type LabelText, type ToolLabelCase, usageLine, workStatusLabel } from './labels.ts';
 import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
+import {
+  type AssistantRow,
+  type NameAppears,
+  partBlocks,
+  type ReplyAskPart,
+  type ReplyPart,
+  type ReplySourcesPart,
+  type ReplyWork,
+  type TraceRow,
+  type TurnNotice,
+} from './reply-rows.ts';
 import type {
   ChatAskAnswers,
   ChatAskAnswersSlot,
@@ -118,16 +103,25 @@ import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './Tool
 import {
   MediaFileToken,
   type MediaReference,
-  type ToolMediaShown,
-  toolMediaShows,
   useResolvedMedia,
   useToolMedia,
 } from './tool-media.tsx';
-import { transcriptBlockCopyText } from './transcript-copy-text.ts';
+import type {
+  ApprovalRow,
+  AskSent,
+  SignedInRow,
+  SignInRow,
+  ToolCallRow,
+} from './transcript-calls.ts';
+import {
+  createTranscriptRows,
+  type NotSentNotice,
+  type SentPicturesPart,
+  type UserRow,
+} from './transcript-rows.ts';
 import { VoicePart, VoiceSlot } from './VoicePart.tsx';
 
-/** A block that is a call's row: the call, or the end of one that went on in the background. */
-type ToolRowBlock = Extract<TranscriptBlock, { kind: 'tool' | 'tool-end' }>;
+export type { NameAppears } from './reply-rows.ts';
 
 export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** What the app draws in the transcript; see {@link ChatTranscriptSlots}. Default: nothing. */
@@ -269,41 +263,13 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   turnTimeOf?: (host: Host) => number | undefined;
 };
 
-/**
- * `'at-start'`: as soon as the reply starts. `'with-content'`: once the reply has something to
- * show: its work status, a call, a gate, words, media, or an image's placeholder.
- */
-export type NameAppears = 'at-start' | 'with-content';
-
-/** Whether the transcript shows usage (`ChatTranscriptProps.usage`). */
-const ShowUsage = createContext(false);
-
 /** Whether a tool call's row opens on its detail (`ChatTranscriptProps.showToolData`). */
 const ShowToolData = createContext(true);
-
-/** Whether a finished tool call's row shows how long it ran (`ChatTranscriptProps.showToolDurations`). */
-const ShowToolDurations = createContext(true);
-
-/** The kinds whose failed row says why; every kind when none are named (`toolFailureReasonKinds`). */
-const ToolFailureReasonKinds = createContext<readonly ErrorKind[] | undefined>(undefined);
-
-/** Whether a reply shows its work status (`ChatTranscriptProps.showWorkStatus`). */
-const ShowWorkStatus = createContext(true);
-
-/** Whether a reply that went on after its call failed shows its notice (`ChatTranscriptProps.showResumedNotice`). */
-const ShowResumedNotice = createContext(true);
 
 /** What Retry and Edit on a Not sent message do; no `retry` while nothing can be sent. */
 const NotSentActions = createContext<{ retry?: (id: string) => void; edit(id: string): void }>({
   edit: () => {},
 });
-
-/** A message the host never took: its id, and why it didn't go, worded. */
-/** A Not sent message's row: its id, why, and whether Edit can put it back in the composer. */
-type NotSentNotice = { id: string; reason: string; isEditable: boolean };
-
-/** When a reply shows its name (`ChatTranscriptProps.nameAppears`). */
-const NameTiming = createContext<NameAppears>('at-start');
 
 /** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
 const AppSlots = createContext<
@@ -333,42 +299,8 @@ const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) |
   undefined,
 );
 
-/** The background calls whose end the transcript has: their first rows say they started. */
-const EndedCalls = createContext<ReadonlySet<string>>(new Set());
-
-/**
- * The cards the transcript asked, as their rows read them: each card's answers by the call that
- * asked, the call whose card waits, and the profile's labels the answers are worded in.
- */
-const AskState = createContext<{
-  sent: ReadonlyMap<string, AskSent>;
-  open: string | undefined;
-  labels: LabelOverrides | undefined;
-}>({ sent: new Map(), open: undefined, labels: undefined });
-
-/** What a tool call's row shows beside its label. */
-type ToolRowShows = {
-  usage: boolean;
-  detail: boolean;
-  duration: boolean;
-  reasonKinds: readonly ErrorKind[] | undefined;
-  /** The operation ids of the background calls whose end the transcript has. */
-  ended: ReadonlySet<string>;
-  /** How a call's activity label is cased as the row's name. */
-  labelCase: ToolLabelCase;
-};
-
-/** What the transcript's props say a tool call's row shows. */
-function useToolRowShows(): ToolRowShows {
-  return {
-    usage: useContext(ShowUsage),
-    detail: useContext(ShowToolData),
-    duration: useContext(ShowToolDurations),
-    reasonKinds: useContext(ToolFailureReasonKinds),
-    ended: useContext(EndedCalls),
-    labelCase: useToolLabelCase(),
-  };
-}
+/** The profile's labels, which a card's answers are worded in (`ChatTranscriptProps.labels`). */
+const AnswerLabels = createContext<LabelOverrides | undefined>(undefined);
 
 /** Image-profile display: `ratio` is the profile's pinned aspect ratio, if any. */
 export type ImageOutput = { ratio?: number };
@@ -663,11 +595,8 @@ function MessageChrome(props: {
   at: number;
   copyText: string;
   status?: ChatMessageStatus;
-  /** Why its turn stopped short, worded: it says so where its status goes. */
-  stopped?: string;
-  /** That the reply went on after its model call failed part-way, worded (the resend's notice). */
-  resumed?: string;
-  error?: string;
+  /** Why its turn failed or stopped short, or that it went on: it says so where its status goes. */
+  notice?: TurnNotice;
   /** The host never took the message: Not sent, with why, Retry and Edit. */
   notSent?: NotSentNotice;
   /** What the reply used, when the transcript shows usage. */
@@ -676,7 +605,7 @@ function MessageChrome(props: {
   revealed: boolean;
 }) {
   if (props.notSent) return <NotSent {...props.notSent} />;
-  const notice = turnNotice(props.error, props.stopped, props.resumed);
+  const { notice } = props;
   return (
     <ChromeShown.Provider value={props.revealed}>
       <ChatMessageMetadata
@@ -692,19 +621,19 @@ function MessageChrome(props: {
           />
         }
         // why: Astryx's statuses are a closed set, so these ride the footer.
-        footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
+        footer={
+          notice ? <Notice {...notice} /> : props.usage ? <Usage tokens={props.usage} /> : undefined
+        }
         status={notice === undefined ? props.status : undefined}
       />
     </ChromeShown.Provider>
   );
 }
 
-/** Why a turn failed, stopped short, or went on after a failed call, said where its status goes. */
-function turnNotice(error?: string, stopped?: string, resumed?: string): ReactNode {
-  if (error !== undefined) return <Failed reason={error} />;
-  if (stopped !== undefined) return <Stopped label={stopped} />;
-  if (resumed !== undefined) return <Resumed label={resumed} />;
-  return undefined;
+/** A turn's notice, drawn where its status goes. */
+function Notice({ kind, text }: TurnNotice) {
+  if (kind === 'failed') return <Failed reason={text} />;
+  return kind === 'stopped' ? <Stopped label={text} /> : <Resumed label={text} />;
 }
 
 const RenderRef = createContext<ChatTranscriptProps['renderRef']>(undefined);
@@ -768,13 +697,6 @@ function UserAfterPart(props: { block: TranscriptBlock; message: readonly Transc
   return useUserAfterPart(props.block, props.message);
 }
 
-type SentPictureBlock = UserFileBlock & { kind: 'user-attachment' };
-
-/** A picture the person sent, which sits with the pictures sent with it. */
-function isSentPicture(block: TranscriptBlock): block is SentPictureBlock {
-  return block.kind === 'user-attachment' && block.mimeType.startsWith('image/');
-}
-
 /** How a gallery shows one file, and what stands in its place (`named`) until it can be shown. */
 type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & { named: ReactNode };
 
@@ -819,7 +741,7 @@ function useFileGallery<File extends ChatFile>(
  * Pictures the person sent together, as masonry at their side, sharing one viewer; each named file
  * holds its picture's place while it is found and read, or when it cannot be shown.
  */
-function SentPictures({ blocks }: { blocks: readonly SentPictureBlock[] }) {
+function SentPictures({ blocks }: { blocks: SentPicturesPart['blocks'] }) {
   const { shown, open, viewer } = useFileGallery(blocks, (block) => ({
     type: 'image',
     alt: block.name,
@@ -864,20 +786,6 @@ function UserFileView({ block, src }: { block: UserFileBlock; src: string | unde
 }
 
 type MediaTranscriptBlock = Extract<TranscriptBlock, { kind: 'media' }>;
-
-/** Whether a file of this type shows in a gallery: a picture or a video. */
-export function showsInGallery(mimeType: string): boolean {
-  return mimeType.startsWith('image/') || mimeType.startsWith('video/');
-}
-
-/** A picture or video of the reply that has bytes or a saved file to show: part of a gallery row. */
-function isGalleryBlock(block: TranscriptBlock): block is MediaTranscriptBlock {
-  return (
-    block.kind === 'media' &&
-    showsInGallery(block.mimeType) &&
-    (block.data !== undefined || block.uri !== undefined)
-  );
-}
 
 /** The reply's pictures and videos as a gallery: a saved one goes by its file name until it shows. */
 function useReplyGallery(files: readonly ChatFile[]) {
@@ -1026,73 +934,6 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
   return <MediaFileToken reference={reference} />;
 }
 
-type BodyRow =
-  | { kind: 'block'; block: TranscriptBlock }
-  | { kind: 'tools'; blocks: ToolRowBlock[] }
-  | { kind: 'ask'; block: ToolBlock; asked: AwaitingToolContext }
-  | { kind: 'renderable'; block: ClientRenderableBlock }
-  | { kind: 'gallery'; blocks: MediaTranscriptBlock[] }
-  | { kind: 'sources'; citations: SourceCitation[]; blocks: TranscriptBlock[] };
-
-/** The blocks a body row draws. */
-function rowBlocks(row: BodyRow): readonly TranscriptBlock[] {
-  return 'block' in row ? [row.block] : row.blocks;
-}
-
-/**
- * Runs of images/videos become one gallery row; consecutive citation blocks
- * become one sources row; calls side by side become one tools row; a call that asked the person
- * is a row of its own, with their answers; what a call made for them is a row when the app draws it
- * (`draws`); everything else is a row of its own.
- */
-function bodyRows(
-  body: readonly TranscriptBlock[],
-  shown: ToolMediaShown,
-  draws: boolean,
-): BodyRow[] {
-  const rows: BodyRow[] = [];
-  const cards = askedCalls(body);
-  for (const block of body) {
-    if (block.kind === 'media' && !toolMediaShows(block, shown)) continue;
-    const asked = block.kind === 'tool' ? cards.get(block.tool.callId) : undefined;
-    if (isGalleryBlock(block)) addToGallery(rows, block);
-    else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block), block);
-    else if (block.kind === 'client-renderable') {
-      // why: The card shows in the row of the call that asked it.
-      if (draws && !cards.has(block.callId)) rows.push({ kind: 'renderable', block });
-    } else if (block.kind === 'tool' && asked) rows.push({ kind: 'ask', block, asked });
-    else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
-    else rows.push({ kind: 'block', block });
-  }
-  return rows;
-}
-
-function addToGallery(rows: BodyRow[], block: MediaTranscriptBlock): void {
-  const last = rows.at(-1);
-  if (last?.kind === 'gallery') last.blocks.push(block);
-  else rows.push({ kind: 'gallery', blocks: [block] });
-}
-
-function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
-  const last = rows.at(-1);
-  // why: An end keeps its own row: folded under a count of calls, it would not show.
-  if (last?.kind === 'tools' && last.blocks[0]?.kind === block.kind) last.blocks.push(block);
-  else rows.push({ kind: 'tools', blocks: [block] });
-}
-
-function addToSources(
-  rows: BodyRow[],
-  citations: readonly SourceCitation[],
-  block: TranscriptBlock,
-): void {
-  if (citations.length === 0) return;
-  const last = rows.at(-1);
-  if (last?.kind === 'sources') {
-    last.citations.push(...citations);
-    last.blocks.push(block);
-  } else rows.push({ kind: 'sources', citations: [...citations], blocks: [block] });
-}
-
 /** Keeps the overflow chip looking like a Citation, not a default button. */
 const SOURCES_MORE_TRIGGER: CSSProperties = {
   appearance: 'none',
@@ -1223,7 +1064,7 @@ function BodyBlock({ block, streaming }: { block: TranscriptBlock; streaming: bo
 
 /**
  * Non-streaming answer rows: structured output and media. Errors, and the notice of a reply that
- * went on after its call failed, show on the message's status; citations coalesce in bodyRows.
+ * went on after its call failed, show on the message's status; citations coalesce in one row.
  */
 function ResultBlock({ block }: { block: TranscriptBlock }) {
   switch (block.kind) {
@@ -1253,7 +1094,7 @@ function ToolCalls({ calls }: { calls: ChatToolCallRow[] }) {
 }
 
 /** A call's detail: what it ran with, then what came back. */
-function toolDetail(t: LabelText, tool: ToolBlock['tool'], result?: ReactNode): ReactNode {
+function toolDetail(t: LabelText, { tool, steps }: ToolCallRow): ReactNode {
   const input = tool.edited ? (
     <ShapedData value={tool.edited.to} title={t('@theorem.transcript.tool_input_edited')} />
   ) : (
@@ -1265,46 +1106,35 @@ function toolDetail(t: LabelText, tool: ToolBlock['tool'], result?: ReactNode): 
         {tool.name}
       </Text>
       {input}
-      {tool.steps?.length ? <ToolSteps steps={tool.steps} /> : null}
-      {result}
+      {steps ? <ToolSteps steps={steps} /> : null}
+      {toolResult(t, tool)}
     </VStack>
   );
+}
+
+/** What came back from a call, or how it failed. */
+function toolResult(t: LabelText, { state }: ToolCallRow['tool']): ReactNode {
+  if (state?.phase === 'error')
+    return (
+      <ShapedData
+        value={failureDetail(state.failure)}
+        title={t('@theorem.transcript.tool_error')}
+      />
+    );
+  if (state?.phase !== 'complete' || state.output === undefined) return undefined;
+  return <ShapedData value={state.output} title={t('@theorem.transcript.tool_output')} />;
 }
 
 /** The calls an agent tool's agent made, each a call row of its own. */
-function ToolSteps({ steps }: { steps: readonly ToolBlock['tool'][] }) {
-  const t = useLabels();
-  const shows = useToolRowShows();
+function ToolSteps({ steps }: { steps: readonly ToolCallRow[] }) {
   return (
     <VStack gap={2}>
       <Text type="supporting" color="secondary">
-        {t('@theorem.transcript.tool_steps')}
+        {useLabels()('@theorem.transcript.tool_steps')}
       </Text>
-      <ToolCalls calls={steps.map((step) => toolCallItem(t, step, shows))} />
+      <ToolRun calls={steps} />
     </VStack>
   );
-}
-
-/** How long a finished call ran, when the transcript shows it and both ends were seen. */
-function toolDuration(
-  t: LabelText,
-  tool: ToolBlock['tool'],
-  shows: ToolRowShows,
-): { duration?: string } {
-  if (!shows.duration || tool.startedAt === undefined || tool.endedAt === undefined) return {};
-  return { duration: workDuration(t, tool.endedAt - tool.startedAt) };
-}
-
-type SettledTool = Extract<
-  NonNullable<ToolBlock['tool']['state']>,
-  { phase: 'complete' | 'error' }
->;
-
-/** What the agent an agent tool ran used, after the call's name. Only agent tools report it. */
-function toolUsageStats(state: SettledTool, shows: ToolRowShows): { stats?: ReactNode } {
-  // why: A state a host set from its records carries no usage.
-  if (!shows.usage || !('tokens' in state) || !state.tokens) return {};
-  return { stats: <Usage tokens={state.tokens} /> };
 }
 
 // why: The row reads the person's wording of the failure; the model's message, and the rest of the
@@ -1318,140 +1148,22 @@ function failureDetail(failure: ToolFailure): Omit<ToolFailure, 'error'> {
   };
 }
 
-/** A call's detail as its row takes it: none when the transcript shows no tool detail. */
-function rowDetail(
-  t: LabelText,
-  tool: ToolBlock['tool'],
-  shows: ToolRowShows,
-  result?: ReactNode,
-): { resultDetail?: ReactNode } {
-  return shows.detail ? { resultDetail: toolDetail(t, tool, result) } : {};
-}
-
-/** A failed call's row: the person's wording of its failure, and the rest in its detail. */
-function failedToolItem(
-  t: LabelText,
-  base: ReturnType<typeof rowBase>,
-  tool: ToolBlock['tool'],
-  state: Extract<NonNullable<ToolBlock['tool']['state']>, { phase: 'error' }>,
-  shows: ToolRowShows,
-): ChatToolCallRow {
-  // why: The server words every failure it hands the page, in the profile's labels; the row
-  // shows that wording, never the model's message.
-  const said = state.failure.error;
+/** A call's row as Astryx's `ChatToolCalls` takes it, with its detail when the transcript shows it. */
+function toolCallItem(t: LabelText, row: ToolCallRow, hasDetail: boolean): ChatToolCallRow {
+  const { usage, steps, ...said } = row;
   return {
-    ...base,
-    status: 'error',
-    ...(shows.reasonKinds?.includes(state.failure.kind) === false
-      ? {}
-      : { target: said, errorMessage: said }),
-    ...toolUsageStats(state, shows),
-    ...rowDetail(
-      t,
-      tool,
-      shows,
-      <ShapedData
-        value={failureDetail(state.failure)}
-        title={t('@theorem.transcript.tool_error')}
-      />,
-    ),
+    ...said,
+    ...(usage ? { stats: <Usage tokens={usage} /> } : {}),
+    ...(hasDetail ? { resultDetail: toolDetail(t, row) } : {}),
+    ...(steps ? { steps: steps.map((step) => toolCallItem(t, step, hasDetail)) } : {}),
   };
 }
 
-/** What a call's row holds whatever its phase. */
-function rowBase(t: LabelText, tool: ToolBlock['tool'], labelCase: ToolLabelCase) {
-  // why: Not the block id: the saved reply re-mints those, and a row would be drawn anew.
-  return {
-    key: tool.operationId ?? tool.callId,
-    name: toolCallLabel(
-      tool,
-      (name) => toolNameLabel(t, name),
-      (activity) => toolLabelText(activity, labelCase),
-    ),
-    tool,
-  };
-}
-
-/** A call's row, with each of its steps as a row of its own (`ChatToolCallRow.steps`). */
-function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
-  const row = phaseItem(t, tool, shows);
-  if (!tool.steps?.length) return row;
-  return { ...row, steps: tool.steps.map((step) => toolCallItem(t, step, shows)) };
-}
-
-/** A call's row as where it stands draws it. */
-function phaseItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
-  const base = rowBase(t, tool, shows.labelCase);
-  const { state } = tool;
-  switch (state?.phase) {
-    case 'error':
-      return failedToolItem(t, base, tool, state, shows);
-    case 'complete':
-      return {
-        ...base,
-        status: 'complete',
-        ...toolDuration(t, tool, shows),
-        ...toolUsageStats(state, shows),
-        ...rowDetail(
-          t,
-          tool,
-          shows,
-          state.output === undefined ? undefined : (
-            <ShapedData value={state.output} title={t('@theorem.transcript.tool_output')} />
-          ),
-        ),
-      };
-    case 'running':
-      return { ...base, status: 'running', ...rowDetail(t, tool, shows) };
-    // why: A cancelled call never ends; drawn as waiting, it would wait forever. It takes the failed
-    // look, which has no spinner, with its own words.
-    case 'cancel': {
-      const said = t('@theorem.transcript.tool_cancelled');
-      return {
-        ...base,
-        status: 'error',
-        target: said,
-        errorMessage: said,
-        ...rowDetail(t, tool, shows),
-      };
-    }
-    // why: A gate waits on the person: the row says what it waits for while it waits.
-    case 'gate':
-      return {
-        ...base,
-        status: 'pending',
-        target: t('@theorem.transcript.tool_gated'),
-        ...rowDetail(t, tool, shows),
-      };
-    // why: The reply ended and the call goes on; the row says so until the transcript has its end,
-    // then that it started, since the end has a row where it happened.
-    case 'background':
-      if (tool.operationId && shows.ended.has(tool.operationId)) {
-        return {
-          ...base,
-          name: t('@theorem.transcript.tool_started', { name: base.name }),
-          status: 'pending',
-          background: 'started',
-          ...rowDetail(t, tool, shows),
-        };
-      }
-      return {
-        ...base,
-        status: 'running',
-        background: 'running',
-        target: t('@theorem.transcript.tool_background'),
-        ...rowDetail(t, tool, shows),
-      };
-    default:
-      return { ...base, status: 'pending', ...rowDetail(t, tool, shows) };
-  }
-}
-
-/** Calls side by side in a reply's body: one call's row, or several under their count. */
-function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
+/** Calls side by side: one call's row, or several under their count. */
+function ToolRun({ calls }: { calls: readonly ToolCallRow[] }) {
   const t = useLabels();
-  const shows = useToolRowShows();
-  return <ToolCalls calls={blocks.map((block) => toolCallItem(t, block.tool, shows))} />;
+  const hasDetail = useContext(ShowToolData);
+  return <ToolCalls calls={calls.map((row) => toolCallItem(t, row, hasDetail))} />;
 }
 
 /**
@@ -1460,30 +1172,18 @@ function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
  * a gate does; once answered, what it asked about, then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
  * Retry, under them: they are the person's message, drawn here instead of as a bubble.
  */
-function AskRun({ block, asked }: { block: ToolBlock; asked: AwaitingToolContext }) {
-  const t = useLabels();
-  const shows = useToolRowShows();
-  const { sent, open, labels } = useContext(AskState);
+function AskRun({ call, asked, answers }: ReplyAskPart) {
+  const labels = useContext(AnswerLabels);
   const { askAnswers, askDate } = useContext(AppSlots);
-  const { tool } = block;
-  const answers = sent.get(tool.callId);
-  // why: The call completes as soon as it shows the card; the row has no length of its own to say.
-  const { duration: _instant, ...row } = toolCallItem(t, tool, shows);
-  const waiting = answers === undefined && open === tool.callId;
-  const name = toolLabelText(
-    t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', { title: asked.card.title }),
-    shows.labelCase,
-  );
-  const shown: ChatToolCallRow = { ...row, name, ...(waiting ? { status: 'pending' } : {}) };
   return (
     <VStack gap={2} width="100%">
-      <ToolCalls calls={[shown]} />
+      <ToolRun calls={[call]} />
       {answers ? (
         <AskAnswers
           slot={askAnswers}
           dateText={askDate}
           shown={{
-            tool,
+            tool: call.tool,
             card: asked.card,
             response: answers.response,
             files: answers.files,
@@ -1588,95 +1288,76 @@ function ThoughtLine({ text, streaming }: { text: string; streaming: boolean }) 
   );
 }
 
-function TraceList({ items, streaming }: { items: readonly TraceItem[]; streaming: boolean }) {
-  const t = useLabels();
-  const shows = useToolRowShows();
-  const rows: ReactNode[] = [];
-  let tools: ChatToolCallRow[] = [];
-  const flush = () => {
-    if (tools.length === 0) return;
-    rows.push(<ToolCalls key={tools[0]?.key} calls={tools} />);
-    tools = [];
-  };
-  for (const [i, item] of items.entries()) {
-    if (item.kind === 'tool') {
-      tools.push(toolCallItem(t, item.block.tool, shows));
-      continue;
-    }
-    flush();
-    rows.push(
-      <div key={item.id} style={THOUGHT_TEXT}>
-        <StreamedMarkdown
-          text={item.text}
-          streaming={streaming && i === items.length - 1}
-          density="compact"
-          components={THOUGHT_MARKDOWN}
-        />
-      </div>,
-    );
-  }
-  flush();
-  return <VStack gap={2}>{rows}</VStack>;
+function TraceList({ rows }: { rows: readonly TraceRow[] }) {
+  return (
+    <VStack gap={2}>
+      {rows.map((row) =>
+        row.kind === 'tools' ? (
+          <ToolRun key={row.key} calls={row.calls} />
+        ) : (
+          <div key={row.key} style={THOUGHT_TEXT}>
+            <StreamedMarkdown
+              text={row.text}
+              streaming={row.streaming}
+              density="compact"
+              components={THOUGHT_MARKDOWN}
+            />
+          </div>
+        ),
+      )}
+    </VStack>
+  );
 }
 
-/** The gate a person decides. The page answers a page gate, so it has none. */
-function personGate(tool: ToolBlock['tool']) {
-  if (tool.state?.phase !== 'gate' || tool.state.gate.kind === 'page') return null;
-  return tool.state.gate;
-}
-
-/** The answer on its way for this tool's gate, if the one being sent is this tool's. */
-function answerSent(answering: AnsweringGate | null, tool: ToolBlock['tool']) {
-  const ours = answering?.callId === tool.callId && answering?.operationId === tool.operationId;
-  return ours ? answering.action : null;
-}
-
-function GateCard({
-  block,
+/** A call the person approves or denies. */
+function Approval({
+  row: { block, gate, decided },
   handle,
   handlers,
-  answering,
 }: {
-  block: ToolBlock;
+  row: ApprovalRow;
   handle: string;
   handlers: BlockHandlers;
-  answering: AnsweringGate | null;
 }) {
-  const { tool } = block;
-  const shows = useToolRowShows();
-  const gate = personGate(tool);
-  if (!gate) return null;
-  const answer = answerSent(answering, tool);
-  if (gate.kind === 'auth') {
-    const signIn: ChatSignIn = {
-      state: 'asking',
-      tool,
-      gate,
-      answering: answer === 'auth' || answer === 'deny' ? answer : null,
-      authenticate: (secret) => handlers.authenticate(block, secret),
-      decline: () => handlers.decide(block, 'deny'),
-    };
-    return (
-      <SignInPart signIn={signIn}>
-        <SignInAsk
-          gate={gate}
-          answering={signIn.answering}
-          onAuthenticated={signIn.authenticate}
-          onDecline={signIn.decline}
-        />
-      </SignInPart>
-    );
-  }
+  const hasDetail = useContext(ShowToolData);
   return (
     <ApprovalCard
       gate={gate}
-      toolName={tool.name}
+      toolName={block.tool.name}
       agent={handle}
       // why: Under `showToolData: false` the person approves the call by its request label alone.
-      {...(shows.detail ? { input: tool.arguments } : {})}
-      decided={answer === 'auth' ? null : answer}
+      {...(hasDetail ? { input: block.tool.arguments } : {})}
+      decided={decided}
       onDecision={(action) => handlers.decide(block, action)}
     />
+  );
+}
+
+/** A call that waits for the person to sign in. */
+function SignIn({
+  row: { block, gate, answering },
+  handlers,
+}: {
+  row: SignInRow;
+  handlers: BlockHandlers;
+}) {
+  const signIn: ChatSignIn = {
+    state: 'asking',
+    tool: block.tool,
+    gate,
+    answering,
+    authenticate: (secret) => handlers.authenticate(block, secret),
+    decline: () => handlers.decide(block, 'deny'),
+  };
+  return (
+    <SignInPart signIn={signIn}>
+      <SignInAsk
+        gate={gate}
+        answering={answering}
+        onAuthenticated={signIn.authenticate}
+        onDecline={signIn.decline}
+      />
+    </SignInPart>
   );
 }
 
@@ -1688,35 +1369,22 @@ function SignInPart({ signIn, children }: { signIn: ChatSignIn; children: ReactN
   return <>{slot(signIn, children)}</>;
 }
 
-/** One line for each of `blocks`' calls that went on after the person signed in. */
-function SignedInLines({ blocks }: { blocks: readonly TranscriptBlock[] }) {
-  return blocks.map((block) =>
-    block.kind === 'tool' && block.tool.signedIn ? (
-      <SignInPart
-        key={block.id}
-        signIn={{ state: 'signed-in', tool: block.tool, signedIn: block.tool.signedIn }}
-      >
-        <SignedInLine service={block.tool.signedIn.service} />
-      </SignInPart>
-    ) : null,
-  );
+/** One line for each call that went on after the person signed in. */
+function SignedInLines({ rows }: { rows: readonly SignedInRow[] }) {
+  return rows.map(({ key, tool, signedIn }) => (
+    <SignInPart key={key} signIn={{ state: 'signed-in', tool, signedIn }}>
+      <SignedInLine service={signedIn.service} />
+    </SignInPart>
+  ));
 }
 
-/** Whether a gated call waits on a sign-in, drawn under the reply's words, not above them. */
-function asksSignIn(block: ToolBlock): boolean {
-  return personGate(block.tool)?.kind === 'auth';
-}
-
-/** Live elapsed time while the turn streams; its final duration once it ends. */
-/** Live: counted from the start. Stopped: the work its blocks record. */
-function useTurnElapsed(
-  streaming: boolean,
-  startedAt?: number,
-  workedMs?: number,
-): number | undefined {
-  const now = useSecondTicker(streaming && startedAt !== undefined);
-  if (!streaming) return workedMs;
-  return startedAt !== undefined ? now - startedAt : undefined;
+/** A reply's work status in words: live, its time counts on; stopped, it is the time it worked. */
+function useWorkWords(work: ReplyWork | undefined): string {
+  const t = useLabels();
+  const since = work?.since;
+  const now = useSecondTicker(since !== undefined);
+  if (!work) return '';
+  return workStatusLabel(t, since === undefined ? work : { ...work, elapsedMs: now - since });
 }
 
 /**
@@ -1727,7 +1395,7 @@ function useTurnElapsed(
  */
 function TurnStatus(props: {
   status: string;
-  trace: readonly TraceItem[];
+  trace: readonly TraceRow[];
   hasTrace: boolean;
   streaming: boolean;
 }) {
@@ -1752,113 +1420,46 @@ function TurnStatus(props: {
   if (!props.hasTrace) return label;
   return (
     <Collapsible trigger={label} isOpen={traceOpen} onOpenChange={setTraceOpen}>
-      <TraceList items={props.trace} streaming={streaming} />
+      <TraceList rows={props.trace} />
     </Collapsible>
   );
 }
 
 /** A row of sources as the app's `sources` slot draws it: Theorem's own when left out, nothing for `null`. */
-function SourcesPart(props: {
-  row: Extract<BodyRow, { kind: 'sources' }>;
-  message: readonly TranscriptBlock[];
-  streaming: boolean;
-}) {
+function SourcesPart(props: { row: ReplySourcesPart; message: readonly TranscriptBlock[] }) {
   const slot = useContext(AppSlots).sources;
   const standard = <Sources citations={props.row.citations} />;
   if (slot === undefined) return standard;
   if (slot === null) return null;
-  const { citations, blocks } = props.row;
-  return (
-    <>{slot({ citations, blocks, message: props.message, streaming: props.streaming }, standard)}</>
-  );
+  const { citations, blocks, streaming } = props.row;
+  return <>{slot({ citations, blocks, message: props.message, streaming }, standard)}</>;
 }
 
 function BodyRowView({
   row,
   message,
-  streaming,
   imageOutput,
 }: {
-  row: BodyRow;
+  row: ReplyPart;
   /** The reply's blocks, for the `sources` slot. */
   message: readonly TranscriptBlock[];
-  streaming: boolean;
   imageOutput?: ImageOutput;
 }) {
-  if (row.kind === 'block') return <BodyBlock block={row.block} streaming={streaming} />;
-  if (row.kind === 'tools') return <ToolRun blocks={row.blocks} />;
-  if (row.kind === 'ask') return <AskRun block={row.block} asked={row.asked} />;
+  if (row.kind === 'block') return <BodyBlock block={row.block} streaming={row.streaming} />;
+  if (row.kind === 'tools') return <ToolRun calls={row.calls} />;
+  if (row.kind === 'ask') return <AskRun {...row} />;
   if (row.kind === 'renderable') return <ClientRenderable block={row.block} />;
-  if (row.kind === 'sources')
-    return <SourcesPart row={row} message={message} streaming={streaming} />;
+  if (row.kind === 'sources') return <SourcesPart row={row} message={message} />;
   if (imageOutput) return <GeneratedGallery files={row.blocks} ratio={imageOutput.ratio} />;
   return <MediaGallery files={row.blocks} />;
 }
 
-/** An image profile's placeholder until the turn's first image arrives. */
-function PendingImage(props: {
-  imageOutput?: ImageOutput;
-  streaming: boolean;
-  rows: readonly BodyRow[];
-}) {
-  if (!props.imageOutput || !props.streaming || props.rows.some((row) => row.kind === 'gallery'))
-    return null;
-  return <GeneratingImage ratio={props.imageOutput.ratio} />;
-}
-
-/** Whether a body row puts anything on screen: words that are still empty do not. */
-function rowDraws(row: BodyRow): boolean {
-  if (row.kind !== 'block') return true;
-  const { block } = row;
-  return !(block.kind === 'text' || block.kind === 'thought') || block.text.trim() !== '';
-}
-
-/**
- * Whether a reply shows its name yet. A reply that has stopped always does: its notice, time,
- * or the app's part under it belongs to a named message.
- */
-function useNameShown(reply: {
-  streaming: boolean;
-  status: string;
-  gated: boolean;
-  rows: readonly BodyRow[];
-  imageOutput?: ImageOutput;
-}): boolean {
-  const appears = useContext(NameTiming);
-  if (appears === 'at-start' || !reply.streaming) return true;
-  return (
-    reply.status !== '' ||
-    reply.gated ||
-    reply.imageOutput !== undefined ||
-    reply.rows.some(rowDraws)
-  );
-}
-
 type AssistantTurnProps = {
-  /** The answer on its way to one of the reply's gates. */
-  answering?: AnsweringGate | null;
-  blocks: TranscriptBlock[];
+  row: AssistantRow;
+  /** The agent's name on its approval cards. */
   handle: string;
-  streaming: boolean;
-  at: number;
-  /** While live: when the reply started, its approval waits skipped. */
-  startedAt?: number;
-  /** Once stopped: how long it worked. */
-  workedMs?: number;
   handlers: BlockHandlers;
   imageOutput?: ImageOutput;
-  /** Why the turn failed, if it did. */
-  error?: string;
-  /** Why the turn stopped short, worded. */
-  stopped?: string;
-  /** What the reply used; shown when the transcript shows usage. */
-  usage?: TurnUsage;
-  /** Whether it is the transcript's last message. */
-  isNewest?: boolean;
-  bodyKindPlacement?: ComposeAssistantTurnOptions['bodyKindPlacement'];
-  stepLayout?: StepLayout;
-  /** The `host` values of the reply's blocks, for the slots. */
-  host?: readonly JsonObject[];
 };
 
 // invariant: A message draws again only when what it is given reads differently, so typing and another message's tokens leave it be.
@@ -1867,235 +1468,115 @@ function samePropsOfTurn(a: object, b: object): boolean {
 }
 
 const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
-  const t = useLabels();
+  const { row, handlers, imageOutput } = props;
+  const { blocks, host, streaming } = row;
   const replySlot = useContext(ReplySlot);
-  const { name: drawName, afterPart, clientRenderable } = useContext(AppSlots);
-  const chrome = useChromeReveal(props.isNewest === true);
-  const showUsage = useContext(ShowUsage);
-  const showResumed = useContext(ShowResumedNotice);
-  const resumed = showResumed ? resumedNotice(props.blocks) : undefined;
-  const elapsedMs = useTurnElapsed(props.streaming, props.startedAt, props.workedMs);
-  // why: Where the app draws the item, its row is about the item; without the slot, each call is all there is to see.
-  const worked = clientRenderable
-    ? withOneCallPerItem(props.blocks, props.streaming)
-    : props.blocks;
-  const { trace, gatedTools, body, hasTrace, hasSteps } = composeAssistantTurn(worked, {
-    ...(props.bodyKindPlacement !== undefined
-      ? { bodyKindPlacement: props.bodyKindPlacement }
-      : {}),
-    ...(props.stepLayout !== undefined ? { stepLayout: props.stepLayout } : {}),
-  });
-  const { shown } = useToolMedia();
-  const rows = bodyRows(body, shown, clientRenderable !== undefined);
-  const statusShown = useContext(ShowWorkStatus);
-  const status = workStatusLabel(
-    t,
-    workStatus({
-      streaming: props.streaming,
-      hasSteps,
-      elapsedMs,
-      shown: statusShown,
-      folds: hasTrace,
-    }),
-  );
-  const copyText = assistantTurnCopyText(body.length > 0 ? body : props.blocks);
-  const named = useNameShown({
-    streaming: props.streaming,
-    status,
-    gated: gatedTools.length > 0,
-    rows,
-    imageOutput: props.imageOutput,
-  });
+  const { name: drawName, afterPart } = useContext(AppSlots);
+  const chrome = useChromeReveal(row.isNewest);
+  const status = useWorkWords(row.work);
 
   return (
     <ChatMessage
       sender="assistant"
       name={
-        named
-          ? (drawName?.({ handle: props.handle, streaming: props.streaming }) ?? props.handle)
-          : undefined
+        row.name === undefined
+          ? undefined
+          : (drawName?.({ handle: row.name, streaming }) ?? row.name)
       }
       {...chrome.handlers}
       metadata={
-        props.streaming ? undefined : (
+        streaming ? undefined : (
           <MessageChrome
             sender="assistant"
-            blocks={props.blocks}
-            host={props.host ?? []}
-            at={props.at}
-            copyText={copyText}
-            error={props.error}
-            stopped={props.stopped}
-            resumed={resumed}
-            usage={showUsage ? props.usage : undefined}
+            blocks={blocks}
+            host={host}
+            at={row.at}
+            copyText={row.copyText}
+            notice={row.notice}
+            usage={row.usage}
             revealed={chrome.revealed}
           />
         )
       }
     >
-      <ReplyStreaming.Provider value={props.streaming}>
+      <ReplyStreaming.Provider value={streaming}>
         <VStack gap={3} width="100%">
           <TurnStatus
             status={status}
-            trace={trace}
-            hasTrace={hasTrace}
-            streaming={props.streaming}
+            trace={row.trace}
+            hasTrace={row.hasTrace}
+            streaming={streaming}
           />
-          <SignedInLines
-            blocks={trace.flatMap((item) => (item.kind === 'tool' ? [item.block] : []))}
-          />
-          {gatedTools
-            .filter((block) => !asksSignIn(block))
-            .map((block) => (
-              <GateCard
-                key={block.id}
-                block={block}
-                handle={props.handle}
-                handlers={props.handlers}
-                answering={props.answering ?? null}
-              />
-            ))}
-          {keyedByContent(rows, (row) => (row.kind === 'block' ? row.block.kind : row.kind)).map(
-            ({ item: row, index: i, key }) => (
-              // why: Not the block id: the committed turn re-mints ids, and a
-              // remount would cut the text reveal short.
-              <Fragment key={key}>
-                <BodyRowView
-                  row={row}
-                  message={props.blocks}
-                  streaming={props.streaming && i === rows.length - 1}
-                  imageOutput={props.imageOutput}
-                />
-                <SignedInLines blocks={rowBlocks(row)} />
-                {afterPart?.({
-                  sender: 'assistant',
-                  blocks: rowBlocks(row),
-                  message: props.blocks,
-                  streaming: props.streaming,
-                })}
-              </Fragment>
-            ),
-          )}
-          {gatedTools.filter(asksSignIn).map((block) => (
-            <GateCard
-              key={block.id}
-              block={block}
-              handle={props.handle}
-              handlers={props.handlers}
-              answering={props.answering ?? null}
-            />
+          <SignedInLines rows={row.signedIn} />
+          {row.approvals.map((approval) => (
+            <Approval key={approval.key} row={approval} handle={props.handle} handlers={handlers} />
           ))}
-          <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
-          {replySlot?.({
-            blocks: props.blocks,
-            host: props.host ?? [],
-            streaming: props.streaming,
-          })}
+          {row.body.map((part) => (
+            <Fragment key={part.key}>
+              <BodyRowView row={part} message={blocks} imageOutput={imageOutput} />
+              <SignedInLines rows={part.signedIn} />
+              {afterPart?.({
+                sender: 'assistant',
+                blocks: partBlocks(part),
+                message: blocks,
+                streaming,
+              })}
+            </Fragment>
+          ))}
+          {row.signIns.map((signIn) => (
+            <SignIn key={signIn.key} row={signIn} handlers={handlers} />
+          ))}
+          {row.awaitsImage ? <GeneratingImage ratio={imageOutput?.ratio} /> : null}
+          {replySlot?.({ blocks, host, streaming })}
         </VStack>
       </ReplyStreaming.Provider>
     </ChatMessage>
   );
 }, samePropsOfTurn);
 
-/** The notice of a reply that went on after its model call failed part-way, if it did. */
-function resumedNotice(blocks: readonly TranscriptBlock[]): string | undefined {
-  for (const block of blocks) if (block.kind === 'resumed') return block.message;
-  return undefined;
-}
-
-const UserTurn = memo(function UserTurn(props: {
-  blocks: TranscriptBlock[];
-  /** The `host` values of the message's blocks, for the details slot. */
-  host?: readonly JsonObject[];
-  at: number;
-  status?: ChatMessageStatus;
-  /** Why its turn stopped short before any reply, worded. */
-  stopped?: string;
-  /** Why the turn failed before any reply. */
-  error?: string;
-  /** The host never took it: Not sent, with why. */
-  notSent?: NotSentNotice;
-  /** Whether it is the transcript's last message. */
-  isNewest?: boolean;
-}) {
-  const t = useLabels();
-  const reveal = useChromeReveal(props.isNewest === true, props.status);
-  const copyText = props.blocks
-    .map((block) => transcriptBlockCopyText(t, block))
-    .filter(Boolean)
-    .join('\n\n');
+const UserTurn = memo(function UserTurn({ row }: { row: UserRow }) {
+  const { blocks } = row;
+  const reveal = useChromeReveal(row.isNewest, row.status);
   const chrome = (
     <MessageChrome
       sender="user"
-      blocks={props.blocks}
-      host={props.host ?? []}
-      at={props.at}
-      copyText={copyText}
-      status={props.status}
-      stopped={props.stopped}
-      error={props.error}
-      {...(props.notSent ? { notSent: props.notSent } : {})}
+      blocks={blocks}
+      host={row.host}
+      at={row.at}
+      copyText={row.copyText}
+      status={row.status}
+      notice={row.notice}
+      {...(row.notSent ? { notSent: row.notSent } : {})}
       revealed={reveal.revealed}
     />
   );
   // why: Astryx: metadata goes on the last bubble, or on the message when the last
   // content is unbubbled (an attachment or voice note).
-  const last = props.blocks.at(-1);
-  const lastIsBubble = last?.kind === 'user-text';
+  const inBubble = row.hasDetailsInBubble ? blocks.at(-1) : undefined;
   return (
-    <ChatMessage sender="user" {...reveal.handlers} metadata={lastIsBubble ? undefined : chrome}>
-      {userRows(props.blocks).map((row) => {
-        const [first] = row;
-        if (row.every(isSentPicture) && first !== undefined)
-          return (
-            <Fragment key={first.id}>
-              <SentPictures blocks={row} />
-              {row.map((block) => (
-                <UserAfterPart key={block.id} block={block} message={props.blocks} />
-              ))}
-            </Fragment>
-          );
-        return row.map((block) => (
-          <UserBlock
-            key={block.id}
-            block={block}
-            message={props.blocks}
-            metadata={block === last && lastIsBubble ? chrome : undefined}
-          />
-        ));
-      })}
+    <ChatMessage sender="user" {...reveal.handlers} metadata={inBubble ? undefined : chrome}>
+      {row.parts.map((part) =>
+        part.kind === 'pictures' ? (
+          <Fragment key={part.key}>
+            <SentPictures blocks={part.blocks} />
+            {part.blocks.map((block) => (
+              <UserAfterPart key={block.id} block={block} message={blocks} />
+            ))}
+          </Fragment>
+        ) : (
+          [
+            <UserBlock
+              key={part.key}
+              block={part.block}
+              message={blocks}
+              metadata={part.block === inBubble ? chrome : undefined}
+            />,
+          ]
+        ),
+      )}
     </ChatMessage>
   );
 }, samePropsOfTurn);
-
-/** A sent message's blocks in rows: each run of sent pictures is one row; any other block, its own. */
-function userRows(blocks: readonly TranscriptBlock[]): TranscriptBlock[][] {
-  const rows: TranscriptBlock[][] = [];
-  for (const block of blocks) {
-    const last = rows.at(-1);
-    if (last?.[0] !== undefined && isSentPicture(last[0]) && isSentPicture(block)) last.push(block);
-    else rows.push([block]);
-  }
-  return rows;
-}
-
-/** When the latest call's end in a turn that is only such ends happened. */
-function lastCallEnd(blocks: readonly TranscriptBlock[]): number | undefined {
-  const last = blocks.at(-1);
-  return last?.kind === 'tool-end' ? last.tool.endedAt : undefined;
-}
-
-/** Why a turn failed: its error block's message. */
-function failureOf(group: TranscriptTurnGroup | undefined): string | undefined {
-  return group?.blocks.findLast((block) => block.kind === 'error')?.message;
-}
-
-/** A reply that is nothing but its failure: the turn failed before the model answered. */
-function isBareFailure(group: TranscriptTurnGroup | undefined): boolean {
-  return group?.kind === 'assistant' && group.blocks.every((block) => block.kind === 'error');
-}
-
-const NO_BLOCKS: TranscriptBlock[] = [];
 
 // why: A gate is answered by its block's place at the time of the answer; the callbacks are the latest given.
 function useBlockHandlers(
@@ -2124,7 +1605,6 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
 ) {
   // invariant: What the messages read from context keeps its identity while it says the same, so a draw of the transcript alone draws no message again.
   const slots = useStable<ChatTranscriptSlots<Host>>(props.slots ?? {}, 1);
-  const failureKinds = useStable(props.toolFailureReasonKinds, 1);
   const reply = slots.reply;
   // why: The values are the app's, as its beforeSave wrote them; Theorem never reads them, so their type is the app's to name.
   const replySlot = useMemo(
@@ -2152,27 +1632,13 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
         <VoiceSlot.Provider value={slots.voice}>
           <ReplySlot.Provider value={replySlot}>
             <DetailsSlot.Provider value={detailsSlot}>
-              <ShowUsage.Provider value={props.usage === true}>
-                <RenderRef.Provider value={props.renderRef}>
-                  <ShowToolData.Provider value={props.showToolData !== false}>
-                    <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                      <ToolFailureReasonKinds.Provider value={failureKinds}>
-                        <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                          <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                            <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
-                              <ChatTranscriptBody
-                                {...props}
-                                turnKeyOf={turnKeyOf}
-                                turnTimeOf={turnTimeOf}
-                              />
-                            </NameTiming.Provider>
-                          </ShowResumedNotice.Provider>
-                        </ShowWorkStatus.Provider>
-                      </ToolFailureReasonKinds.Provider>
-                    </ShowToolDurations.Provider>
-                  </ShowToolData.Provider>
-                </RenderRef.Provider>
-              </ShowUsage.Provider>
+              <RenderRef.Provider value={props.renderRef}>
+                <ShowToolData.Provider value={props.showToolData !== false}>
+                  <AnswerLabels.Provider value={props.labels}>
+                    <ChatTranscriptBody {...props} turnKeyOf={turnKeyOf} turnTimeOf={turnTimeOf} />
+                  </AnswerLabels.Provider>
+                </ShowToolData.Provider>
+              </RenderRef.Provider>
             </DetailsSlot.Provider>
           </ReplySlot.Provider>
         </VoiceSlot.Provider>
@@ -2184,259 +1650,77 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
 function ChatTranscriptBody(props: Omit<ChatTranscriptProps, 'slots'>) {
   const listRef = useRef<HTMLDivElement>(null);
   useDisclosureMotion(listRef);
-  const { rows, ended, asks } = useTranscriptRows(props, listRef);
+  const rows = useTranscriptRows(props, listRef);
   const notSentActions = useNotSentActions(props.onRetry, props.onEdit);
 
   return (
-    <EndedCalls.Provider value={ended}>
-      <AskState.Provider value={asks}>
-        <NotSentActions.Provider value={notSentActions}>
-          {props.earlier === 'loading' ? <LoadingEarlier /> : null}
-          <ChatMessageList
-            ref={listRef}
-            isStreaming={props.streaming ?? false}
-            emptyState={props.emptyState}
-          >
-            {rows}
-          </ChatMessageList>
-        </NotSentActions.Provider>
-      </AskState.Provider>
-    </EndedCalls.Provider>
+    <NotSentActions.Provider value={notSentActions}>
+      {props.earlier === 'loading' ? <LoadingEarlier /> : null}
+      <ChatMessageList
+        ref={listRef}
+        isStreaming={props.streaming ?? false}
+        emptyState={props.emptyState}
+      >
+        {rows}
+      </ChatMessageList>
+    </NotSentActions.Provider>
   );
 }
 
-/**
- * The transcript's rows as the list draws them, from its blocks and the messages on their way,
- * with what the rows read beside them: the background calls that ended, and the cards asked.
- */
+/** The transcript's rows as the list draws them, from its blocks and the messages on their way. */
 function useTranscriptRows(
-  {
-    blocks,
-    handle,
-    streaming = false,
-    delivery,
-    outgoing,
-    pendingMessages,
-    onToolDecision,
-    answering = null,
-    onAuthenticated,
-    dividers,
-    imageOutput,
-    bodyKindPlacement,
-    stepLayout,
-    labels,
-    clock,
-    turnKeyOf,
-    turnTimeOf,
-    earlier = 'none',
-    onLoadEarlier,
-    loadEarlierWithin = 0,
-    drawWithin,
-  }: Omit<ChatTranscriptProps, 'slots'>,
+  props: Omit<ChatTranscriptProps, 'slots'>,
   listRef: RefObject<HTMLDivElement | null>,
-) {
+): ReactElement[] {
+  const { blocks, dividers, turnKeyOf, handle, imageOutput, earlier = 'none' } = props;
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
     [blocks, dividers, turnKeyOf],
   );
-  const own = useTurnClock(groups, streaming);
-  const { timeOf, replyStart } = clock ?? own;
-  const pendingPrompt = streaming ? pendingPromptOf(groups) : undefined;
-  const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
-  const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
-
-  const ended = useMemo(() => endedOperations(blocks), [blocks]);
-  const asks = useAskState(groups, blocks, { outgoing, pendingMessages, labels });
-  const turns = transcriptTurns({
+  const own = useTurnClock(groups, props.streaming ?? false);
+  const handlers = useBlockHandlers(blocks, props.onToolDecision, props.onAuthenticated);
+  const [rowsOf] = useState(createTranscriptRows);
+  const rows = rowsOf({
+    ...props,
+    t: useLabels(),
     groups,
-    streaming,
-    delivery,
-    answering,
-    labels,
-    dividers,
-    turnTimeOf,
-    clock: { timeOf, replyStart },
-    turn,
-    pendingPrompt,
+    clock: props.clock ?? own,
+    imageOutput: imageOutput !== undefined,
+    drawsRenderables: useContext(AppSlots).clientRenderable !== undefined,
+    toolMedia: useToolMedia().shown,
+    toolLabelCase: useToolLabelCase(),
   });
-
-  const placed = withOutgoing(turns, outgoing);
   const far = useFarRows(
     listRef,
-    placed.map((row) => String(row.key)),
-    drawWithin,
+    rows.map(({ key }) => key),
+    props.drawWithin,
   );
   // why: It runs after the far rows' hold, so the row it holds is seen where that hold left it.
   useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
     earlier,
-    onLoadEarlier,
-    within: loadEarlierWithin,
+    onLoadEarlier: props.onLoadEarlier,
+    within: props.loadEarlierWithin ?? 0,
   });
-  const rows = far.size === 0 ? placed : placed.map((row) => farRoom(row, far));
-  return { rows, ended, asks };
-}
-
-/** What {@link transcriptTurns} draws the transcript's turns from. */
-type TranscriptTurnsArgs = Pick<
-  ChatTranscriptProps,
-  'delivery' | 'answering' | 'labels' | 'dividers' | 'turnTimeOf'
-> & {
-  groups: TranscriptTurnGroup[];
-  streaming: boolean;
-  clock: Pick<TurnClock, 'timeOf' | 'replyStart'>;
-  turn: Pick<
-    AssistantTurnProps,
-    'handle' | 'handlers' | 'imageOutput' | 'bodyKindPlacement' | 'stepLayout'
-  >;
-  pendingPrompt: ReturnType<typeof pendingPromptOf>;
-};
-
-/** A row of the transcript, and when its message was said; a divider takes its turn's time. */
-type TimedRow = { row: ReactElement; at: number | undefined };
-
-/**
- * The host's transcript as rows: each turn, a divider before the turns that have one, and the
- * reply on its way to a prompt that has none yet.
- */
-function transcriptTurns({
-  groups,
-  streaming,
-  delivery,
-  answering = null,
-  labels,
-  dividers,
-  turnTimeOf,
-  clock: { timeOf, replyStart },
-  turn,
-  pendingPrompt,
-}: TranscriptTurnsArgs): TimedRow[] {
-  const lastUser = groups.findLastIndex((group) => group.kind === 'user');
-
-  const userTurn = (
-    group: Extract<TranscriptTurnGroup, { kind: 'user' }>,
-    index: number,
-  ): TimedRow => {
-    const next = groups[index + 1];
-    const error = isBareFailure(next) ? failureOf(next) : undefined;
-    const status = index === lastUser ? (delivery ?? undefined) : undefined;
-    const at = hostTimes(group.host, turnTimeOf)[0] ?? promptTime(groups, index, timeOf);
-    const row = (
-      <UserTurn
-        key={group.key}
-        blocks={group.blocks}
-        host={group.host}
-        at={at}
-        status={status}
-        stopped={stopText(group.stop, group.blocks, labels)}
-        error={error}
-        isNewest={index === groups.length - 1}
-      />
-    );
-    return { row, at };
-  };
-
-  const turnOf = (group: TranscriptTurnGroup, index: number): TimedRow[] => {
-    // why: A card's answers show under the call that asked (`AskRun`), not as the person's bubble.
-    if (group.kind === 'user') return answersOf(group.blocks) ? [] : [userTurn(group, index)];
-    const prompt = groups[index - 1];
-    // why: A failure before any reply shows on the person's message; answers have none, so it
-    // keeps a turn of its own.
-    if (isBareFailure(group) && prompt?.kind === 'user' && !answersOf(prompt.blocks)) return [];
-    const { key, live, endedAt, ...timing } = assistantTurnTiming({
-      groups,
-      index,
-      streaming,
-      replyStart,
-    });
-    // why: A reply is dated when it last stopped: a reply that just finished reads "now". A
-    // call's end with no reply after it is dated when the call ended.
-    const at =
-      hostTimes(group.host, turnTimeOf).at(-1) ??
-      endedAt ??
-      lastCallEnd(group.blocks) ??
-      timeOf(key);
-    const row = (
+  return rows.map((row) => {
+    const height = far.get(row.key);
+    if (height !== undefined) return farRoom(row.key, height);
+    if (row.kind === 'divider')
+      return (
+        <ChatSystemMessage key={row.key} variant="divider">
+          {row.label}
+        </ChatSystemMessage>
+      );
+    if (row.kind === 'user') return <UserTurn key={row.key} row={row} />;
+    return (
       <AssistantTurn
-        key={key}
-        {...turn}
-        {...timing}
-        answering={answering}
-        blocks={group.blocks}
-        streaming={live}
-        at={at}
-        error={failureOf(group)}
-        stopped={stopText(group.stop, group.blocks, labels)}
-        usage={group.usage}
-        host={group.host}
-        isNewest={index === groups.length - 1}
+        key={row.key}
+        row={row}
+        handle={handle}
+        handlers={handlers}
+        imageOutput={imageOutput}
       />
     );
-    return [{ row, at }];
-  };
-
-  const turns = groups.flatMap((group, index) => {
-    const label = dividers?.[group.key];
-    const rows = turnOf(group, index);
-    if (label === undefined || rows.length === 0) return rows;
-    const divider = (
-      <ChatSystemMessage key={`divider:${group.key}`} variant="divider">
-        {label}
-      </ChatSystemMessage>
-    );
-    return [{ row: divider, at: rows[0]?.at }, ...rows];
   });
-  // why: It sits in the same keyed list as the streamed reply, so the reply stays
-  // one message; a remount would read to the layout as a new message.
-  // It has no time of its own: it goes with its prompt.
-  if (pendingPrompt) {
-    turns.push({
-      row: (
-        <AssistantTurn
-          key={promptReplyKey(pendingPrompt)}
-          {...turn}
-          blocks={NO_BLOCKS}
-          streaming
-          at={timeOf(pendingPrompt.key)}
-          startedAt={replyStart(pendingPrompt) ?? timeOf(pendingPrompt.key)}
-        />
-      ),
-      at: undefined,
-    });
-  }
-
-  return turns;
-}
-
-/**
- * The cards the transcript asked ({@link AskState}): each card's answers by the call that asked,
- * from the person's messages, the answers the running reply took, and those on their way.
- */
-function useAskState(
-  groups: readonly TranscriptTurnGroup[],
-  blocks: readonly TranscriptBlock[],
-  {
-    outgoing,
-    pendingMessages,
-    labels,
-  }: Pick<ChatTranscriptProps, 'outgoing' | 'pendingMessages' | 'labels'>,
-) {
-  return useMemo(
-    () => ({
-      sent: askSentByCall(
-        groups.flatMap((group) =>
-          group.kind === 'user'
-            ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
-            : // why: Answers the reply took while it ran are in its turn (`groupTranscriptBlocks`).
-              takenAnswers(group.blocks).map((taken) => ({ blocks: taken })),
-        ),
-        outgoing,
-        pendingMessages,
-      ),
-      open: askedIn(blocks)?.callId,
-      labels,
-    }),
-    [groups, blocks, outgoing, pendingMessages, labels],
-  );
 }
 
 /** What Retry and Edit on a Not sent message call; Retry is off without `onRetry`. */
@@ -2450,62 +1734,10 @@ function useNotSentActions(
   );
 }
 
-/**
- * The transcript's rows with the messages the host does not have yet among them, each drawn once
- * it has blocks: sending, or Not sent with why. Each stays where it was sent, as in a messaging
- * app: after every row said at or before its send time (`at`), before the first said after it. A
- * row with no time of its own goes with the row before it.
- */
-function withOutgoing(
-  rows: readonly TimedRow[],
-  outgoing: readonly OutgoingMessage[] = [],
-): ReactElement[] {
-  // why: Answers on their way show under the call that asked (`AskRun`), not as a bubble.
-  const waiting = outgoing
-    .filter((message) => message.blocks.length > 0 && !message.draft.answers)
-    .sort((a, b) => a.at - b.at);
-  if (waiting.length === 0) return rows.map(({ row }) => row);
-  const placed: ReactElement[] = [];
-  for (const { row, at } of rows) {
-    let first = waiting[0];
-    while (first && at !== undefined && first.at < at) {
-      placed.push(outgoingRow(first));
-      waiting.shift();
-      first = waiting[0];
-    }
-    placed.push(row);
-  }
-  for (const message of waiting) placed.push(outgoingRow(message));
-  return placed;
-}
-
-/** A message the host does not have yet, as its row. */
-function outgoingRow(message: OutgoingMessage): ReactElement {
-  return (
-    <UserTurn
-      key={`outgoing:${message.id}`}
-      blocks={message.blocks}
-      at={message.at}
-      {...(message.status === 'sending'
-        ? { status: 'sending' as const }
-        : {
-            notSent: {
-              id: message.id,
-              reason: message.failure.error,
-              isEditable: isEditable(message),
-            },
-          })}
-      isNewest
-    />
-  );
-}
-
-/** The row as drawn: itself, or, far from the view, empty room as tall as it last was. */
-function farRoom(row: ReactElement, far: FarRows): ReactElement {
-  const height = far.get(String(row.key));
-  if (height === undefined) return row;
+/** A message far from the view: empty room as tall as it last was. */
+function farRoom(key: string, height: number): ReactElement {
   // why: The list is a flex column that may be shorter than its rows; empty room would shrink.
-  return <div key={row.key} data-theorem-far-row="" style={{ height, flex: 'none' }} />;
+  return <div key={key} data-theorem-far-row="" style={{ height, flex: 'none' }} />;
 }
 
 /** The line at the transcript's top while older messages load: the app's, or Theorem's. */

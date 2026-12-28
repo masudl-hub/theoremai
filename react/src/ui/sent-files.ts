@@ -1,12 +1,8 @@
 import type { MediaInputKind } from '@theoremjs/agents';
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
 import { type MediaReference, useResolvedMediaList } from './tool-media.tsx';
+import type { SentFile } from './transcript-calls.ts';
 
-/** A file the person sent: its bytes (`data`) while the page has them, or the app's saved `uri`. */
-export type SentFile = Pick<
-  Extract<TranscriptBlock, { kind: 'user-attachment' | 'user-voice' }>,
-  'name' | 'mimeType' | 'data' | 'uri' | 'type' | 'metadata'
->;
+export type { SentFile } from './transcript-calls.ts';
 
 /** A file the chat shows, the person's or the reply's: its bytes, or a saved `uri`. */
 export type ChatFile = Omit<SentFile, 'name'>;

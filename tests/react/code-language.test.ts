@@ -1,6 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { parseMarkdownAst } from '../../react/node_modules/@astryxdesign/core/dist/Markdown/parser.js';
-import { detectedCodeLanguage, labelUntaggedCode } from '../../react/src/ui/code-language.ts';
+import { labelUntaggedCode } from '../../react/src/ui/code-language.ts';
+import { detectedCodeLanguage } from '../../react/src/ui/detected-language.ts';
 
 const langs = (source: string, isFinal = true) =>
   labelUntaggedCode(parseMarkdownAst(source), isFinal).children.flatMap((node) =>

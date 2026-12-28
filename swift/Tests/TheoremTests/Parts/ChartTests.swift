@@ -1,0 +1,190 @@
+import SwiftUI
+import Testing
+
+@testable import TheoremUI
+
+private func number(_ value: Double) -> String {
+  value.isFinite ? value.formatted(.number.precision(.fractionLength(0...1))) : "–"
+}
+
+private func seconds(_ value: Double) -> String { number(value) + " s" }
+
+@MainActor @Suite struct ChartTests {
+  static let names = ["Search the web", "Read", "A tool with a name that has no end at all", "🙂🙃", "x"]
+
+  static let rows = names.enumerated().map { index, name in
+    ChartRow(
+      id: "\(index)", name: name, value: [1240, 800.5, 300, 12, 0][index],
+      fill: index == 1 ? .hatch : nil, detail: index == 0 ? "Asked twice" : nil)
+  }
+
+  @Test func rankedAndRadial() throws {
+    let shot = try Snapshot.draw("charts-ranked") {
+      VStack(spacing: 16) {
+        CategoryChart(
+          title: "Sales by region", detail: "A second line of words", value: "1,240", note: "Search",
+          rows: Self.rows, format: number)
+        ChartCard(title: "Rings") { RadialBars(Array(Self.rows.prefix(4)), format: number) }
+        ChartCard(title: "Sunburst") { Sunburst(Self.parts, format: number) }
+      }
+    }
+    #expect(shot.hasInk)
+  }
+
+  static let parts = [
+    SunburstPart(
+      id: "a", name: "Model",
+      children: [
+        SunburstPart(id: "a1", name: "Input", value: 40),
+        SunburstPart(
+          id: "a2", name: "Output",
+          children: [
+            SunburstPart(id: "a", name: "Text", value: 20),
+            SunburstPart(id: "b", name: "Thought", value: 10, fill: .hatch),
+          ]),
+      ]),
+    SunburstPart(id: "b", name: "Tools", value: 25),
+    SunburstPart(id: "c", name: "Failed", value: 5, fill: .failed),
+    SunburstPart(id: "d", name: "Nothing", value: 0),
+  ]
+
+  @Test func timeCharts() throws {
+    let start = Date(timeIntervalSince1970: 1_750_000_000)
+    let series = (0..<3).map { line -> ChartSeries in
+      let points = (0..<24).map { hour -> ChartSeries.Point in
+        let wave: Double = sin(Double(hour) / 4) * 5
+        let value: Double = Double(12 + line * 4) + wave
+        return .init(
+          date: start.addingTimeInterval(Double(hour) * 3600), value: hour == 7 ? nil : value)
+      }
+      return ChartSeries(id: "\(line)", name: "City \(line)", points: points)
+    }
+    func chart(_ series: [ChartSeries]) -> TimeChart {
+      TimeChart(
+        title: "Temperature", value: "17°", note: "7–21°", series: series, format: { number($0) + "°" },
+        formatTick: { $0.formatted(.dateTime.hour()) }, formatDate: { $0.formatted() })
+    }
+    let points = (0..<20_000).map { index -> ChartSeries.Point in
+      let value: Double = index == 9_999 ? 90 : sin(Double(index) / 900) * 10
+      return .init(date: start.addingTimeInterval(Double(index)), value: value)
+    }
+    let many = ChartSeries(id: "many", name: "Many", points: points)
+    let shot = try Snapshot.draw("charts-time") {
+      VStack(spacing: 16) {
+        chart(series)
+        chart([many])
+        chart([ChartSeries(id: "one", name: "One", points: [.init(date: start, value: 3)])])
+        chart([])
+      }
+    }
+    #expect(shot.hasInk)
+  }
+
+  @Test func thinningKeepsPeaks() {
+    let start = Date(timeIntervalSince1970: 0)
+    let points = (0..<50_000).map {
+      ChartSeries.Point(date: start.addingTimeInterval(Double($0)), value: $0 == 31_234 ? 99 : 1)
+    }
+    let thin = ChartThinning.thinned(ChartSeries(id: "", name: "", points: points)).points
+    #expect(thin.count <= ChartThinning.limit)
+    #expect(thin.contains { $0.value == 99 })
+    #expect(zip(thin, thin.dropFirst()).allSatisfy { $0.date <= $1.date })
+    let empty = ChartSeries(id: "", name: "", points: points.map { .init(date: $0.date, value: nil) })
+    #expect(ChartThinning.thinned(empty).points.isEmpty)
+  }
+
+  static let bars = (0..<14).map { index -> WaterfallBar in
+    let fills: [ChartFill] = [.clear, .hatch, .shade1, .shade2]
+    let from: Double = Double(index) * 0.9
+    let length: Double = index == 0 ? 14 : index == 5 ? 0 : 1.6
+    return WaterfallBar(
+      id: "\(index)", name: index == 0 ? "Turn" : names[index % names.count],
+      depth: index % 6, from: from, to: from + length, fill: fills[index % 4],
+      isFailed: index == 9,
+      details: ["Tool", "1.6 s"])
+  }
+
+  static let columns = (1...5).map { index -> ChartColumn in
+    let values: [Double] = [Double(index * 100), 300, Double((6 - index) * 40)]
+    return ChartColumn(id: "\(index)", name: "\(index)", values: values)
+  }
+
+  @Test func traceCharts() throws {
+    let activity = (0..<120).map { index -> WaterfallActivity in
+      let at: Double = Double(index) / 119 * 14
+      let model: Double = index % 40 < 22 ? 1 : 0
+      let tools: Double = index % 30 < 9 ? 0.7 : 0
+      return WaterfallActivity(at: at, model: model, tools: tools)
+    }
+    let shot = try Snapshot.draw("charts-trace") {
+      VStack(spacing: 16) {
+        ShareChart(
+          title: "Time", value: "14 s", note: "of model time",
+          rows: [
+            ChartRow(id: "m", name: "Model", value: 70, fill: .clear, detail: "9.8 s · 70%"),
+            ChartRow(id: "t", name: "Tools", value: 29.8, fill: .hatch, detail: "4.1 s · 30%"),
+            ChartRow(id: "h", name: "Hooks", value: 0.2, fill: .shade3, detail: "2 ms · <1%"),
+          ])
+        ColumnChart(
+          title: "Tokens", value: "4.2k", note: "3 calls",
+          parts: [
+            ChartPart(id: "i", name: "Input", fill: .clear), ChartPart(id: "c", name: "Cached", fill: .hatch),
+            ChartPart(id: "o", name: "Output", fill: .shade1),
+          ],
+          columns: Self.columns, format: number)
+        BarWaterfall(
+          Self.bars, activity: activity, total: 14, selected: "3",
+          labels: WaterfallLabels(zoom: "Drag to zoom", reset: "Show all"), format: seconds,
+          onSelect: { _ in })
+      }
+    }
+    #expect(shot.hasInk)
+  }
+
+  @Test func largeType() throws {
+    #expect(
+      try Snapshot.draw("charts-large", growth: 2.2) {
+        VStack(spacing: 16) {
+          CategoryChart(title: "Sales", value: "1,240", note: "Search", rows: Self.rows, format: number)
+          ChartCard(title: "Rings") { RadialBars(Array(Self.rows.prefix(4)), format: number) }
+          BarWaterfall(
+            Self.bars, activity: [], total: 14, labels: WaterfallLabels(zoom: "Drag to zoom", reset: "All"),
+            format: seconds, onSelect: { _ in })
+        }
+      }.hasInk)
+  }
+
+  @Test func worstNumbers() throws {
+    let nasty = [Double.nan, .infinity, -5, 0, .greatestFiniteMagnitude].enumerated().map {
+      ChartRow(id: "\($0)", name: "", value: $1)
+    }
+    _ = try Snapshot.draw("charts-nasty") {
+      VStack {
+        RankedBars(nasty, format: number)
+        RadialBars(nasty, format: number)
+        RadialBars([], format: number)
+        Sunburst([], format: number)
+        Sunburst([SunburstPart(id: "a", name: "All", value: 1)], format: number)
+        ShareChart(title: "", rows: [])
+        ColumnChart(title: "", parts: [], columns: [], format: number)
+        BarWaterfall(
+          [WaterfallBar(id: "a", name: "", depth: 99, from: .nan, to: -.infinity, fill: .clear)],
+          activity: [], total: .nan, labels: WaterfallLabels(zoom: "", reset: ""), format: number,
+          onSelect: { _ in })
+      }
+    }
+  }
+
+  @Test func sunburstArcsFillTheRing() {
+    let arcs = SunburstArc.arcs(of: Self.parts)
+    var filled = 0.0
+    for arc in arcs where arc.level == 0 { filled += arc.end - arc.start }
+    #expect(abs(filled - 1) < 1e-9)
+    #expect(Set(arcs.map(\.id)).count == arcs.count)
+    #expect(arcs.first { $0.name == "Text" }?.fill == .clear)
+    let ring = RingPart(center: .zero, inner: 10, outer: 20, start: 0, end: 0.25)
+    #expect(ring.contains(CGPoint(x: 10, y: -10)))
+    #expect(!ring.contains(CGPoint(x: -10, y: -10)))
+    #expect(ring.contains(ring.middle))
+  }
+}

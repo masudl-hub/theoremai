@@ -12,106 +12,11 @@ import {
   askAnswerText,
   type LabelOverrides,
 } from '@theoremjs/agents';
-import type {
-  ComposerPendingMessage,
-  PendingAttachment,
-  TranscriptBlock,
-} from '@theoremjs/agents/interface';
-import type { OutgoingMessage } from '@theoremjs/web/client';
 import { useMemo } from 'react';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
-import type { ChatAskAnswers, ChatAskDateSlot } from './reply-slot.ts';
+import type { ChatAskDateSlot } from './reply-slot.ts';
 import { type SentFile, useSentFileSrcs } from './sent-files.ts';
-
-/** A card's answers as the transcript has them: sent, or still on their way. */
-export type AskSent = {
-  response: AskResponse;
-  /** The message's files, which the response's uploads name by place. */
-  files: readonly SentFile[];
-  delivery: ChatAskAnswers['delivery'];
-  /** The message that carries them, for Retry while they are not sent. */
-  messageId?: string;
-  /** Why they were not sent. */
-  reason?: string;
-  /** Why the turn they began stopped short before any reply, worded. */
-  stopped?: string;
-};
-
-/**
- * The answers a message carries, and its files, when the message is nothing but a card's answers
- * and the photos and videos they name.
- */
-export function answersOf(
-  blocks: readonly TranscriptBlock[],
-): { response: AskResponse; files: SentFile[] } | undefined {
-  const [first, ...rest] = blocks;
-  const response = first?.kind === 'user-text' ? first.answers : undefined;
-  if (!response) return undefined;
-  const files = rest.flatMap((block) => (block.kind === 'user-attachment' ? [block] : []));
-  return files.length === rest.length ? { response, files } : undefined;
-}
-
-/** A draft's files as the answers row draws them: their bytes, while the page has them. */
-function draftFiles(attachments: readonly PendingAttachment[] = []): SentFile[] {
-  return attachments.map(({ name, mimeType, data }) => ({
-    name,
-    mimeType,
-    ...(data === undefined ? {} : { data }),
-  }));
-}
-
-/**
- * Each card's answers by the call that asked: the person's messages the host has first, then those
- * on their way that it does not have yet, sent or waiting (`pending`) to steer the reply.
- * invariant: A card is answered once, so a call has at most one such message.
- */
-export function askSentByCall(
-  messages: readonly { blocks: readonly TranscriptBlock[]; stopped?: string | undefined }[],
-  outgoing: readonly OutgoingMessage[] = [],
-  pending: readonly Pick<ComposerPendingMessage, 'id' | 'draft'>[] = [],
-): ReadonlyMap<string, AskSent> {
-  const sent = new Map<string, AskSent>();
-  for (const { blocks, stopped } of messages) {
-    const answered = answersOf(blocks);
-    if (!answered) continue;
-    const { response, files } = answered;
-    sent.set(response.callId, {
-      response,
-      files,
-      delivery: 'sent',
-      ...(stopped !== undefined ? { stopped } : {}),
-    });
-  }
-  for (const message of outgoing) {
-    const response = message.draft.answers;
-    if (!response || sent.has(response.callId)) continue;
-    const files = draftFiles(message.draft.attachments);
-    sent.set(
-      response.callId,
-      message.status === 'sending'
-        ? { response, files, delivery: 'sending', messageId: message.id }
-        : {
-            response,
-            files,
-            delivery: 'not_sent',
-            messageId: message.id,
-            reason: message.failure.error,
-          },
-    );
-  }
-  for (const message of pending) {
-    const response = message.draft.answers;
-    if (!response || sent.has(response.callId)) continue;
-    sent.set(response.callId, {
-      response,
-      files: draftFiles(message.draft.attachments),
-      delivery: 'sending',
-      messageId: message.id,
-    });
-  }
-  return sent;
-}
 
 /** How a picked date reads to the person: `dateText`, or the locale's, read as a calendar day. */
 function useAskDateText(dateText: ChatAskDateSlot | undefined): ChatAskDateSlot {

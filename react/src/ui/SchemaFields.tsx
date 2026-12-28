@@ -34,8 +34,8 @@ import {
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { useKeyedRows } from './row-keys.ts';
 import { AddRow, Group, Labelled, RemoveRow, type Edit as StateEdit } from './StateFields.tsx';
+import { useKeyedRows } from './use-keyed-rows.ts';
 
 type Edit<T = unknown> = StateEdit<T>;
 

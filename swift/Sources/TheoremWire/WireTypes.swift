@@ -233,6 +233,21 @@ extension Wire {
       case .unknown(let value): try value.encode(to: encoder)
       }
     }
+
+    public var questionId: String? {
+      switch self {
+      case .textarea(let value): value.questionId
+      case .select(let value): value.questionId
+      case .scale(let value): value.questionId
+      case .number(let value): value.questionId
+      case .date(let value): value.questionId
+      case .ranking(let value): value.questionId
+      case .allocation(let value): value.questionId
+      case .constraintList(let value): value.questionId
+      case .mediaUpload(let value): value.questionId
+      case .unknown(let value): value["questionId"]?.string
+      }
+    }
   }
 
   public struct AnswerAllocation: Codable, Hashable, Sendable {
@@ -477,6 +492,14 @@ extension Wire {
         try key.encode("skipped", forKey: .key)
         try value.encode(to: encoder)
       case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+
+    public var callId: String? {
+      switch self {
+      case .answered(let value): value.callId
+      case .skipped(let value): value.callId
+      case .unknown(let value): value["callId"]?.string
       }
     }
   }
@@ -1588,6 +1611,57 @@ extension Wire {
       case .unknown(let value): try value.encode(to: encoder)
       }
     }
+
+    public var name: String? {
+      switch self {
+      case .running(let value): value.name
+      case .dispatch(let value): value.name
+      case .progress(let value): value.name
+      case .draft(let value): value.name
+      case .warning(let value): value.name
+      case .complete(let value): value.name
+      case .gate(let value): value.name
+      case .background(let value): value.name
+      case .error(let value): value.name
+      case .cancel(let value): value.name
+      case .request(let value): value.name
+      case .unknown(let value): value["name"]?.string
+      }
+    }
+
+    public var callId: String? {
+      switch self {
+      case .running(let value): value.callId
+      case .dispatch(let value): value.callId
+      case .progress(let value): value.callId
+      case .draft(let value): value.callId
+      case .warning(let value): value.callId
+      case .complete(let value): value.callId
+      case .gate(let value): value.callId
+      case .background(let value): value.callId
+      case .error(let value): value.callId
+      case .cancel(let value): value.callId
+      case .request(let value): value.callId
+      case .unknown(let value): value["callId"]?.string
+      }
+    }
+
+    public var operationId: String? {
+      switch self {
+      case .running(let value): value.operationId
+      case .dispatch(let value): value.operationId
+      case .progress(let value): value.operationId
+      case .draft(let value): value.operationId
+      case .warning(let value): value.operationId
+      case .complete(let value): value.operationId
+      case .gate(let value): value.operationId
+      case .background(let value): value.operationId
+      case .error(let value): value.operationId
+      case .cancel(let value): value.operationId
+      case .request(let value): value.operationId
+      case .unknown(let value): value["operationId"]?.string
+      }
+    }
   }
 
   public struct Choice: Codable, Hashable, Sendable {
@@ -2150,6 +2224,42 @@ extension Wire {
         try key.encode("provider_step", forKey: .key)
         try value.encode(to: encoder)
       case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+
+    public var provider: String? {
+      switch self {
+      case .codeExecutionCall(let value): value.provider
+      case .codeExecutionResult(let value): value.provider
+      case .transcription(let value): value.provider
+      case .signal(let value): value.provider
+      case .sessionResumption(let value): value.provider
+      case .providerStep(let value): value.provider
+      case .unknown(let value): value["provider"]?.string
+      }
+    }
+
+    public var raw: [String: JSONValue]? {
+      switch self {
+      case .codeExecutionCall(let value): value.raw
+      case .codeExecutionResult(let value): value.raw
+      case .transcription(let value): value.raw
+      case .signal(let value): value.raw
+      case .sessionResumption(let value): value.raw
+      case .providerStep(let value): value.raw
+      case .unknown: nil
+      }
+    }
+
+    public var partial: Bool? {
+      switch self {
+      case .codeExecutionCall(let value): value.partial
+      case .codeExecutionResult(let value): value.partial
+      case .transcription(let value): value.partial
+      case .signal(let value): value.partial
+      case .sessionResumption(let value): value.partial
+      case .providerStep(let value): value.partial
+      case .unknown: nil
       }
     }
   }
@@ -4723,6 +4833,94 @@ extension Wire {
       case .unknown(let value): try value.encode(to: encoder)
       }
     }
+
+    public var providerContinuation: ProviderContinuation? {
+      switch self {
+      case .text(let value): value.providerContinuation
+      case .image(let value): value.providerContinuation
+      case .transcription(let value): value.providerContinuation
+      case .speech(let value): value.providerContinuation
+      case .live(let value): value.providerContinuation
+      case .unknown: nil
+      }
+    }
+
+    public var id: String? {
+      switch self {
+      case .text(let value): value.id
+      case .image(let value): value.id
+      case .transcription(let value): value.id
+      case .speech(let value): value.id
+      case .live(let value): value.id
+      case .unknown(let value): value["id"]?.string
+      }
+    }
+
+    public var models: [String: Model]? {
+      switch self {
+      case .text(let value): value.models
+      case .image(let value): value.models
+      case .transcription(let value): value.models
+      case .speech(let value): value.models
+      case .live(let value): value.models
+      case .unknown: nil
+      }
+    }
+
+    public var defaultModel: String? {
+      switch self {
+      case .text(let value): value.defaultModel
+      case .image(let value): value.defaultModel
+      case .transcription(let value): value.defaultModel
+      case .speech(let value): value.defaultModel
+      case .live(let value): value.defaultModel
+      case .unknown(let value): value["defaultModel"]?.string
+      }
+    }
+
+    public var allowModelSelect: Bool? {
+      switch self {
+      case .text(let value): value.allowModelSelect
+      case .image(let value): value.allowModelSelect
+      case .transcription(let value): value.allowModelSelect
+      case .speech(let value): value.allowModelSelect
+      case .live(let value): value.allowModelSelect
+      case .unknown: nil
+      }
+    }
+
+    public var labels: [String: String]? {
+      switch self {
+      case .text(let value): value.labels
+      case .image(let value): value.labels
+      case .transcription(let value): value.labels
+      case .speech(let value): value.labels
+      case .live(let value): value.labels
+      case .unknown: nil
+      }
+    }
+
+    public var guardrails: Guardrails? {
+      switch self {
+      case .text(let value): value.guardrails
+      case .image(let value): value.guardrails
+      case .transcription(let value): value.guardrails
+      case .speech(let value): value.guardrails
+      case .live(let value): value.guardrails
+      case .unknown: nil
+      }
+    }
+
+    public var observability: Observability? {
+      switch self {
+      case .text(let value): value.observability
+      case .image(let value): value.observability
+      case .transcription(let value): value.observability
+      case .speech(let value): value.observability
+      case .live(let value): value.observability
+      case .unknown: nil
+      }
+    }
   }
 
   public struct ProfileInterfaceImage: Codable, Hashable, Sendable {
@@ -5200,6 +5398,51 @@ extension Wire {
         try key.encode("media_upload", forKey: .key)
         try value.encode(to: encoder)
       case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+
+    public var id: String? {
+      switch self {
+      case .textarea(let value): value.id
+      case .select(let value): value.id
+      case .scale(let value): value.id
+      case .number(let value): value.id
+      case .date(let value): value.id
+      case .ranking(let value): value.id
+      case .allocation(let value): value.id
+      case .constraintList(let value): value.id
+      case .mediaUpload(let value): value.id
+      case .unknown(let value): value["id"]?.string
+      }
+    }
+
+    public var label: String? {
+      switch self {
+      case .textarea(let value): value.label
+      case .select(let value): value.label
+      case .scale(let value): value.label
+      case .number(let value): value.label
+      case .date(let value): value.label
+      case .ranking(let value): value.label
+      case .allocation(let value): value.label
+      case .constraintList(let value): value.label
+      case .mediaUpload(let value): value.label
+      case .unknown(let value): value["label"]?.string
+      }
+    }
+
+    public var description: String? {
+      switch self {
+      case .textarea(let value): value.description
+      case .select(let value): value.description
+      case .scale(let value): value.description
+      case .number(let value): value.description
+      case .date(let value): value.description
+      case .ranking(let value): value.description
+      case .allocation(let value): value.description
+      case .constraintList(let value): value.description
+      case .mediaUpload(let value): value.description
+      case .unknown(let value): value["description"]?.string
       }
     }
   }
@@ -6307,6 +6550,42 @@ extension Wire {
       case .unknown(let value): try value.encode(to: encoder)
       }
     }
+
+    public var name: String? {
+      switch self {
+      case .running(let value): value.name
+      case .gate(let value): value.name
+      case .background(let value): value.name
+      case .complete(let value): value.name
+      case .error(let value): value.name
+      case .cancel(let value): value.name
+      case .unknown(let value): value["name"]?.string
+      }
+    }
+
+    public var callId: String? {
+      switch self {
+      case .running(let value): value.callId
+      case .gate(let value): value.callId
+      case .background(let value): value.callId
+      case .complete(let value): value.callId
+      case .error(let value): value.callId
+      case .cancel(let value): value.callId
+      case .unknown(let value): value["callId"]?.string
+      }
+    }
+
+    public var at: Double? {
+      switch self {
+      case .running(let value): value.at
+      case .gate(let value): value.at
+      case .background(let value): value.at
+      case .complete(let value): value.at
+      case .error(let value): value.at
+      case .cancel(let value): value.at
+      case .unknown: nil
+      }
+    }
   }
 
   public struct StateBackground: Codable, Hashable, Sendable {
@@ -7364,6 +7643,54 @@ extension Wire {
       case .unknown(let value): try value.encode(to: encoder)
       }
     }
+
+    public var preparedArguments: [String: JSONValue]? {
+      switch self {
+      case .approval(let value): value.preparedArguments
+      case .auth(let value): value.preparedArguments
+      case .unknown: nil
+      }
+    }
+
+    public var tool: String? {
+      switch self {
+      case .approval(let value): value.tool
+      case .auth(let value): value.tool
+      case .unknown(let value): value["tool"]?.string
+      }
+    }
+
+    public var permission: Permission? {
+      switch self {
+      case .approval(let value): value.permission
+      case .auth(let value): value.permission
+      case .unknown: nil
+      }
+    }
+
+    public var summary: String? {
+      switch self {
+      case .approval(let value): value.summary
+      case .auth(let value): value.summary
+      case .unknown(let value): value["summary"]?.string
+      }
+    }
+
+    public var request: String? {
+      switch self {
+      case .approval(let value): value.request
+      case .auth(let value): value.request
+      case .unknown(let value): value["request"]?.string
+      }
+    }
+
+    public var access: Access? {
+      switch self {
+      case .approval(let value): value.access
+      case .auth(let value): value.access
+      case .unknown: nil
+      }
+    }
   }
 
   public struct ToolProgress: Codable, Hashable, Sendable {
@@ -7738,6 +8065,52 @@ extension Wire {
         try key.encode("turn-done", forKey: .key)
         try value.encode(to: encoder)
       case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+
+    public var id: String? {
+      switch self {
+      case .userText(let value): value.id
+      case .userFile(let value): value.id
+      case .thought(let value): value.id
+      case .text(let value): value.id
+      case .tool(let value): value.id
+      case .toolEnd(let value): value.id
+      case .clientRenderable(let value): value.id
+      case .structured(let value): value.id
+      case .media(let value): value.id
+      case .grounding(let value): value.id
+      case .citation(let value): value.id
+      case .evidence(let value): value.id
+      case .guardrail(let value): value.id
+      case .lateResults(let value): value.id
+      case .resumed(let value): value.id
+      case .error(let value): value.id
+      case .turnDone(let value): value.id
+      case .unknown(let value): value["id"]?.string
+      }
+    }
+
+    public var host: [String: JSONValue]? {
+      switch self {
+      case .userText(let value): value.host
+      case .userFile(let value): value.host
+      case .thought(let value): value.host
+      case .text(let value): value.host
+      case .tool(let value): value.host
+      case .toolEnd(let value): value.host
+      case .clientRenderable(let value): value.host
+      case .structured(let value): value.host
+      case .media(let value): value.host
+      case .grounding(let value): value.host
+      case .citation(let value): value.host
+      case .evidence(let value): value.host
+      case .guardrail(let value): value.host
+      case .lateResults(let value): value.host
+      case .resumed(let value): value.host
+      case .error(let value): value.host
+      case .turnDone(let value): value.host
+      case .unknown: nil
       }
     }
   }

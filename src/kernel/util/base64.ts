@@ -8,6 +8,9 @@ export function base64ToBytes(data: string): Uint8Array<ArrayBuffer> {
 
 /** Encodes bytes as a base64 string. */
 export function bytesToBase64(bytes: Uint8Array): string {
+  // why: The engine's own is far faster, and an iPhone app sends photos through here. Node 24 has none.
+  const { toBase64 } = bytes as { toBase64?: () => string };
+  if (toBase64) return toBase64.call(bytes);
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);

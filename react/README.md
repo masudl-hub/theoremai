@@ -920,7 +920,7 @@ The hooks and the client write no English text. They return kinds, codes, and st
 
 ### Which messages draw again
 
-The transcript draws a message again only when what the message is given changes. Typing draws no message. A streamed token draws the reply that is streaming.
+The transcript draws a message again only when what the message is given changes. Typing draws no message. A streamed token draws the reply that is streaming. Every other message keeps what it drew, and its slots are not called again.
 
 - Keep the identity of what you pass: each function in `slots`, `renderRef`, `turnKeyOf`, and `turnTimeOf`. Declare them outside your component, or use `useCallback`. A new function draws every message again.
 - A slot that reads a value of your app must change identity when that value changes, for example with `useCallback(draw, [value])`. With the same function, a message keeps what the slot drew before.

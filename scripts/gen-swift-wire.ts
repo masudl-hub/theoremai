@@ -206,14 +206,20 @@ export function wireRoots(): { name: string; schema: z.ZodType; json: Schema }[]
   );
 }
 
-/** The whole file, as the schemas stand now. */
-export function swiftWire(): string {
+/** Every type of the wire, named. */
+export function wireTypes(): Types {
   const types = new Types();
   for (const { name, json } of wireRoots()) {
     const reader = new Reader(name, json);
     types.add(name, reader.read(json), reader.defs);
   }
   types.name();
+  return types;
+}
+
+/** The whole file, as the schemas stand now. */
+export function swiftWire(): string {
+  const types = wireTypes();
   return `${[
     '// Written by `deno task swift-wire` from the schemas of the wire. Do not edit it.',
     '/// The types of the wire.\npublic enum Wire {}',

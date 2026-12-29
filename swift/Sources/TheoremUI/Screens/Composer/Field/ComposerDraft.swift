@@ -27,17 +27,20 @@ extension ComposerDraft {
   @MainActor func pieces(_ words: RefWords) -> [DraftPiece] {
     guard let parts, !parts.isEmpty else { return text.isEmpty ? [] : [.text(text)] }
     var names: [String: String] = [:]
-    for case .ref(let ref) in parts { names[ref.id] = words(ref) }
+    for case .ref(let ref) in parts { names[key(ref)] = words(ref) }
     let told = shared("") { try Client.textOfParts(parts, refs: names) }
     guard trimmed(told) == trimmed(text) else { return text.isEmpty ? [] : [.text(text)] }
     return parts.compactMap { part in
       switch part {
       case .text(let run): .text(run.text)
-      case .ref(let ref): .ref(ref, words: names[ref.id] ?? ref.id)
+      case .ref(let ref): .ref(ref, words: names[key(ref)] ?? ref.id)
       case .unknown: nil
       }
     }
   }
+
+  /// Two kinds of thing can have the same id.
+  private func key(_ ref: Wire.PartRef) -> String { "\(ref.kind):\(ref.id)" }
 
   private func trimmed(_ text: String) -> String {
     text.trimmingCharacters(in: .whitespacesAndNewlines)

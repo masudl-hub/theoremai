@@ -182,10 +182,11 @@ struct GenerationMenus: View {
         menus(pickers, isFull: false)
         Scroller(axes: .horizontal) { menus(pickers, isFull: false) }.scrollIndicators(.hidden)
       }
-      // A reply that runs was given its model already.
-      .disabled(model.content.phase == .streaming)
     }
   }
+
+  /// A reply that runs was given its model already.
+  private var isGiven: Bool { model.content.phase == .streaming }
 
   private func menus(_ pickers: Client.ComposerPickers, isFull: Bool) -> some View {
     HStack(spacing: 0) {
@@ -196,18 +197,21 @@ struct GenerationMenus: View {
           title: line(.composerModel), icon: .model, choices: pickers.models,
           value: pickers.model, isFull: isFull
         ) { model.act.generation($0, nil) }
+        .disabled(isGiven)
         ChoiceMenu(
           title: line(.composerEffort), icon: .effort, choices: pickers.efforts,
           value: pickers.effort, isFull: isFull
         ) { effort in
           if let picked = pickers.model { model.act.generation(picked, effort) }
         }
+        .disabled(isGiven)
       }
       ForEach(pickers.options, id: \.name) { option in
         ChoiceMenu(
           title: option.title, icon: .options, choices: option.choices, value: option.value,
           isFull: isFull
         ) { model.act.option(option.name, $0) }
+        .disabled(isGiven)
       }
     }
   }

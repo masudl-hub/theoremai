@@ -97,7 +97,7 @@ private struct ComposerFrame: View {
     let tray = TrayContent(model.content)
     // The questions' own word comes first. A failure to send them is said here too.
     let status = card?.status ?? model.status
-    let dismiss = card == nil ? model.dismiss : nil
+    let dismiss = card?.status == nil ? model.dismiss : nil
     let hint = card == nil ? model.hint(state) : nil
     VStack(spacing: isRow ? 0 : theme.space(2)) {
       if isRow {
@@ -243,7 +243,7 @@ private struct ComposerFace: View {
         HStack(spacing: theme.space(1)) {
           GenerationMenus(model: model)
           record
-          rowAction
+          mainButton
         }
         .layoutValue(key: RowSlot.self, value: .controls)
       }
@@ -265,7 +265,7 @@ private struct ComposerFace: View {
             SendMenu(model: model, actions: state.menuActions, isMain: false)
           }
           record
-          stackedAction
+          mainButton
         }
       }
       .padding(theme.space(3))
@@ -309,39 +309,16 @@ private struct ComposerFace: View {
     }
   }
 
-  private func showsEmpty(opensMenu: Bool) -> Bool {
-    shared(false) {
-      try Client.composerShowsEmptyAction(
-        hasPayload: state.hasPayload, primary: state.primary, opensMenu: opensMenu)
+  @ViewBuilder private var mainButton: some View {
+    let button = model.mainButton(state)
+    switch button.shows {
+    case .empty: if let own = model.options.emptyAction { own }
+    case .menu: SendMenu(model: model, actions: state.menuActions, isMain: true)
+    case .stop: StopButton(model: model)
+    case .send, .unknown:
+      // A held message is not sent, but a press on the dimmed button says again why.
+      SendButton(isOff: button.isOff, isHeard: model.press(state) == .held) { model.runPrimary() }
     }
-  }
-
-  @ViewBuilder private var rowAction: some View {
-    let opensMenu = model.content.phase != .idle && !state.menuActions.isEmpty
-    if let own = model.options.emptyAction, showsEmpty(opensMenu: opensMenu) {
-      own
-    } else if opensMenu {
-      SendMenu(model: model, actions: state.menuActions, isMain: true)
-    } else {
-      SendButton(isOff: state.primaryDisabled || state.primary == .stop, isHeard: isHeard) {
-        model.runPrimary()
-      }
-    }
-  }
-
-  @ViewBuilder private var stackedAction: some View {
-    if let own = model.options.emptyAction, showsEmpty(opensMenu: false) {
-      own
-    } else if state.primary == .stop {
-      StopButton(model: model)
-    } else {
-      SendButton(isOff: state.primaryDisabled, isHeard: isHeard) { model.runPrimary() }
-    }
-  }
-
-  /// A held message is not sent, but a press on the dimmed button says again why.
-  private var isHeard: Bool {
-    model.content.held != nil && state.hasPayload && !model.notes.isRecording
   }
 }
 

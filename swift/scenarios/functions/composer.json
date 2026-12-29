@@ -1737,6 +1737,9 @@
         "call": "HOST_TOOL_KINDS"
       },
       {
+        "call": "MATCHES_SHOWN"
+      },
+      {
         "call": "MAX_BATCH_INPUTS"
       },
       {

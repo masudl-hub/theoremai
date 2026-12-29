@@ -165,9 +165,9 @@ struct LiveStage: View {
   }
 
   private var list: [LiveControl] {
-    let shown = LiveControlsShown(
-      snapshot: call.state.snapshotAvailable && call.state.isVideoOn, minimize: onMinimize != nil,
-      captions: captions != nil)
+    let shown = Client.LiveControlIdsHas(
+      minimize: onMinimize != nil, captions: captions != nil, expand: false,
+      snapshot: call.state.snapshotAvailable && call.state.isVideoOn)
     return shown.ids(voice: call.state.voiceAvailable, video: call.state.videoAvailable)
       .map { LiveControl(id: $0, view: AnyView(control($0))) }
   }

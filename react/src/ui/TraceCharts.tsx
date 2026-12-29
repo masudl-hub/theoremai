@@ -49,6 +49,7 @@ import {
 import {
   slowStepName,
   traceLine,
+  traceTimeLabel,
   traceTimeText,
   traceTokensText,
   traceTokensTip,
@@ -363,7 +364,7 @@ function TurnTimeTip({ active, payload }: TooltipContentProps) {
         <Text weight="medium">{row.title}</Text>
         {TIME_KEYS.filter((key) => row[key] > 0).map((key) => (
           <Text key={key} type="supporting" hasTabularNumbers>
-            {[t(`@theorem.panel.trace.time.${key}`), format.duration(row[key])].join(
+            {[traceTimeLabel(t, key), format.duration(row[key])].join(
               t('@theorem.panel.trace.separator'),
             )}
           </Text>

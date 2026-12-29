@@ -44,7 +44,7 @@ struct RankingField: View {
     return RankRow(
       label: label, detail: option?.description, place: place, isOver: over == id
     ) {
-      if place == nil { rank(ranked + [id]) } else { rank(ranked.filter { $0 != id }) }
+      move(id, to: place == nil ? ranked.count : nil)
     }
     .whenLive { row in
       row.draggable(id) { Text(verbatim: label).padding(theme.space(2)) }
@@ -56,10 +56,10 @@ struct RankingField: View {
     }
     .accessibilityActions {
       if let place, place > 0 {
-        Button(words(.astryxListReorderMoveUp)) { move(place, to: place - 1) }
+        Button(words(.astryxListReorderMoveUp)) { move(id, to: place - 1) }
       }
       if let place, place < count - 1 {
-        Button(words(.astryxListReorderMoveDown)) { move(place, to: place + 1) }
+        Button(words(.astryxListReorderMoveDown)) { move(id, to: place + 1) }
       }
     }
   }
@@ -70,16 +70,14 @@ struct RankingField: View {
     let ranked = ranked
     let from = ranked.firstIndex(of: id)
     let to = target.flatMap(ranked.firstIndex) ?? ranked.count
-    var next = ranked.filter { $0 != id }
-    next.insert(id, at: min(to, next.count))
     guard from != to else { return false }
-    rank(next)
+    move(id, to: to)
     return true
   }
 
   private func release(_ ids: [String]) -> Bool {
     guard let id = known(ids), ranked.contains(id) else { return false }
-    rank(ranked.filter { $0 != id })
+    move(id, to: nil)
     return true
   }
 
@@ -88,10 +86,10 @@ struct RankingField: View {
     ids.first { id in question.options.contains { $0.id == id } }
   }
 
-  private func move(_ from: Int, to: Int) {
-    var next = ranked
-    next.swapAt(from, to)
-    rank(next)
+  /// Moves the option to a place, or lets it go.
+  private func move(_ id: String, to place: Int?) {
+    let ranked = ranked
+    rank(shared(ranked) { try Client.askRankMove(ranked, id: id, to: place.map(Double.init)) })
   }
 
   private func rank(_ value: [String]) {

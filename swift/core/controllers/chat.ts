@@ -7,6 +7,7 @@ import {
 } from '@theoremjs/agents/interface';
 import {
   type ChatController,
+  type ChatHold,
   type ChatOptions,
   type ChatState,
   createChatController,
@@ -15,7 +16,7 @@ import {
   createInterfaceController,
 } from '../../../web/src/client/index.ts';
 import { pickersKeeper } from '../pickers.ts';
-import { type ChatFields, LISTS } from '../states.ts';
+import { type ChatFields, type ChatHeld, LISTS } from '../states.ts';
 import { Transcript, type TranscriptOptions } from '../transcript.ts';
 import { onWords } from '../words.ts';
 import { App, type AppFunctions, type Bridged, type Has, httpOptions } from './app.ts';
@@ -95,6 +96,18 @@ export function chat(settings: ChatSettings & Has<ChatAsked>, functions: AppFunc
     });
   let transcript: Transcript = transcriptOf(settings.answers);
   const pickers = pickersKeeper();
+  // why: A hold that keeps a message back is a new object, which Swift, comparing by value, cannot see.
+  let heldRead: ChatHold | null = null;
+  let heldShown: ChatHeld | null = null;
+  let heldCount = 0;
+  const heldNow = (held: ChatHold | null): ChatHeld | null => {
+    if (held !== heldRead) {
+      heldRead = held;
+      heldCount += 1;
+      heldShown = held && { ...held, count: heldCount };
+    }
+    return heldShown;
+  };
   const read = (): ChatFields => {
     const state = view.getState();
     const { shownBlocks: _shown, turnClock: _clock, session, ...shown } = state;
@@ -103,6 +116,7 @@ export function chat(settings: ChatSettings & Has<ChatAsked>, functions: AppFunc
     const isLive = iface()?.type === 'live';
     return {
       ...shown,
+      held: heldNow(state.held),
       rows: transcript.rows(state, iface() ?? null, latest.transcript ?? PLAIN),
       pickers: pickers(iface() ?? null, session, state.options),
       draftText,

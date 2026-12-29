@@ -163,7 +163,7 @@ public enum ComposerVoice {
   /// The app's own status. It stops no message.
   public var notice: ComposerStatus?
   /// The `held` of the chat whose words the person hid. Messages stay held.
-  public var hiddenHold: Client.ChatHold?
+  public var hiddenHold: Client.ChatHeld?
   /// Whether a card of questions takes the composer's place. Without it the person answers in words.
   public var showsQuestions = true
   /// What the app draws of the card of questions.
@@ -190,7 +190,7 @@ public enum ComposerVoice {
   public var messages: [Client.ComposerPendingMessage] = []
   public var issues: [Client.AttachmentValidationIssue] = []
   public var phase = Client.ComposerRunPhase.idle
-  public var held: Client.ChatHold?
+  public var held: Client.ChatHeld?
   public var failure: Client.ClientFailure?
   /// The models, efforts and options that the person can choose from.
   public var pickers = Client.ComposerPickers(

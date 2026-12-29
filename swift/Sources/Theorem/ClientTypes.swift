@@ -33,6 +33,22 @@ extension Client {
     }
   }
 
+  public struct AllocationQuestion: Codable, Hashable, Sendable {
+    public var options: [LiveLineRefNamed]
+    public var total: Double
+    public var step: Int
+
+    public init(
+      options: [LiveLineRefNamed],
+      total: Double,
+      step: Int
+    ) {
+      self.options = options
+      self.total = total
+      self.step = step
+    }
+  }
+
   /// Told apart by `phase`.
   public enum AnotherDeviceCaptureView: Codable, Hashable, Sendable {
     case starting
@@ -625,6 +641,53 @@ extension Client {
     }
   }
 
+  public struct AskCardPress: Codable, Hashable, Sendable {
+    public var draft: AskDraft
+    public var invalid: [String]
+    public var send: AskSend?
+
+    public init(
+      draft: AskDraft,
+      invalid: [String],
+      send: AskSend?
+    ) {
+      self.draft = draft
+      self.invalid = invalid
+      self.send = send
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case draft, invalid, send
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.draft = try values.decode(AskDraft.self, forKey: .draft)
+      self.invalid = try values.decode([String].self, forKey: .invalid)
+      self.send = try values.decode(AskSend?.self, forKey: .send)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(draft, forKey: .draft)
+      try values.encode(invalid, forKey: .invalid)
+      try values.encode(send, forKey: .send)
+    }
+  }
+
+  public struct AskCardStand: Codable, Hashable, Sendable {
+    public var draft: AskDraft
+    public var invalid: [String]
+
+    public init(
+      draft: AskDraft,
+      invalid: [String]
+    ) {
+      self.draft = draft
+      self.invalid = invalid
+    }
+  }
+
   public enum AskDelivery: RawRepresentable, Codable, Hashable, Sendable {
     case sending
     case notSent
@@ -731,6 +794,29 @@ extension Client {
     ) {
       self.code = code
       self.questionId = questionId
+    }
+  }
+
+  public enum AskMarkPressTo: RawRepresentable, Codable, Hashable, Sendable {
+    case hard
+    case soft
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "hard": self = .hard
+      case "soft": self = .soft
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .hard: "hard"
+      case .soft: "soft"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -854,6 +940,19 @@ extension Client {
     }
   }
 
+  public struct AskSelectPressQuestion: Codable, Hashable, Sendable {
+    public var options: [LiveLineRefNamed]
+    public var multiple: Bool?
+
+    public init(
+      options: [LiveLineRefNamed],
+      multiple: Bool? = nil
+    ) {
+      self.options = options
+      self.multiple = multiple
+    }
+  }
+
   public struct AskSend: Codable, Hashable, Sendable {
     public var response: Wire.AskResponse
     public var files: [ClientFile]
@@ -889,6 +988,60 @@ extension Client {
       self.messageId = messageId
       self.reason = reason
       self.stopped = stopped
+    }
+  }
+
+  public struct AskShare: Codable, Hashable, Sendable {
+    public var id: String
+    public var amount: Double
+    public var filled: Double
+    public var less: AskStep
+    public var more: AskStep
+
+    public init(
+      id: String,
+      amount: Double,
+      filled: Double,
+      less: AskStep,
+      more: AskStep
+    ) {
+      self.id = id
+      self.amount = amount
+      self.filled = filled
+      self.less = less
+      self.more = more
+    }
+  }
+
+  public struct AskShares: Codable, Hashable, Sendable {
+    public var placed: Double
+    public var left: Double
+    public var boxes: Double
+    public var options: [AskShare]
+
+    public init(
+      placed: Double,
+      left: Double,
+      boxes: Double,
+      options: [AskShare]
+    ) {
+      self.placed = placed
+      self.left = left
+      self.boxes = boxes
+      self.options = options
+    }
+  }
+
+  public struct AskStep: Codable, Hashable, Sendable {
+    public var value: Double
+    public var isOff: Bool
+
+    public init(
+      value: Double,
+      isOff: Bool
+    ) {
+      self.value = value
+      self.isOff = isOff
     }
   }
 
@@ -1531,6 +1684,19 @@ extension Client {
     }
   }
 
+  public struct ChatHeld: Codable, Hashable, Sendable {
+    public var message: String
+    public var count: Int
+
+    public init(
+      message: String,
+      count: Int
+    ) {
+      self.message = message
+      self.count = count
+    }
+  }
+
   public struct ChatHold: Codable, Hashable, Sendable {
     public var message: String
 
@@ -2168,6 +2334,42 @@ extension Client {
     }
   }
 
+  public struct ComposerMainButton: Codable, Hashable, Sendable {
+    public var shows: Shows
+    public var isOff: Bool
+
+    public init(
+      shows: Shows,
+      isOff: Bool
+    ) {
+      self.shows = shows
+      self.isOff = isOff
+    }
+  }
+
+  public enum ComposerMainButtonLayout: RawRepresentable, Codable, Hashable, Sendable {
+    case row
+    case stacked
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "row": self = .row
+      case "stacked": self = .stacked
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .row: "row"
+      case .stacked: "stacked"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public enum ComposerMenuAction: RawRepresentable, Codable, Hashable, Sendable {
     case steer
     case queue
@@ -2305,6 +2507,35 @@ extension Client {
     }
   }
 
+  public enum ComposerPress: RawRepresentable, Codable, Hashable, Sendable {
+    case held
+    case send
+    case stop
+    case nothing
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "held": self = .held
+      case "send": self = .send
+      case "stop": self = .stop
+      case "nothing": self = .nothing
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .held: "held"
+      case .send: "send"
+      case .stop: "stop"
+      case .nothing: "nothing"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public enum ComposerPrimaryAction: RawRepresentable, Codable, Hashable, Sendable {
     case none_
     case queue
@@ -2357,6 +2588,71 @@ extension Client {
       case .gated: "gated"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct ComposerSaid: Codable, Hashable, Sendable {
+    public var from: From
+    public var message: String
+    public var canDismiss: Bool
+
+    public init(
+      from: From,
+      message: String,
+      canDismiss: Bool
+    ) {
+      self.from = from
+      self.message = message
+      self.canDismiss = canDismiss
+    }
+  }
+
+  public struct ComposerSaidArgs: Codable, Hashable, Sendable {
+    public var failure: String?
+    public var hold: String?
+    public var hasNotice: Bool
+    public var issues: [AttachmentValidationIssue]
+    public var ownIssues: [AttachmentValidationIssue]
+    public var ownWords: [String]
+
+    public init(
+      failure: String?,
+      hold: String?,
+      hasNotice: Bool,
+      issues: [AttachmentValidationIssue],
+      ownIssues: [AttachmentValidationIssue],
+      ownWords: [String]
+    ) {
+      self.failure = failure
+      self.hold = hold
+      self.hasNotice = hasNotice
+      self.issues = issues
+      self.ownIssues = ownIssues
+      self.ownWords = ownWords
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case failure, hold, hasNotice, issues, ownIssues, ownWords
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.failure = try values.decode(String?.self, forKey: .failure)
+      self.hold = try values.decode(String?.self, forKey: .hold)
+      self.hasNotice = try values.decode(Bool.self, forKey: .hasNotice)
+      self.issues = try values.decode([AttachmentValidationIssue].self, forKey: .issues)
+      self.ownIssues = try values.decode([AttachmentValidationIssue].self, forKey: .ownIssues)
+      self.ownWords = try values.decode([String].self, forKey: .ownWords)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(failure, forKey: .failure)
+      try values.encode(hold, forKey: .hold)
+      try values.encode(hasNotice, forKey: .hasNotice)
+      try values.encode(issues, forKey: .issues)
+      try values.encode(ownIssues, forKey: .ownIssues)
+      try values.encode(ownWords, forKey: .ownWords)
     }
   }
 
@@ -2969,6 +3265,32 @@ extension Client {
       case .error: "error"
       case .done: "done"
       case .deciding: "deciding"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public enum Doing: RawRepresentable, Codable, Hashable, Sendable {
+    case thinking
+    case tool
+    case other
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "thinking": self = .thinking
+      case "tool": self = .tool
+      case "other": self = .other
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .thinking: "thinking"
+      case .tool: "tool"
+      case .other: "other"
       case .unknown(let value): value
       }
     }
@@ -3659,6 +3981,38 @@ extension Client {
       switch self {
       case .isTrue: "isTrue"
       case .isFalse: "isFalse"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public enum From: RawRepresentable, Codable, Hashable, Sendable {
+    case failure
+    case notice
+    case hold
+    case problems
+    case nothing
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "failure": self = .failure
+      case "notice": self = .notice
+      case "hold": self = .hold
+      case "problems": self = .problems
+      case "nothing": self = .nothing
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .failure: "failure"
+      case .notice: "notice"
+      case .hold: "hold"
+      case .problems: "problems"
+      case .nothing: "nothing"
       case .unknown(let value): value
       }
     }
@@ -6660,6 +7014,76 @@ extension Client {
     }
   }
 
+  public enum LiveControlId: RawRepresentable, Codable, Hashable, Sendable {
+    case video
+    case captions
+    case call
+    case mic
+    case snapshot
+    case minimize
+    case expand
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "video": self = .video
+      case "captions": self = .captions
+      case "call": self = .call
+      case "mic": self = .mic
+      case "snapshot": self = .snapshot
+      case "minimize": self = .minimize
+      case "expand": self = .expand
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .video: "video"
+      case .captions: "captions"
+      case .call: "call"
+      case .mic: "mic"
+      case .snapshot: "snapshot"
+      case .minimize: "minimize"
+      case .expand: "expand"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public struct LiveControlIdsCall: Codable, Hashable, Sendable {
+    public var voiceAvailable: Bool
+    public var videoAvailable: Bool
+
+    public init(
+      voiceAvailable: Bool,
+      videoAvailable: Bool
+    ) {
+      self.voiceAvailable = voiceAvailable
+      self.videoAvailable = videoAvailable
+    }
+  }
+
+  public struct LiveControlIdsHas: Codable, Hashable, Sendable {
+    public var minimize: Bool
+    public var captions: Bool
+    public var expand: Bool
+    public var snapshot: Bool?
+
+    public init(
+      minimize: Bool,
+      captions: Bool,
+      expand: Bool,
+      snapshot: Bool? = nil
+    ) {
+      self.minimize = minimize
+      self.captions = captions
+      self.expand = expand
+      self.snapshot = snapshot
+    }
+  }
+
   public enum LiveFacingMode: RawRepresentable, Codable, Hashable, Sendable {
     case user
     case environment
@@ -9078,6 +9502,35 @@ extension Client {
       items: [JSONValue]
     ) {
       self.items = items
+    }
+  }
+
+  public enum Shows: RawRepresentable, Codable, Hashable, Sendable {
+    case empty
+    case send
+    case stop
+    case menu
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "empty": self = .empty
+      case "send": self = .send
+      case "stop": self = .stop
+      case "menu": self = .menu
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .empty: "empty"
+      case .send: "send"
+      case .stop: "stop"
+      case .menu: "menu"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -13756,6 +14209,22 @@ extension Client {
       self.elapsedMs = elapsedMs
     }
   }
+
+  public struct WorkingWordsSaid: Codable, Hashable, Sendable {
+    public var doing: Doing
+    public var duration: String?
+    public var tool: String
+
+    public init(
+      doing: Doing,
+      duration: String? = nil,
+      tool: String
+    ) {
+      self.doing = doing
+      self.duration = duration
+      self.tool = tool
+    }
+  }
 }
 
 extension Client {
@@ -13770,10 +14239,6 @@ extension Client {
     /// The reply as it streams, or the reply that waits on a gate.
     public internal(set) var streamBlocks: [Wire.TranscriptBlock] = []
     public internal(set) var chatStarted: Bool = false
-    /// The host's hold on the chat's sends (`ChatOptions.held`); `nil` when the chat may send. Each
-    /// send it keeps back makes this a new object with the same words, so a host that let the person
-    /// hide the words shows them again.
-    public internal(set) var held: ChatHold? = nil
     public internal(set) var pendingFiles: [ClientFile] = []
     public internal(set) var pendingVoice: [ClientFile] = []
     /// Steered, queued, and stashed messages.
@@ -13820,6 +14285,8 @@ extension Client {
     public internal(set) var draftVersion: Int = 0
     /// The transcript as a screen shows it: a row for each message, reply and divider.
     public internal(set) var rows: [ChatRow] = []
+    /// Why the chat sends nothing now; `nil` when it can send.
+    public internal(set) var held: ChatHeld? = nil
     /// What the composer lets the person pick: a model, its effort, and the profile's options.
     public internal(set) var pickers: ComposerPickers = StoreStart.read(#"{"models":[],"model":null,"efforts":[],"effort":null,"options":[]}"#)
     /// Where the profile's interface stands. `live`: the profile is for calls, so this chat cannot run it.
@@ -13835,7 +14302,6 @@ extension Client {
       change.earlier?.apply(to: &earlier)
       change.streamBlocks?.apply(to: &streamBlocks)
       change.chatStarted?.apply(to: &chatStarted)
-      change.held?.apply(to: &held)
       change.pendingFiles?.apply(to: &pendingFiles)
       change.pendingVoice?.apply(to: &pendingVoice)
       change.pendingMessages?.apply(to: &pendingMessages)
@@ -13858,6 +14324,7 @@ extension Client {
       change.draftParts?.apply(to: &draftParts)
       change.draftVersion?.apply(to: &draftVersion)
       change.rows?.apply(to: &rows)
+      change.held?.apply(to: &held)
       change.pickers?.apply(to: &pickers)
       change.described?.apply(to: &described)
       change.describeFailure?.apply(to: &describeFailure)
@@ -13870,7 +14337,6 @@ extension Client {
     var earlier: FieldChange<ChatEarlier>?
     var streamBlocks: ListChange<Wire.TranscriptBlock>?
     var chatStarted: FieldChange<Bool>?
-    var held: FieldChange<ChatHold?>?
     var pendingFiles: FieldChange<[ClientFile]>?
     var pendingVoice: FieldChange<[ClientFile]>?
     var pendingMessages: ListChange<ComposerPendingMessage>?
@@ -13893,12 +14359,13 @@ extension Client {
     var draftParts: FieldChange<[Wire.UserPart]?>?
     var draftVersion: FieldChange<Int>?
     var rows: ListChange<ChatRow>?
+    var held: FieldChange<ChatHeld?>?
     var pickers: FieldChange<ComposerPickers>?
     var described: FieldChange<ChatDescribed>?
     var describeFailure: FieldChange<ClientFailure?>?
 
     var faults: [any Error] {
-      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, held?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, thinking?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, runningTools?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, pickers?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
+      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, thinking?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, runningTools?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, held?.fault, pickers?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
     }
   }
 
@@ -14251,6 +14718,16 @@ extension Client {
     try Helpers.call("askCallRow", .filled("words"), .value(asked), .value(options))
   }
 
+  /// The first question with an issue, and each that has one marked; `nil` when no question has.
+  @MainActor public static func askCardIssues(_ asked: AskAsked, draft: AskDraft, issues: [AskIssue]) throws -> AskCardStand? {
+    try Helpers.call("askCardIssues", .value(asked), .value(draft), .value(issues))
+  }
+
+  /// The main button: goes on, leaves the question to the agent, or sends the card.
+  @MainActor public static func askCardPress(_ asked: AskAsked, draft: AskDraft, invalid: [String]) throws -> AskCardPress {
+    try Helpers.call("askCardPress", .value(asked), .value(draft), .value(invalid))
+  }
+
   /// What the main button does on the question on screen: with no answer yet, leave it to the model
   /// where the card allows; once it has one that fits, go on, or send from the last question.
   @MainActor public static func askDraftAction(_ asked: AskAsked, draft: AskDraft) throws -> AskDraftAction {
@@ -14305,6 +14782,11 @@ extension Client {
     try Helpers.call("askDraftUpload", .value(draft), .value(question), .value(files), .optional(slotId))
   }
 
+  /// The marks after a press on option `id`'s `to`: a second press on the same one takes it away.
+  @MainActor public static func askMarkPress(_ marked: Wire.ConstraintListValue, id: String, to: AskMarkPressTo) throws -> Wire.ConstraintListValue {
+    try Helpers.call("askMarkPress", .value(marked), .value(id), .value(to))
+  }
+
   /// Where a number question starts: what it suggests, else 0 where that fits, else its lowest.
   @MainActor public static func askNumberStart(min: Double, max: Double, step: Double, placeholder: Double? = nil) throws -> Double {
     try Helpers.call("askNumberStart", .fields(["min": .value(min), "max": .value(max), "step": .value(step), "placeholder": .optional(placeholder)]))
@@ -14315,9 +14797,41 @@ extension Client {
     try Helpers.call("askOwnWords", .optional(answer))
   }
 
+  /// The main button's words. A card can name its own for sending.
+  @MainActor public static func askPrimaryLabel(_ action: AskDraftAction, submitLabel: String? = nil) throws -> String {
+    try Helpers.call("askPrimaryLabel", .value(action), .optional(submitLabel), .filled("words"))
+  }
+
+  /// The ranking with `id` moved to place `to`, counted from 0 without it, or let go for `nil`.
+  @MainActor public static func askRankMove(_ ranked: [String], id: String, to: Double?) throws -> [String] {
+    try Helpers.call("askRankMove", .value(ranked), .value(id), .value(to))
+  }
+
+  /// The picks after a press on option `id`. One choice takes the last's place. Where the question
+  /// takes several, the press adds the option or lets it go, and the picks keep the card's order.
+  @MainActor public static func askSelectPress(_ question: AskSelectPressQuestion, picked: [String], id: String) throws -> [String] {
+    try Helpers.call("askSelectPress", .value(question), .value(picked), .value(id))
+  }
+
+  /// How an allocation stands with `given` placed so far.
+  @MainActor public static func askShares(_ question: AllocationQuestion, given: [String: Double]) throws -> AskShares {
+    try Helpers.call("askShares", .value(question), .value(given))
+  }
+
+  /// The allocation with option `id` at `amount`: every option has its number, 0 where none is placed.
+  @MainActor public static func askSharesWith(_ question: AllocationQuestion, given: [String: Double], id: String, amount: Double) throws -> [String: Double] {
+    try Helpers.call("askSharesWith", .value(question), .value(given), .value(id), .value(amount))
+  }
+
   /// What the card sends to skip `asked`: no answers, and no files.
   @MainActor public static func askSkipped(_ asked: AskAsked) throws -> AskSend {
     try Helpers.call("askSkipped", .value(asked))
+  }
+
+  /// One step on from `value`, up or down. It is off when the step would leave `min` to `max`: a step
+  /// cut short would not be one.
+  @MainActor public static func askStep(value: Double, step: Double, min: Double, max: Double, isMore: Bool) throws -> AskStep {
+    try Helpers.call("askStep", .fields(["value": .value(value), "step": .value(step), "min": .value(min), "max": .value(max), "isMore": .value(isMore)]))
   }
 
   /// True when a question of `kind` takes words of the user's own ("Something else").
@@ -14503,6 +15017,12 @@ extension Client {
     try Helpers.call("composerLabel", .value(key), .optional(labels))
   }
 
+  /// What stands where send stands. In a row, stop is on the working pill, so the button only sends,
+  /// and a draft opens the send menu while a reply runs or a step waits.
+  @MainActor public static func composerMainButton(layout: ComposerMainButtonLayout, phase: ComposerRunPhase, primary: ComposerPrimaryAction, menuActions: [ComposerMenuAction], primaryDisabled: Bool, hasPayload: Bool, hasEmptyAction: Bool) throws -> ComposerMainButton {
+    try Helpers.call("composerMainButton", .fields(["layout": .value(layout), "phase": .value(phase), "primary": .value(primary), "menuActions": .value(menuActions), "primaryDisabled": .value(primaryDisabled), "hasPayload": .value(hasPayload), "hasEmptyAction": .value(hasEmptyAction)]))
+  }
+
   /// Which ways the message with this id can move: a move stays among the messages of its kind, so a
   /// message can go up only past one of its kind before it, and down only past one after it.
   @MainActor public static func composerPendingMoves(_ messages: [ComposerPendingMessage], id: String) throws -> ComposerPendingMoves {
@@ -14512,6 +15032,18 @@ extension Client {
   /// Short preview for pending bars (text, else attachment hint).
   @MainActor public static func composerPendingPreview(_ message: ComposerPendingMessage) throws -> String {
     try Helpers.call("composerPendingPreview", .value(message))
+  }
+
+  /// What a press on the main button does. `held` is a press on a message the chat's hold keeps back:
+  /// nothing sends, and the hold says again why.
+  @MainActor public static func composerPress(primary: ComposerPrimaryAction, primaryDisabled: Bool, hasPayload: Bool, isHeld: Bool, isRecording: Bool) throws -> ComposerPress {
+    try Helpers.call("composerPress", .fields(["primary": .value(primary), "primaryDisabled": .value(primaryDisabled), "hasPayload": .value(hasPayload), "isHeld": .value(isHeld), "isRecording": .value(isRecording)]))
+  }
+
+  /// The one thing to say. What stops every message comes first: a failure, then a hold, which says
+  /// why nothing can send. The app's notice comes before what one send refused.
+  @MainActor public static func composerSaid(_ args: ComposerSaidArgs, labels: Labels? = nil) throws -> ComposerSaid {
+    try Helpers.call("composerSaid", .value(args), .optional(labels))
   }
 
   /// The send-menu action a keydown asks for: ⌘↵ steers, ⌘⇧↵ sends now, ⌘⇧S stashes (Ctrl
@@ -14563,6 +15095,11 @@ extension Client {
   /// The images and state after files are dropped, each file with the image read from it.
   @MainActor public static func droppedImages(_ files: [DroppedImagesFiles], held: DroppedImagesHeld) throws -> DroppedImages {
     try Helpers.call("droppedImages", .value(files), .value(held))
+  }
+
+  /// An effort as its menu shows it.
+  @MainActor public static func effortChoice(alias: String, level: String) throws -> Wire.Choice {
+    try Helpers.call("effortChoice", .fields(["alias": .value(alias), "level": .value(level)]))
   }
 
   /// The inputs, in order, as the fewest requests the profile and its model
@@ -14907,6 +15444,11 @@ extension Client {
     try Helpers.call("liveCaptionTranscript", .value(pastCalls), .value(captions))
   }
 
+  /// The controls a call shows, in Theorem's order.
+  @MainActor public static func liveControlIds(_ call: LiveControlIdsCall, has: LiveControlIdsHas) throws -> [LiveControlId] {
+    try Helpers.call("liveControlIds", .value(call), .value(has))
+  }
+
   /// Whole seconds, as a turn's ticker and a live call's time read: "0s", "12s", "1m 5s".
   @MainActor public static func liveDuration(_ durationMs: Double) throws -> String {
     try Helpers.call("liveDuration", .filled("words"), .value(durationMs))
@@ -14956,6 +15498,11 @@ extension Client {
     try Helpers.call("missingFields", .value(schema), .value(value), .optional(prefix), .filled("keyName"))
   }
 
+  /// A model as its menu shows it: by its id, with its label under it where that says more.
+  @MainActor public static func modelChoice(id: String, label: String) throws -> Wire.Choice {
+    try Helpers.call("modelChoice", .fields(["id": .value(id), "label": .value(label)]))
+  }
+
   /// Whether a model generated the reply's file, rather than a tool returning it. A saved file may
   /// keep only `sent`, which is a tool's mark too.
   @MainActor public static func modelGenerated(fromTool: Bool? = nil, sent: Bool? = nil) throws -> Bool {
@@ -14980,6 +15527,11 @@ extension Client {
   /// The separators a locale writes numbers with.
   @MainActor public static func numberSeparators() throws -> NumberSeparators {
     try Helpers.call("numberSeparators", .filled("locale"))
+  }
+
+  /// What the menu of a profile's option is called.
+  @MainActor public static func optionTitle(_ name: String, label: String? = nil) throws -> String {
+    try Helpers.call("optionTitle", .value(name), .optional(label))
   }
 
   /// The similarity one must pass to stand out among `similarities`: their
@@ -15176,6 +15728,13 @@ extension Client {
     try Helpers.call("showsInGallery", .value(mimeType))
   }
 
+  /// `address` when a sign-in may open it, else `nil`. A tool's server gives the address, so only a
+  /// web page counts: a `javascript:` address would run on this page, and another scheme opens
+  /// another app. Plain `http` can be read on its way, so it counts only on this device.
+  @MainActor public static func signInPage(_ address: String? = nil) throws -> String? {
+    try Helpers.call("signInPage", .optional(address))
+  }
+
   /// The lines for those of `blocks`' calls that went on after the person signed in.
   @MainActor public static func signedInRows(_ blocks: [Wire.TranscriptBlock]) throws -> [SignedInRow] {
     try Helpers.call("signedInRows", .value(blocks))
@@ -15238,7 +15797,7 @@ extension Client {
     try Helpers.call("takenAnswers", .value(blocks))
   }
 
-  /// A message's plain text: its words, with each ref as `refs` has it by id, else as its id.
+  /// A message's plain text: its words, with each ref as `refs` has it by `kind:id`, else as its id.
   @MainActor public static func textOfParts(_ parts: [Wire.UserPart], refs: [String: String]) throws -> String {
     try Helpers.call("textOfParts", .value(parts), .value(refs))
   }
@@ -15372,6 +15931,11 @@ extension Client {
   /// A sum's figure, worded as partial or estimated when it is.
   @MainActor public static func traceSumText(_ value: String, sum: TraceSumKind) throws -> String {
     try Helpers.call("traceSumText", .filled("words"), .value(value), .value(sum))
+  }
+
+  /// The name of one part of the time.
+  @MainActor public static func traceTimeLabel(_ key: TraceTimeShareKey) throws -> String {
+    try Helpers.call("traceTimeLabel", .filled("words"), .value(key))
   }
 
   @MainActor public static func traceTimeText(_ shares: [TraceTimeShare]) throws -> TraceTimeText {
@@ -15510,6 +16074,11 @@ extension Client {
   @MainActor public static func workStatusLabel(_ status: WorkStatus?) throws -> String {
     try Helpers.call("workStatusLabel", .filled("words"), .value(status))
   }
+
+  /// What the working pill says: what the reply does and, once it is timed, for how long.
+  @MainActor public static func workingWords(_ said: WorkingWordsSaid) throws -> String {
+    try Helpers.call("workingWords", .value(said), .filled("words"))
+  }
 }
 
 extension Client {
@@ -15603,5 +16172,9 @@ extension Client {
 
   @MainActor public static var defaultToolLabelCase: String {
     get throws { try Helpers.value("DEFAULT_TOOL_LABEL_CASE") }
+  }
+
+  @MainActor public static var workingHoldMs: Double {
+    get throws { try Helpers.value("WORKING_HOLD_MS") }
   }
 }

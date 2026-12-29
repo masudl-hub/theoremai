@@ -57,21 +57,53 @@ public struct ComposerTrigger: Sendable {
     self.takesSpaces = takesSpaces
     self.search = search
   }
+}
 
-  /// The words typed after the character, when the caret is still in them.
-  func query(in text: String, caret: Int) -> (range: NSRange, words: String)? {
-    let whole = text as NSString
-    guard caret <= whole.length else { return nil }
-    let before = whole.substring(to: caret)
-    guard let at = before.lastIndex(of: character) else { return nil }
-    if at > before.startIndex, !before[before.index(before: at)].isWhitespace { return nil }
-    let words = String(before[before.index(after: at)...])
-    guard !words.contains(where: { $0.isNewline || $0 == "\u{FFFC}" }) else { return nil }
-    guard takesSpaces ? words.count <= 64 : !words.contains(where: \.isWhitespace) else {
-      return nil
+/// The query of a trigger that the caret is in.
+struct TriggerQuery {
+  /// The most UTF-16 units in a query that takes spaces.
+  static let most = 64
+  private static let (line, tab, space, pill) = (
+    UInt16(0x0A), UInt16(0x09), UInt16(0x20), UInt16(0xFFFC)
+  )
+
+  let trigger: ComposerTrigger
+  let words: String
+  /// From the character to the caret.
+  let range: NSRange
+
+  /// Reads the text before the caret as `findActiveTrigger` of Astryx's `useTriggerMenu.tsx` does.
+  init?(_ triggers: [ComposerTrigger], in text: String, caret: Int) {
+    let units = Array(text.utf16)
+    guard caret <= units.count else { return nil }
+    let marks = triggers.map { Array(String($0.character).utf16) }
+    var active: (at: Int, start: Int)?
+    for at in 0..<caret {
+      let unit = units[at]
+      if unit == Self.line || unit == Self.pill {
+        active = nil
+        continue
+      }
+      if let now = active {
+        if !triggers[now.at].takesSpaces {
+          if unit == Self.space || unit == Self.tab { active = nil }
+          continue
+        }
+        if at - now.start > Self.most { active = nil }
+      }
+      // The text after a pill starts anew.
+      let isEdge = at == 0 || [Self.line, Self.tab, Self.space, Self.pill].contains(units[at - 1])
+      guard isEdge, let found = marks.firstIndex(where: { units[at..<caret].starts(with: $0) })
+      else { continue }
+      if let now = active, marks[now.at] != marks[found] { continue }
+      active = (found, at)
     }
-    let range = NSRange(at..., in: before)
-    return (NSRange(location: range.location, length: caret - range.location), words)
+    guard let active else { return nil }
+    let start = active.start + marks[active.at].count
+    guard !triggers[active.at].takesSpaces || caret - start <= Self.most else { return nil }
+    trigger = triggers[active.at]
+    words = (text as NSString).substring(with: NSRange(location: start, length: caret - start))
+    range = NSRange(location: active.start, length: caret - active.start)
   }
 }
 
@@ -83,50 +115,51 @@ public struct ComposerTrigger: Sendable {
   private(set) var picked = 0
   @ObservationIgnored private var range = NSRange(location: 0, length: 0)
   @ObservationIgnored private var query: String?
-  @ObservationIgnored private var closedAt: Int?
+  /// Whether what the person types matched nothing, where the list then stays out of the way.
+  private var isHidden = false
+  /// The query that Escape closed.
+  @ObservationIgnored private var dismissed: (character: Character, start: Int, words: String)?
   @ObservationIgnored private var search: Task<Void, Never>?
   @ObservationIgnored weak var editor: DraftEditor?
   /// How long the typing must rest before a search starts.
   @ObservationIgnored var rest: Duration = .milliseconds(150)
 
-  var isShown: Bool {
-    guard let open else { return false }
-    return !found.isEmpty || isSearching || !open.takesSpaces || open.emptyText != nil
-  }
+  var isShown: Bool { open != nil && !isHidden }
 
   /// Reads the field after an edit or a move of the caret.
   func read(_ triggers: [ComposerTrigger]) {
     guard let view = editor?.view, let text = view.storage?.string, !view.isComposing,
-      view.selection.length == 0
-    else { return close() }
-    let caret = view.selection.location
-    let hits = triggers.compactMap { trigger in
-      trigger.query(in: text, caret: caret).map { (trigger, $0) }
-    }
-    guard let (trigger, hit) = hits.max(by: { $0.1.range.location < $1.1.range.location }) else {
-      closedAt = nil
+      view.selection.length == 0,
+      let hit = TriggerQuery(triggers, in: text, caret: view.selection.location)
+    else {
+      dismissed = nil
       return close()
     }
-    guard closedAt != hit.range.location else { return close() }
-    closedAt = nil
+    if let dismissed, dismissed.character == hit.trigger.character,
+      dismissed.start == hit.range.location, hit.words.hasPrefix(dismissed.words)
+    {
+      return
+    }
+    dismissed = nil
+    let isNew = open?.character != hit.trigger.character || range.location != hit.range.location
     range = hit.range
-    guard open?.character != trigger.character || query != hit.words else { return }
-    let isNew = open?.character != trigger.character
-    (open, query, picked) = (trigger, hit.words, 0)
-    if isNew { found = [] }
-    ask(trigger, hit.words, after: isNew ? .zero : rest)
+    guard isNew || query != hit.words else { return }
+    (open, query) = (hit.trigger, hit.words)
+    if isNew { (found, picked, isHidden) = ([], 0, false) }
+    ask(hit.trigger, hit.words)
   }
 
-  private func ask(_ trigger: ComposerTrigger, _ words: String, after wait: Duration) {
+  private func ask(_ trigger: ComposerTrigger, _ words: String) {
     search?.cancel()
     isSearching = true
-    search = Task { [weak self] in
-      if wait > .zero { try? await Task.sleep(for: wait) }
+    search = Task { [weak self, rest] in
+      try? await Task.sleep(for: rest)
       if Task.isCancelled { return }
       let found = await trigger.search(words)
       guard !Task.isCancelled, let self else { return }
       self.found = found
       (picked, isSearching) = (0, false)
+      isHidden = found.isEmpty && trigger.takesSpaces && trigger.emptyText == nil
       guard isShown else { return }
       let none = trigger.emptyText ?? TheoremUI.words(.astryxChatTriggerMenuNoResults)
       say(found.first?.label ?? none)
@@ -136,19 +169,20 @@ public struct ComposerTrigger: Sendable {
   func close() {
     search?.cancel()
     guard open != nil else { return }
-    (open, query, found, isSearching, picked) = (nil, nil, [], false, 0)
+    (open, query, found, isSearching, picked, isHidden) = (nil, nil, [], false, 0, false)
   }
 
   /// What a key does while the list is open. False leaves it to the field.
   func press(_ press: KeyPress) -> Bool {
     guard isShown, !press.isCommand, !press.isControl, !press.isOption else { return false }
+    let picks = !isSearching && !found.isEmpty
     switch press.key {
-    case "ArrowDown" where !found.isEmpty: move(by: 1)
-    case "ArrowUp" where !found.isEmpty: move(by: -1)
-    case "Enter" where !found.isEmpty && !press.isShift: choose(found[picked])
-    case "Tab" where !found.isEmpty && !press.isShift: choose(found[picked])
+    // The arrows stay with the list, so that they recall no message under it.
+    case "ArrowDown", "ArrowUp":
+      if picks { move(by: press.key == "ArrowDown" ? 1 : -1) }
+    case "Enter" where picks, "Tab" where picks: choose(found[picked])
     case "Escape":
-      closedAt = range.location
+      dismissed = open.map { ($0.character, range.location, query ?? "") }
       close()
     default: return false
     }

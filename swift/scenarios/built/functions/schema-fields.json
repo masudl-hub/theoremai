@@ -117,5 +117,56 @@
 {"returns":{}},
 {"returns":{"a":1,"b":null}},
 {"returns":{"a":1,"__proto__x":2}}
+],
+"numberSeparators are the locale's own": [
+{"returns":{"decimal":".","grouping":","}},
+{"returns":{"decimal":",","grouping":"."}},
+{"returns":{"decimal":",","grouping":" "}},
+{"returns":{"decimal":"٫","grouping":"٬"}}
+],
+"typedNumber reads a number as each locale writes it": [
+{"returns":1234.5},
+{"returns":1234.5},
+{"returns":-3},
+{"returns":-3},
+{"returns":1000},
+{"returns":1.5},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":4},
+{"returns":null},
+{"returns":null},
+{"returns":null},
+{"returns":12},
+{"returns":1234.5},
+{"returns":1234},
+{"returns":1.23},
+{"returns":3.5},
+{"returns":1234567},
+{"returns":1234.5},
+{"returns":1234.5},
+{"returns":2.5},
+{"returns":1234.5},
+{"returns":-3},
+{"returns":12}
+],
+"listWords and listValues keep an entry whose words did not change": [
+{"returns":["a","1.5","true","null","{\n  \"a\": 1\n}"]},
+{"returns":[]},
+{"returns":["a",1.5,true,null]},
+{"returns":[1.5,2.5]},
+{"returns":[1,"x"]},
+{"returns":["1","2"]},
+{"returns":[]}
+],
+"schemaControl says a list's words are numbers": [
+{"returns":{"kind":"words","areNumbers":true}},
+{"returns":{"kind":"words","areNumbers":true}},
+{"returns":{"kind":"words"}}
 ]
 }

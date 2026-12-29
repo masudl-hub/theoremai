@@ -432,8 +432,9 @@ struct SocketTests {
       _ = try await heard.wait(for: { !$0.isEmpty })
       socket.close(code: nil, reason: "")
     }
-    #expect(got.all == [.close(1000)])
     #expect(events.last == "closed 1000  true")
+    // why: `closed` does not wait for the server, which may still be reading.
+    #expect(try await got.wait(for: { !$0.isEmpty }) == [.close(1000)])
   }
 
   @Test func aBrokenConnectionIs1006() async throws {

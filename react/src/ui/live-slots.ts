@@ -2,6 +2,9 @@ import type { LiveVideoFit } from '@theoremjs/web/client';
 import type { ReactNode } from 'react';
 import type { LiveVideoOverlay } from '../client/live/live-video-view.ts';
 import type { LiveCall } from '../components/live/use-live-call.ts';
+import type { LiveControlId } from './live-rules.ts';
+
+export { type LiveControlId, liveControlIds } from './live-rules.ts';
 
 /**
  * A part of a live view the host can change. Left out, Theorem draws its own part. `null` draws
@@ -16,16 +19,6 @@ export type LiveSlot = null | ((call: LiveCall, standard: ReactNode) => ReactNod
  * it, and when it goes.
  */
 export type LivePin = ReactNode | ((call: LiveCall) => ReactNode);
-
-/** The controls a live view draws, by name. */
-export type LiveControlId =
-  | 'mic'
-  | 'video'
-  | 'snapshot'
-  | 'minimize'
-  | 'captions'
-  | 'call'
-  | 'expand';
 
 /** One of Theorem's call controls, for a host that reorders, drops, or adds to them. */
 export type LiveControl = { id: LiveControlId; node: ReactNode };
@@ -75,20 +68,4 @@ export function renderLiveControls(
   if (slot === undefined) return controls.map((control) => control.node);
   if (slot === null) return null;
   return slot(call, controls);
-}
-
-/** The controls a call shows, in Theorem's order. */
-export function liveControlIds(
-  call: Pick<LiveCall, 'voiceAvailable' | 'videoAvailable'>,
-  has: { minimize: boolean; captions: boolean; expand: boolean; snapshot?: boolean },
-): LiveControlId[] {
-  const ids: LiveControlId[] = [];
-  if (call.voiceAvailable) ids.push('mic');
-  if (call.videoAvailable) ids.push('video');
-  if (call.videoAvailable && has.snapshot) ids.push('snapshot');
-  if (has.minimize) ids.push('minimize');
-  if (has.captions) ids.push('captions');
-  ids.push('call');
-  if (has.expand) ids.push('expand');
-  return ids;
 }

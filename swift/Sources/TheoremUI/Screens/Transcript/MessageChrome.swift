@@ -180,8 +180,9 @@ struct MessageTime: View {
   }
 
   static func words(from date: Date, to now: Date) -> String {
-    let age = now.timeIntervalSince(date).rounded()
-    guard age >= 60 else { return TheoremUI.words(.transcriptNow) }
+    let exact = now.timeIntervalSince(date)
+    guard exact >= 60 else { return TheoremUI.words(.transcriptNow) }
+    let age = exact.rounded()
     let count: (Double) -> Int = { -Int(min(age / $0, 1e6)) }
     let parts =
       switch age {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Theorem
 
 /// A part of a call view that the app can change.
 public enum LiveSlot {
@@ -74,26 +75,13 @@ public enum LiveControlsSlot {
   var isNothing: Bool { if case .nothing = self { true } else { false } }
 }
 
-/// Which controls a call view can show, beyond what the profile takes.
-struct LiveControlsShown {
-  var snapshot = false
-  var minimize = false
-  var captions = false
-  var expand = false
-
-  /// The controls in Theorem's order, as `liveControlIds` of the web's `live-slots.ts` has them.
-  func ids(voice: Bool, video: Bool) -> [LiveControlID] {
-    LiveControlID.allCases.filter { id in
-      switch id {
-      case .mic: voice
-      case .video: video
-      case .snapshot: video && snapshot
-      case .minimize: minimize
-      case .captions: captions
-      case .call: true
-      case .expand: expand
-      }
+extension Client.LiveControlIdsHas {
+  /// The controls in Theorem's order, for a call that takes `voice` and `video`.
+  @MainActor func ids(voice: Bool, video: Bool) -> [LiveControlID] {
+    shared([]) {
+      try Client.liveControlIds(.init(voiceAvailable: voice, videoAvailable: video), has: self)
     }
+    .compactMap { LiveControlID(rawValue: $0.rawValue) }
   }
 }
 

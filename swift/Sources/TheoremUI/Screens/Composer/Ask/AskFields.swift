@@ -212,12 +212,10 @@ struct SelectField: View {
 
   /// Picks the option, or lets it go where the question takes more than one.
   static func toggle(_ id: String, of question: Wire.QuestionSelect, in field: AskField) {
-    var next = [id]
-    if question.multiple == true {
-      let picked = picked(field)
-      let isOn = picked.contains(id)
-      // The answer keeps the order of the options.
-      next = question.options.map(\.id).filter { $0 == id ? !isOn : picked.contains($0) }
+    let next = shared(picked(field)) {
+      try Client.askSelectPress(
+        .init(options: question.options.map { .init(id: $0.id) }, multiple: question.multiple),
+        picked: picked(field), id: id)
     }
     field.give(
       next.isEmpty ? nil : .select(.init(questionId: question.id, mode: .answered, value: next)))
@@ -344,11 +342,13 @@ private struct NumberField: View {
         placeholder: question.placeholder)
     }
     let value = Self.value(field)
+    let less = step(from: value ?? start, isMore: false)
+    let more = step(from: value ?? start, isMore: true)
     VStack(spacing: theme.space(2)) {
       HStack(spacing: theme.space(6)) {
-        StepButton(isMore: false, isOff: next(-1, from: start) < question.min) { move(-1, from: start) }
+        StepButton(isMore: false, isOff: less.isOff) { give(less.value) }
         figure(start).frame(width: 128)
-        StepButton(isMore: true, isOff: next(1, from: start) > question.max) { move(1, from: start) }
+        StepButton(isMore: true, isOff: more.isOff) { give(more.value) }
       }
       AskNote(
         text: words(.askRange, ["min": .double(question.min), "max": .double(question.max)]),
@@ -416,14 +416,12 @@ private struct NumberField: View {
     field.give(value.map { .number(.init(questionId: question.id, mode: .answered, value: $0)) })
   }
 
-  /// One step on. It can lie outside the range, where a step that is cut short would not be one.
-  private func next(_ way: Double, from start: Double) -> Double {
-    let from = Self.value(field) ?? start
-    // Steps of 0.1 add up to 0.30000000000000004.
-    return ((from + way * question.step) * 1e10).rounded() / 1e10
+  private func step(from value: Double, isMore: Bool) -> Client.AskStep {
+    shared(.init(value: value, isOff: true)) {
+      try Client.askStep(
+        value: value, step: question.step, min: question.min, max: question.max, isMore: isMore)
+    }
   }
-
-  private func move(_ way: Double, from start: Double) { give(next(way, from: start)) }
 }
 
 private struct NumberKeys: ViewModifier {
@@ -443,13 +441,13 @@ private struct AllocationField: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let given = given
-    let placed = given.values.reduce(0, +)
-    let left = question.total - placed
+    let shares = shared(Client.AskShares(placed: 0, left: 0, boxes: 1, options: [])) {
+      try Client.askShares(asked, given: given)
+    }
     VStack(alignment: .leading, spacing: theme.space(3)) {
       HStack(alignment: .firstTextBaseline) {
         if field.isInvalid {
-          AskNote(text: words(.askLeft, ["left": .int(left)]), isWrong: true)
+          AskNote(text: words(.askLeft, ["left": .double(shares.left)]), isWrong: true)
         } else {
           AskNote(text: words(.askPlaced))
         }
@@ -457,67 +455,70 @@ private struct AllocationField: View {
         AskNote(
           text: words(
             .askPlacedOf,
-            ["placed": .int(placed), "total": .int(question.total)]))
+            ["placed": .double(shares.placed), "total": .int(question.total)]))
       }
-      ForEach(question.options, id: \.id) { option in
-        let amount = given[option.id] ?? 0
+      ForEach(Array(zip(question.options, shares.options)), id: \.0.id) { option, share in
         VStack(alignment: .leading, spacing: theme.space(1.5)) {
           HStack(spacing: theme.space(2)) {
             OptionWords(label: option.label, detail: option.description)
             HStack(spacing: theme.space(2)) {
-              StepButton(isMore: false, isSmall: true, isOff: amount <= 0) {
-                set(option.id, max(0, amount - question.step))
+              StepButton(isMore: false, isSmall: true, isOff: share.less.isOff) {
+                set(option.id, share.less.value)
               }
-              Text(verbatim: Formats.number(Double(amount)))
+              Text(verbatim: Formats.number(share.amount))
                 .typeStyle(theme.type.label, tabular: true)
                 .foregroundStyle(theme.colors.text)
                 .frame(minWidth: 28)
-              StepButton(isMore: true, isSmall: true, isOff: left <= 0) {
-                set(option.id, min(amount + left, amount + question.step))
+              StepButton(isMore: true, isSmall: true, isOff: share.more.isOff) {
+                set(option.id, share.more.value)
               }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(option.label)
-            .accessibilityValue(Formats.number(Double(amount)))
+            .accessibilityValue(Formats.number(share.amount))
             .accessibilityAdjustableAction { way in
               switch way {
-              case .increment where left > 0:
-                set(option.id, min(amount + left, amount + question.step))
-              case .decrement where amount > 0: set(option.id, max(0, amount - question.step))
+              case .increment where !share.more.isOff: set(option.id, share.more.value)
+              case .decrement where !share.less.isOff: set(option.id, share.less.value)
               default: break
               }
             }
           }
-          boxes(amount)
+          boxes(shares.boxes, filled: share.filled)
         }
       }
     }
   }
 
-  private var given: [String: Int] {
-    guard case .allocation(let answer) = field.answer else { return [:] }
-    return answer.value ?? [:]
+  private var asked: Client.AllocationQuestion {
+    .init(
+      options: question.options.map { .init(id: $0.id) }, total: Double(question.total),
+      step: question.step)
   }
 
-  private func boxes(_ amount: Int) -> some View {
+  private var given: [String: Double] {
+    guard case .allocation(let answer) = field.answer else { return [:] }
+    return (answer.value ?? [:]).mapValues(Double.init)
+  }
+
+  private func boxes(_ count: Double, filled: Double) -> some View {
     HStack(spacing: 2) {
-      ForEach(Array(0..<max(1, question.total / max(1, question.step))), id: \.self) { box in
+      ForEach(Array(0..<Int(count)), id: \.self) { box in
         RoundedRectangle(cornerRadius: 2)
-          .fill(
-            box < amount / max(1, question.step) ? theme.colors.textSecondary : theme.colors.neutral
-          )
+          .fill(Double(box) < filled ? theme.colors.textSecondary : theme.colors.neutral)
       }
     }
     .frame(height: 16)
     .accessibilityHidden(true)
   }
 
-  private func set(_ id: String, _ amount: Int) {
-    let given = given
-    let value = Dictionary(
-      question.options.map { ($0.id, $0.id == id ? amount : given[$0.id] ?? 0) },
-      uniquingKeysWith: { $1 })
-    field.give(.allocation(.init(questionId: question.id, mode: .answered, value: value)))
+  private func set(_ id: String, _ amount: Double) {
+    let value = shared(given) {
+      try Client.askSharesWith(asked, given: given, id: id, amount: amount)
+    }
+    field.give(
+      .allocation(
+        .init(questionId: question.id, mode: .answered, value: value.mapValues { Int($0) })))
   }
 }
 
@@ -565,7 +566,7 @@ private struct RequirementField: View {
   private func half(_ option: Wire.SelectOption, isHard: Bool) -> some View {
     let isOn = (isHard ? value.hard : value.soft).contains(option.id)
     return Button {
-      toggle(option.id, isHard: isHard, isOn: isOn)
+      toggle(option.id, to: isHard ? .hard : .soft)
     } label: {
       Text(verbatim: words(isHard ? .askHard : .askSoft))
         .typeStyle(theme.type.supporting)
@@ -579,11 +580,8 @@ private struct RequirementField: View {
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
-  private func toggle(_ id: String, isHard: Bool, isOn: Bool) {
-    var next = value
-    next.hard.removeAll { $0 == id }
-    next.soft.removeAll { $0 == id }
-    if !isOn { if isHard { next.hard.append(id) } else { next.soft.append(id) } }
+  private func toggle(_ id: String, to mark: Client.AskMarkPressTo) {
+    let next = shared(value) { try Client.askMarkPress(value, id: id, to: mark) }
     let isEmpty = next.hard.isEmpty && next.soft.isEmpty
     field.give(
       isEmpty

@@ -80,7 +80,7 @@ import TheoremWire
     defer { withExtendedLifetime(server) {} }
     let chat = ChatController(connection)
     #expect(TheoremChatTranscript(chat).actions.retry != nil)
-    chat.state.held = Client.ChatHold(message: "Closed")
+    chat.state.held = Client.ChatHeld(message: "Closed", count: 1)
     #expect(TheoremChatTranscript(chat).actions.retry == nil)
     #expect(TheoremChatTranscript(chat).actions.edit != nil)
   }

@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { ComposerFold, ComposerMorph } from './ComposerMorph.tsx';
+import { WORKING_HOLD_MS, workingWords } from './composer-rules.ts';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';
 import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
@@ -231,34 +232,10 @@ function useToolWords(): (tool: RunningTool) => string {
 
 type WorkingPillWords = Extract<ComposerPillWords, { pill: 'working' }>;
 
-/** Theorem's words for the working pill; `duration` is absent before the reply's start is known. */
-function workingWords(
-  t: ReturnType<typeof useLabels>,
-  { doing, duration, tools }: Omit<WorkingPillWords, 'words'>,
-): string {
-  if (doing === 'thinking') {
-    return duration === undefined
-      ? t('@theorem.composer.pill.thinking')
-      : t('@theorem.composer.pill.thinking_for', { duration });
-  }
-  if (doing === 'tool') {
-    const tool = tools.at(-1)?.label ?? '';
-    return duration === undefined
-      ? t('@theorem.composer.pill.tool', { tool })
-      : t('@theorem.composer.pill.tool_for', { duration, tool });
-  }
-  return duration === undefined
-    ? t('@theorem.composer.pill.working')
-    : t('@theorem.composer.pill.working_for', { duration });
-}
-
-/** The shortest time the working pill says one thing before it says the next. */
-const WORD_HOLD_MS = 1_000;
-
 type Activity = Pick<WorkingPillWords, 'doing' | 'tools'>;
 
 /**
- * What the pill says the reply is doing. Each thing it says stays for `WORD_HOLD_MS`, so a moment
+ * What the pill says the reply is doing. Each thing it says stays for `WORKING_HOLD_MS`, so a moment
  * between two steps does not flash past; then it says what is so by then, and what came and went in
  * between is never said.
  */
@@ -277,7 +254,7 @@ function useHeldActivity(live: Activity): Activity {
     }
     const timer = globalThis.setTimeout(
       () => setShown({ ...newest.current, at: Date.now() }),
-      Math.max(0, shown.at + WORD_HOLD_MS - Date.now()),
+      Math.max(0, shown.at + WORKING_HOLD_MS - Date.now()),
     );
     return () => globalThis.clearTimeout(timer);
   }, [isSame, calls, shownCalls, shown.at]);
@@ -310,7 +287,7 @@ function useWorkingWords({
   const elapsedMs = since === undefined ? undefined : Math.max(0, now - since);
   const timing = elapsedMs === undefined ? {} : { elapsedMs, duration: liveDuration(t, elapsedMs) };
   const said = { pill: 'working', doing, tools, ...timing } as const;
-  return { ...said, words: workingWords(t, said) };
+  return { ...said, words: workingWords({ doing, tool: tools.at(-1)?.label ?? '', ...timing }, t) };
 }
 
 /**

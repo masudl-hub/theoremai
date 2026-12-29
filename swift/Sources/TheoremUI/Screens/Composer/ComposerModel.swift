@@ -8,6 +8,8 @@ import TheoremWire
   let notes = VoiceNotes()
   /// Files that could not join the message, as the last try left it.
   private(set) var refused: [Client.AttachmentValidationIssue] = []
+  /// Why a recording did not start: the message has all its files.
+  private(set) var noRoom: [Client.AttachmentValidationIssue] = []
   /// Says which picked files could not be read.
   private(set) var unread: String?
   private(set) var selected = ""
@@ -66,32 +68,39 @@ import TheoremWire
 
   var labels: Client.Labels? { Client.Labels(profile: content.profile.labels) }
 
-  private var saidHold: Client.ChatHold? {
+  private var saidHold: Client.ChatHeld? {
     content.held == options.hiddenHold ? nil : content.held
   }
 
-  /// The one thing to say: what stops every message comes before what one send refused.
+  private var said: Client.ComposerSaid {
+    shared(.init(from: .nothing, message: "", canDismiss: false)) {
+      let fault = try notes.fault.map { try Client.composerLabel($0.label, labels: labels) }
+      return try Client.composerSaid(
+        .init(
+          failure: content.failure?.error, hold: saidHold?.message,
+          hasNotice: options.notice != nil, issues: content.issues, ownIssues: refused + noRoom,
+          ownWords: [unread, fault].compactMap(\.self)),
+        labels: labels)
+    }
+  }
+
+  /// The one thing to say.
   var status: ComposerStatus? {
-    if let failure = content.failure { return ComposerStatus(.error, failure.error) }
-    if let hold = saidHold { return ComposerStatus(.warning, hold.message) }
-    if let notice = options.notice { return notice }
-    var said = (content.issues + refused).map { issue in
-      shared("") { try Client.attachmentIssueText(issue, labels: labels) }
+    let said = said
+    return switch said.from {
+    case .failure: ComposerStatus(.error, said.message)
+    case .hold, .problems: ComposerStatus(.warning, said.message)
+    case .notice: options.notice
+    case .nothing, .unknown: nil
     }
-    if let unread { said.append(unread) }
-    if let fault = notes.fault {
-      said.append(shared("") { try Client.composerLabel(fault.label, labels: labels) })
-    }
-    said.removeAll(where: \.isEmpty)
-    return said.isEmpty ? nil : ComposerStatus(.warning, said.joined(separator: " "))
   }
 
   /// Clears the status, while it is of the composer's own problems.
   var dismiss: (@MainActor () -> Void)? {
-    let isOthers = content.failure != nil || saidHold != nil || options.notice != nil
-    guard !isOthers, !refused.isEmpty || unread != nil || notes.fault != nil else { return nil }
+    guard said.canDismiss else { return nil }
     return { [weak self] in
       self?.refused = []
+      self?.noRoom = []
       self?.unread = nil
       self?.notes.fault = nil
     }
@@ -143,14 +152,33 @@ import TheoremWire
   /// Sends, queues or stops, as the main button says it does.
   func runPrimary() {
     editor.commit()
-    let state = state(newest)
-    if state.primaryDisabled {
-      if content.held != nil, state.hasPayload, !notes.isRecording { actions.submit() }
-      return
+    switch press(state(newest)) {
+    case .send:
+      editor.markSent()
+      actions.submit()
+    // The chat keeps the message back, and says again why.
+    case .held: actions.submit()
+    case .stop: actions.stop()
+    case .nothing, .unknown: break
     }
-    if state.primary == .stop { return actions.stop() }
-    editor.markSent()
-    actions.submit()
+  }
+
+  func press(_ state: Client.ComposerActionState) -> Client.ComposerPress {
+    shared(.nothing) {
+      try Client.composerPress(
+        primary: state.primary, primaryDisabled: state.primaryDisabled,
+        hasPayload: state.hasPayload, isHeld: content.held != nil, isRecording: notes.isRecording)
+    }
+  }
+
+  func mainButton(_ state: Client.ComposerActionState) -> Client.ComposerMainButton {
+    shared(.init(shows: .send, isOff: true)) {
+      try Client.composerMainButton(
+        layout: options.layout == .row ? .row : .stacked, phase: content.phase,
+        primary: state.primary, menuActions: state.menuActions,
+        primaryDisabled: state.primaryDisabled, hasPayload: state.hasPayload,
+        hasEmptyAction: options.emptyAction != nil)
+    }
   }
 
   func run(_ action: Client.ComposerMenuAction) {
@@ -216,7 +244,6 @@ import TheoremWire
 
   func toggleRecording() async {
     let onNote: (ClientFile) -> Void = { [weak self] note in
-      self?.refused = []
       self?.actions.voice([note])
     }
     if notes.isRecording { return await notes.finish(onNote) }
@@ -225,12 +252,13 @@ import TheoremWire
         fileCount: Double(content.files.count), maxFiles: inputs.maxFiles.map { Int($0) })
     }
     guard hasRoom else {
-      refused = [
+      noRoom = [
         Client.AttachmentValidationIssue(
           code: .tooManyFiles, params: .init(maxFiles: inputs.maxFiles.map { Int($0) }))
       ]
       return
     }
+    noRoom = []
     if !content.voice.isEmpty { actions.voice([]) }
     await notes.start(accept: inputs.voice?.accept ?? [], with: recorder, onNote: onNote)
   }

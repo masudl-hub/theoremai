@@ -119,7 +119,7 @@ struct ComposerActivity: Hashable {
 /// in between is never said.
 struct HeldActivity: Equatable {
   /// The shortest time the pill says one thing before it says the next, in seconds.
-  static let hold: TimeInterval = 1
+  @MainActor static var hold: TimeInterval { shared(1_000) { try Client.workingHoldMs } / 1_000 }
 
   private(set) var shown: ComposerActivity
   private var since: Date
@@ -135,7 +135,7 @@ struct HeldActivity: Equatable {
   }
 
   /// How long until the pill can say `live`, in seconds.
-  func wait(for live: ComposerActivity, at now: Date) -> TimeInterval {
+  @MainActor func wait(for live: ComposerActivity, at now: Date) -> TimeInterval {
     live.doing == shown.doing ? 0 : max(0, Self.hold - now.timeIntervalSince(since))
   }
 
@@ -154,19 +154,21 @@ extension ComposerWorking {
     let elapsed = since.map { max(0, now.timeIntervalSince($0)) }
     let duration = elapsed.map { time in shared("") { try Client.liveDuration(time * 1_000) } }
     self.init(
-      text: Self.text(doing, duration: duration, tool: tools.last?.label ?? ""), doing: doing,
+      text: shared("") {
+        try Client.workingWords(
+          .init(doing: doing.shared, duration: duration, tool: tools.last?.label ?? ""))
+      }, doing: doing,
       elapsed: elapsed, duration: duration, tools: tools)
   }
 
-  @MainActor private static func text(_ doing: Doing, duration: String?, tool: String) -> String {
-    var values: JSONObject = [:]
-    if let duration { values["duration"] = .string(duration) }
-    if doing == .tool { values["tool"] = .string(tool) }
-    let isTimed = duration != nil
-    return switch doing {
-    case .thinking: words(isTimed ? .composerPillThinkingFor : .composerPillThinking, values)
-    case .tool: words(isTimed ? .composerPillToolFor : .composerPillTool, values)
-    case .other: words(isTimed ? .composerPillWorkingFor : .composerPillWorking, values)
+}
+
+extension ComposerWorking.Doing {
+  fileprivate var shared: Client.Doing {
+    switch self {
+    case .thinking: .thinking
+    case .tool: .tool
+    case .other: .other
     }
   }
 }

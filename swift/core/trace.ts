@@ -6,7 +6,7 @@
  */
 
 import type { TraceRecord } from '@theoremjs/agents';
-import { TRACE_ATTRIBUTE_GROUPS, TRACE_FIELDS, traceAttributeMeta } from '@theoremjs/agents';
+import { TRACE_ATTRIBUTE_GROUPS, TRACE_FIELDS } from '@theoremjs/agents';
 import {
   callTokens,
   checkMark,

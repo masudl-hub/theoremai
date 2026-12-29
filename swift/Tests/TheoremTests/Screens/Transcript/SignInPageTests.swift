@@ -1,15 +1,15 @@
 import Foundation
 import Testing
 
-@testable import TheoremUI
+@testable import Theorem
 
-@Suite struct SignInPageTests {
+@MainActor @Suite struct SignInPageTests {
   @Test(arguments: [
     "https://accounts.example/auth", "HTTPS://accounts.example/auth", "http://localhost:9000/auth",
     "http://127.0.0.1:9000/auth", "http://[::1]:9000/auth",
   ])
   func opens(_ address: String) throws {
-    #expect(try #require(URL(string: address)).isSignInPage)
+    #expect(try Client.signInPage(address) != nil)
   }
 
   /// Plain `http` can be read on its way, and another scheme opens another app.
@@ -19,6 +19,6 @@ import Testing
     "javascript:alert(1)", "file:///etc/hosts", "/auth",
   ])
   func staysClosed(_ address: String) throws {
-    #expect(!(try #require(URL(string: address)).isSignInPage))
+    #expect(try Client.signInPage(address) == nil)
   }
 }

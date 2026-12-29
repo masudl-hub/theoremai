@@ -86,7 +86,7 @@ public struct LiveCallTile: View {
   }
 
   private var controls: [LiveControl] {
-    LiveControlsShown(expand: onExpand != nil)
+    Client.LiveControlIdsHas(minimize: false, captions: false, expand: onExpand != nil)
       .ids(voice: call.state.voiceAvailable, video: false)
       .map { LiveControl(id: $0, view: AnyView(control($0))) }
   }
@@ -99,7 +99,7 @@ public struct LiveCallTile: View {
       if let onExpand {
         CallButton(icon: .expandCall, label: words(.liveExpand), action: onExpand)
       }
-    default: EmptyView()
+    case .video, .snapshot, .minimize, .captions: EmptyView()
     }
   }
 }

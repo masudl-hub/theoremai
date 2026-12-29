@@ -131,6 +131,7 @@
 "the keys and limits the app shows": [
 {"returns":{"queue":"enter","steer":"mod+enter","send_now":"mod+shift+enter","stash":"mod+shift+s"}},
 {"returns":["function","http","mcp","agent"]},
+{"returns":10},
 {"returns":100},
 {"returns":50},
 {"returns":4},

@@ -19,12 +19,7 @@ import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { isImeKeyEvent } from '@astryxdesign/core/utils';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  askUploadTakes,
-  attachmentIssueText,
-  type LabelOverrides,
-  labelText,
-} from '@theoremjs/agents';
+import { askUploadTakes, labelText } from '@theoremjs/agents';
 import type { RefText, UserPart, UserRef } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
@@ -64,7 +59,7 @@ import {
 } from 'react';
 import { stageComposerFiles } from '../client/composer-attachments.ts';
 import type { InkWaveLevels } from '../components/InkWaveform.tsx';
-import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
+import { useComposerVoice } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';
 import {
   AnotherDeviceCaptureDialog,
@@ -83,6 +78,16 @@ import {
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { ComposerMorph } from './ComposerMorph.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
+import {
+  type ComposerSaid,
+  composerMainButton,
+  composerPress,
+  composerSaid,
+  effortChoice,
+  modelChoice,
+  optionTitle,
+  type PickerChoice,
+} from './composer-rules.ts';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
 import type { ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
@@ -489,6 +494,11 @@ export function generationOptions(iface: ComposerProfileInterface, selectedModel
   return { models, efforts };
 }
 
+/** A choice as Astryx's selector takes it. */
+function pickerOption({ value, description }: PickerChoice) {
+  return { value, label: value, description };
+}
+
 function ModelSelector(props: {
   label: string;
   models: readonly ModelOption[];
@@ -507,11 +517,7 @@ function ModelSelector(props: {
       placement="above"
       isDisabled={props.isDisabled}
       value={props.value ?? ''}
-      options={props.models.map((m) => ({
-        value: m.id,
-        label: m.id,
-        description: m.label !== m.id ? m.label : undefined,
-      }))}
+      options={props.models.map((model) => pickerOption(modelChoice(model)))}
       onChange={props.onChange}
     />
   );
@@ -535,7 +541,7 @@ function EffortSelector(props: {
       placement="above"
       isDisabled={props.isDisabled}
       value={props.value ?? ''}
-      options={props.efforts.map((e) => ({ value: e.alias, label: e.alias, description: e.level }))}
+      options={props.efforts.map((effort) => pickerOption(effortChoice(effort)))}
       onChange={props.onChange}
     />
   );
@@ -548,12 +554,8 @@ function OptionSelectors(props: { choices?: OptionChoices; isDisabled: boolean }
     // why: Group title belongs in the open menu (section heading), not beside the
     // closed trigger — same chrome as Model/Effort. Descriptions stay Astryx
     // secondary + one-line ellipsis; wrap would blow the composer dropdown open.
-    const title = decl.label?.trim() || name;
-    const choices = decl.choices.map((choice) => ({
-      value: choice.value,
-      label: choice.value,
-      description: choice.description,
-    }));
+    const title = optionTitle(name, decl.label);
+    const choices = decl.choices.map(pickerOption);
     return (
       <ComposerSelector
         key={name}
@@ -622,27 +624,14 @@ function GenerationSelect(props: {
   );
 }
 
-function composerStatus(args: {
-  failure: ClientFailure | null;
-  held: ChatHold | null;
-  notice: ChatComposerStatus | null;
-  issues: readonly AttachmentValidationIssue[];
-  voiceFailure: VoiceFailure | null;
-  labels: LabelOverrides;
-}): ChatComposerStatus | undefined {
-  if (args.failure) return { type: 'error', message: args.failure.error };
-  // why: A hold says why nothing can send, so it shows before what a send would have refused.
-  if (args.held) return { type: 'warning', message: args.held.message };
-  // why: The host's notice is its own to clear; it sits behind a failure and a hold, which stop
-  // sends, and ahead of what one send refused.
-  if (args.notice) return args.notice;
-  const warning = [
-    ...args.issues.map((issue) => attachmentIssueText(issue, args.labels)),
-    args.voiceFailure?.error,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return warning ? { type: 'warning', message: warning } : undefined;
+/** The status Astryx draws for what the composer says. */
+function composerStatus(
+  said: ComposerSaid,
+  notice: ChatComposerStatus | null | undefined,
+): ChatComposerStatus | undefined {
+  if (said.from === 'notice') return notice ?? undefined;
+  if (said.from === 'nothing') return undefined;
+  return { type: said.from === 'failure' ? 'error' : 'warning', message: said.message };
 }
 
 type StagedFile = { file: File; index: number; preview?: string };
@@ -1322,16 +1311,20 @@ function useComposerParts(props: ChatComposerBarProps) {
     refText: props.refText,
     renderRef: props.renderRef,
   });
-  const onHeldSend =
-    props.held && actions.hasPayload && !voice.recording ? props.onHeldSubmit : undefined;
+  const press = composerPress({
+    ...actions,
+    isHeld: Boolean(props.held),
+    isRecording: voice.recording,
+  });
+  const onHeldSend = press === 'held' ? props.onHeldSubmit : undefined;
   const runPrimary = () => {
-    if (actions.primaryDisabled) {
+    if (press === 'nothing' || press === 'held') {
       onHeldSend?.();
       return;
     }
     // invariant: What is sent holds the refs the field holds now.
     refs.report();
-    if (actions.primary === 'stop') {
+    if (press === 'stop') {
       props.onStop();
       return;
     }
@@ -1350,10 +1343,17 @@ function useComposerParts(props: ChatComposerBarProps) {
   const placeholder = useComposerPlaceholder(props, isRecordingHere);
   // why: A hold whose words the person hid still stops sends, but must not cover the next problem.
   const saidHold = props.held && props.held !== props.hiddenHold ? props.held : null;
-  // why: A failure, a hold and the host's notice show ahead of these and are the host's to clear.
-  const isOwnProblemShown =
-    !(props.failure || saidHold || props.notice) &&
-    (stagingIssues.length > 0 || voice.failure !== null);
+  const said = composerSaid(
+    {
+      failure: props.failure?.error ?? null,
+      hold: saidHold?.message ?? null,
+      hasNotice: Boolean(props.notice),
+      issues: props.issues,
+      ownIssues: stagingIssues,
+      ownWords: voice.failure ? [voice.failure.error] : [],
+    },
+    iface.labels,
+  );
   return {
     ...actions,
     runPrimary,
@@ -1428,16 +1428,9 @@ function useComposerParts(props: ChatComposerBarProps) {
     ),
     /** What the app draws while the person records; none keeps the composer. */
     recorder,
-    status: composerStatus({
-      failure: props.failure,
-      held: saidHold,
-      notice: props.notice ?? null,
-      issues: [...props.issues, ...stagingIssues],
-      voiceFailure: voice.failure,
-      labels: iface.labels,
-    }),
+    status: composerStatus(said, props.notice),
     /** Clears the problems the composer keeps itself, while they are what the status says. */
-    dismissStatus: isOwnProblemShown
+    dismissStatus: said.canDismiss
       ? () => {
           clearStagingIssues();
           voice.setFailure(null);
@@ -1484,7 +1477,12 @@ function RowComposerBar({
 }) {
   // why: Stop lives on the working pill, so the button only sends; while a reply runs or a
   // step waits, a draft opens the send menu instead (Enter still queues).
-  const opensMenu = props.phase !== 'idle' && parts.menuActions.length > 0;
+  const button = composerMainButton({
+    ...parts,
+    layout: 'row',
+    phase: props.phase,
+    hasEmptyAction: props.emptyAction !== undefined,
+  });
   return (
     <ChatComposerRow
       isWorking={props.phase === 'streaming'}
@@ -1506,14 +1504,9 @@ function RowComposerBar({
       record={parts.record}
       recorder={parts.recorder}
       action={
-        props.emptyAction !== undefined &&
-        composerShowsEmptyAction({
-          hasPayload: parts.hasPayload,
-          primary: parts.primary,
-          opensMenu,
-        }) ? (
+        button.shows === 'empty' ? (
           props.emptyAction
-        ) : opensMenu ? (
+        ) : button.shows === 'menu' ? (
           <SendMenu
             actions={parts.menuActions}
             phase={props.phase}
@@ -1522,7 +1515,7 @@ function RowComposerBar({
           />
         ) : (
           <ComposerSendButton
-            isDisabled={parts.primaryDisabled || parts.primary === 'stop'}
+            isDisabled={button.isOff}
             onSend={parts.runPrimary}
             onDisabledPress={parts.onHeldSend}
           />
@@ -1546,6 +1539,12 @@ function StackedComposerBar({
   card: AskCard;
 }) {
   const isStopShown = parts.primary === 'stop';
+  const button = composerMainButton({
+    ...parts,
+    layout: 'stacked',
+    phase: props.phase,
+    hasEmptyAction: props.emptyAction !== undefined,
+  });
   const status = card?.status ?? parts.status;
   const hostStatus =
     status && props.renderStatus?.(status, card?.status ? undefined : parts.dismissStatus);
@@ -1586,17 +1585,12 @@ function StackedComposerBar({
       sendButton={
         card ? (
           card.primary
-        ) : props.emptyAction !== undefined &&
-          composerShowsEmptyAction({
-            hasPayload: parts.hasPayload,
-            primary: parts.primary,
-            opensMenu: false,
-          }) ? (
+        ) : button.shows === 'empty' ? (
           props.emptyAction
         ) : (
           <ComposerSendButton
-            isStopShown={isStopShown}
-            isDisabled={parts.primaryDisabled}
+            isStopShown={button.shows === 'stop'}
+            isDisabled={button.isOff}
             onSend={parts.runPrimary}
             onStop={props.onStop}
             onDisabledPress={parts.onHeldSend}

@@ -110,23 +110,17 @@ public typealias AskQuestionKind = Client.AskTakesSomethingElseKind
 
   /// Goes on, leaves the question to the model, or sends the card.
   func primary() {
-    switch action {
-    case .agentDecides:
-      change(shared(draft) { try Client.askDraftDecide(asked, draft: draft) })
-    case .next:
-      let id = question.questionId
-      let wrong = shared([]) { try Client.askDraftIssues(asked, draft: draft, questionId: id) }
-      guard wrong.isEmpty else {
-        invalid = [id]
-        return
-      }
-      go(to: draft.step + 1)
-    case .submit, .unknown:
-      let wrong = shared([]) { try Client.askDraftIssues(asked, draft: draft) }
-      if show(wrong) { return }
-      guard let sent = shared(nil, { try Client.askDraftSend(asked, draft: draft) }) else { return }
-      send(sent)
-    }
+    guard
+      let press = shared(
+        nil, { try Client.askCardPress(asked, draft: draft, invalid: invalid.sorted()) })
+    else { return }
+    stand(.init(draft: press.draft, invalid: press.invalid))
+    if let sent = press.send { send(sent) }
+  }
+
+  private func stand(_ next: Client.AskCardStand) {
+    invalid = Set(next.invalid)
+    if next.draft != draft { change(next.draft) }
   }
 
   private func send(_ sent: Client.AskSend) {
@@ -138,15 +132,10 @@ public typealias AskQuestionKind = Client.AskTakesSomethingElseKind
     }
   }
 
-  /// Goes to the first question whose answer is wrong. False when none is.
-  @discardableResult private func show(_ issues: [Client.AskIssue]) -> Bool {
-    let ids = Set(issues.compactMap(\.questionId))
-    guard let first = asked.card.questions.firstIndex(where: { ids.contains($0.questionId) }) else {
-      return false
-    }
-    go(to: first)
-    invalid = ids
-    return true
+  /// Goes to the first question whose answer is wrong.
+  private func show(_ issues: [Client.AskIssue]) {
+    let wrong = shared(nil) { try Client.askCardIssues(asked, draft: draft, issues: issues) }
+    if let wrong { stand(wrong) }
   }
 }
 

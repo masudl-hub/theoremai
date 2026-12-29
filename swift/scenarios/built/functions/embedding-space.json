@@ -46,5 +46,12 @@
 {"returns":[{"index":1,"score":1},{"index":2,"score":1},{"index":0,"score":0},{"index":3,"score":-1}]},
 {"returns":{"$number":"Infinity"}},
 {"returns":{"$number":"Infinity"}}
+],
+"queryMatches keeps the best matches that stand out": [
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[{"index":0,"closeness":0.9067240748893746}]},
+{"returns":[]}
 ]
 }

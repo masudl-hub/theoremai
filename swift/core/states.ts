@@ -10,6 +10,7 @@ import type { TraceRecord } from '@theoremjs/agents';
 import type { ProfileInterface } from '@theoremjs/agents/interface';
 import type { AnotherDeviceCaptureView } from '../../react/src/client/another-device-capture.ts';
 import type {
+  ChatHold,
   ChatState,
   ChatViewState,
   ClientFailure,
@@ -24,12 +25,20 @@ import type {
 import type { ComposerPickers } from './pickers.ts';
 import type { ChatRow } from './transcript.ts';
 
-export type ChatFields = Omit<ChatViewState, 'shownBlocks' | 'turnClock' | 'session'> &
+/** The app's hold on the chat's messages, as it stands. */
+export type ChatHeld = ChatHold & {
+  /** Goes up each time the hold keeps a message back, so its words can show again. */
+  count: number;
+};
+
+export type ChatFields = Omit<ChatViewState, 'shownBlocks' | 'turnClock' | 'session' | 'held'> &
   Pick<ChatState, 'draftText' | 'draftParts'> & {
     /** The number the app gave the draft it set last. A draft with an older number is out of date. */
     draftVersion: number;
     /** The transcript as a screen shows it: a row for each message, reply and divider. */
     rows: ChatRow[];
+    /** Why the chat sends nothing now; `null` when it can send. */
+    held: ChatHeld | null;
     /** What the composer lets the person pick: a model, its effort, and the profile's options. */
     pickers: ComposerPickers;
     /** Where the profile's interface stands. `live`: the profile is for calls, so this chat cannot run it. */

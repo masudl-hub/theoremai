@@ -213,13 +213,7 @@ private struct GeneratedGallery: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let items = files.map { file in
-      var item = file.item(at: addresses)
-      if file.isImage, file.isGenerated, file.description == nil {
-        item.label = words(.transcriptOpenGeneratedImage)
-      }
-      return item
-    }
+    let items = files.map { $0.item(at: addresses) }
     let shown = items.filter { $0.url != nil }
     VStack(alignment: .leading, spacing: theme.space(2)) {
       ForEach(Array(zip(files, items)), id: \.0.id) { file, item in
@@ -230,7 +224,7 @@ private struct GeneratedGallery: View {
           FileToken(item.fallback, detail: item.mimeType, icon: item.icon)
         } else {
           PictureCard(
-            item, maxWidth: Self.widest,
+            opener(item, of: file), maxWidth: Self.widest,
             placeholder: file.reference == nil
               ? .shape(ratio: ratio ?? 1, label: words(.transcriptGeneratingImage)) : .words,
             onOpen: show)
@@ -239,6 +233,15 @@ private struct GeneratedGallery: View {
     }
     .screenMediaViewer(shown, index: $open)
     .task(id: files) { await addresses?.find(files.compactMap(\.reference)) }
+  }
+
+  /// The card's button says what it opens. In the viewer the picture has only its name.
+  private func opener(_ item: MediaItem, of file: GalleryFile) -> MediaItem {
+    var item = item
+    if file.isGenerated, file.description == nil {
+      item.label = words(.transcriptOpenGeneratedImage)
+    }
+    return item
   }
 }
 

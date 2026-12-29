@@ -188,17 +188,15 @@ struct AskCardFace<Beside: View>: View {
 
   private func pick(_ press: SwiftUI.KeyPress) -> SwiftUI.KeyPress.Result {
     guard case .select(let question) = card.question, press.modifiers.isEmpty,
-      let place = Int(press.characters), place > 0, place <= question.options.count
+      let place = Int(press.characters), (1...9).contains(place), place <= question.options.count
     else { return .ignored }
     SelectField.toggle(question.options[place - 1].id, of: question, in: field(card.question))
     return .handled
   }
 
   private var primaryLabel: String {
-    switch card.action {
-    case .agentDecides: words(.askAgentDecides)
-    case .next: words(.askNext)
-    case .submit, .unknown: card.asked.card.submitLabel ?? words(.askSubmit)
+    shared(words(.askSubmit)) {
+      try Client.askPrimaryLabel(card.action, submitLabel: card.asked.card.submitLabel)
     }
   }
 

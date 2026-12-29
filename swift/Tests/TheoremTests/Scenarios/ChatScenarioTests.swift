@@ -90,6 +90,7 @@ import TheoremWire
   private var conversation: String?
   private var chat: ChatController!
   private var describes: Set<String> = []
+  private var heldBefore: Client.ChatHeld?
   private var listeners = 0
   /// All the web client's state, as its trace says it so far.
   private var state = JSONObject()
@@ -402,7 +403,11 @@ import TheoremWire
     var want = trace.object ?? [:]
     for key in ["gone", "heard", "again"] { want[key] = nil }
     want["state"] = .object(state)
-    var problems: [String] = []
+    var problems = holdProblems(from: trace, place)
+    if var held = shown["held"]?.object {
+      held["count"] = nil
+      shown["held"] = .object(held)
+    }
     if var results = want["results"]?.object {
       for key in describes {
         guard let result = results[key] else { continue }
@@ -414,6 +419,16 @@ import TheoremWire
     var got = try journal.changes(world.host, sendsWire: sendsWire).object ?? [:]
     got["state"] = .object(shown)
     return try problems + plain(.object(got)).differences(from: plain(.object(want)), place)
+  }
+
+  /// The web client gives a hold again as a new object. In Swift its count goes up.
+  private func holdProblems(from trace: JSONValue, _ place: String) -> [String] {
+    let held = chat.state.held
+    defer { heldBefore = held }
+    guard let held, let before = heldBefore, held.message == before.message else { return [] }
+    let isAgain = trace["again"]?.array?.contains("held") ?? false
+    return (held.count > before.count) == isAgain
+      ? [] : ["\(place).held was \(isAgain ? "not " : "")given again"]
   }
 
   private func profileDifferences(from result: JSONValue, _ place: String) throws -> [String] {

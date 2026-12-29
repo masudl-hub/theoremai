@@ -117,12 +117,12 @@ export function rankMatches(
   return Promise.resolve(ranked(query, documents));
 }
 
-/** A message's plain text: its words, with each ref as `refs` has it by id, else as its id. */
+/** A message's plain text: its words, with each ref as `refs` has it by `kind:id`, else as its id. */
 export function textOfParts(
   parts: readonly UserPart[],
   refs: Readonly<Record<string, string>>,
 ): string {
-  return plainText(parts, (ref) => refs[ref.id] ?? ref.id);
+  return plainText(parts, (ref) => refs[`${ref.kind}:${ref.id}`] ?? ref.id);
 }
 
 /** The words a profile may replace for the composer's pickers and for voice input that failed. */

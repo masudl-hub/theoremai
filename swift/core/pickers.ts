@@ -6,6 +6,12 @@
  */
 
 import {
+  effortChoice,
+  modelChoice,
+  optionTitle,
+  type PickerChoice,
+} from '../../react/src/ui/composer-rules.ts';
+import {
   effortSelectEnabled,
   interfaceEffortOptions,
   interfaceModelOptions,
@@ -14,7 +20,6 @@ import {
 } from '../../src/interface/mod.ts';
 import type { ChatState } from '../../web/src/client/index.ts';
 
-export type PickerChoice = { value: string; description?: string };
 /** One of the profile's options, with what is picked now. */
 export type OptionPicker = {
   name: string;
@@ -42,24 +47,16 @@ function pickers(
   if (!iface || iface.type === 'live') return NONE;
   const { selectedModel: model, selectedEffort: effort } = session;
   return {
-    models: modelSelectEnabled(iface)
-      ? interfaceModelOptions(iface).map(({ id, label }) => ({
-          value: id,
-          ...(label === id ? {} : { description: label }),
-        }))
-      : [],
+    models: modelSelectEnabled(iface) ? interfaceModelOptions(iface).map(modelChoice) : [],
     model: model ?? null,
     efforts:
       model && effortSelectEnabled(iface, model)
-        ? interfaceEffortOptions(iface, model).map(({ alias, level }) => ({
-            value: alias,
-            description: level,
-          }))
+        ? interfaceEffortOptions(iface, model).map(effortChoice)
         : [],
     effort: effort ?? null,
     options: Object.entries(options?.declared ?? {}).map(([name, { label, choices }]) => ({
       name,
-      title: label?.trim() || name,
+      title: optionTitle(name, label),
       choices: choices.map(({ value, description }) => ({
         value,
         ...(description === undefined ? {} : { description }),

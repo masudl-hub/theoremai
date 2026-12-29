@@ -193,6 +193,11 @@ export type TraceTimeKey = { key: keyof TraceTimeSplit; label: string; value: st
 /** A time chart in words: the whole time, the model's share of it, and its key. */
 export type TraceTimeText = { value: string; note?: string; parts: TraceTimeKey[] };
 
+/** The name of one part of the time. */
+export function traceTimeLabel(t: LabelText, key: keyof TraceTimeSplit): string {
+  return t(`@theorem.panel.trace.time.${key}`);
+}
+
 export function traceTimeText(
   t: LabelText,
   locale: string,
@@ -210,7 +215,7 @@ export function traceTimeText(
     }),
     parts: shares.map(({ key, ms, share, isSliver }) => ({
       key,
-      label: t(`@theorem.panel.trace.time.${key}`),
+      label: traceTimeLabel(t, key),
       // why: A sliver too thin to round up still says that it is there.
       value: traceLine(t, [
         workDuration(t, ms),

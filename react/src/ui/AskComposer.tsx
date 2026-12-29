@@ -38,11 +38,8 @@ import {
   askDraftAction,
   askDraftAnswer,
   askDraftClear,
-  askDraftDecide,
   askDraftGo,
-  askDraftIssues,
   askDraftQuestion,
-  askDraftSend,
   askDraftStart,
   askDraftUpload,
   askOwnWords,
@@ -60,6 +57,19 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  type AskCardStand,
+  type AskStep,
+  askCardIssues,
+  askCardPress,
+  askMarkPress,
+  askPrimaryLabel,
+  askRankMove,
+  askSelectPress,
+  askShares,
+  askSharesWith,
+  askStep,
+} from './ask-rules.ts';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
 import { videoPoster } from './video-poster.ts';
@@ -306,12 +316,7 @@ export function AskBack({ step, onBack, xstyle }: AskSlotProps) {
 
 export function AskPrimary({ asked, action, onPrimary, xstyle }: AskSlotProps) {
   const t = useLabels();
-  const label =
-    action === 'agent_decides'
-      ? t('@theorem.ask.agent_decides')
-      : action === 'next'
-        ? t('@theorem.ask.next')
-        : (asked.card.submitLabel ?? t('@theorem.ask.submit'));
+  const label = askPrimaryLabel(action, asked.card.submitLabel, t);
   return (
     <Button
       label={label}
@@ -380,11 +385,8 @@ function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select
 /** A select that takes `multiple`: check rows, each toggled by its digit key. */
 function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select'>) {
   const picked = answer?.mode === 'answered' ? answer.value : [];
-  // why: The answer reads in the card's order, whichever option the person picked first.
   const toggle = (id: string) => {
-    const value = question.options
-      .map((option) => option.id)
-      .filter((option) => picked.includes(option) !== (option === id));
+    const value = askSelectPress(question, picked, id);
     onAnswer(
       value.length ? { questionId: question.id, kind: 'select', mode: 'answered', value } : null,
     );
@@ -468,18 +470,16 @@ function ScaleField({ question, answer, onAnswer, xstyle }: AskFieldProps<'scale
   );
 }
 
-/** A − and + pair around `children`, moving a value by `step` inside `min` and `max`. */
+/** A − and + pair around `children`, each giving the value of its step. */
 function Stepper(props: {
-  value: number;
-  step: number;
-  min: number;
-  max: number;
+  less: AskStep;
+  more: AskStep;
   onChange: (value: number) => void;
   size: 'sm' | 'md';
   children: ReactNode;
 }) {
   const t = useLabels();
-  const { value, step, min, max } = props;
+  const { less, more } = props;
   return (
     <HStack gap={props.size === 'md' ? 6 : 2} align="center">
       <IconButton
@@ -488,8 +488,8 @@ function Stepper(props: {
         variant="secondary"
         size={props.size}
         data-ask-step={props.size}
-        isDisabled={value - step < min}
-        onClick={() => props.onChange(value - step)}
+        isDisabled={less.isOff}
+        onClick={() => props.onChange(less.value)}
       />
       {props.children}
       <IconButton
@@ -498,8 +498,8 @@ function Stepper(props: {
         variant="secondary"
         size={props.size}
         data-ask-step={props.size}
-        isDisabled={value + step > max}
-        onClick={() => props.onChange(value + step)}
+        isDisabled={more.isOff}
+        onClick={() => props.onChange(more.value)}
       />
     </HStack>
   );
@@ -509,16 +509,15 @@ function NumberField({ question, answer, onAnswer, invalid, xstyle }: AskFieldPr
   const t = useLabels();
   const value = answer?.mode === 'answered' ? answer.value : undefined;
   const start = askNumberStart(question);
+  // why: With no answer yet, − and + count from the number the empty field shows.
+  const from = { value: value ?? start, step: question.step, min: question.min, max: question.max };
   const set = (next: number) =>
     onAnswer({ questionId: question.id, kind: 'number', mode: 'answered', value: next });
   return (
     <VStack gap={2} align="center" xstyle={xstyle.field}>
-      {/* why: With no answer yet, − and + count from the number the empty field shows. */}
       <Stepper
-        value={value ?? start}
-        step={question.step}
-        min={question.min}
-        max={question.max}
+        less={askStep({ ...from, isMore: false })}
+        more={askStep({ ...from, isMore: true })}
         onChange={set}
         size="md"
       >
@@ -613,10 +612,8 @@ function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ran
   const reorderable = createReorderable<string | number>({
     isReorderable: (key) => key !== NOT_RANKED_LINE && (lined || ranked.includes(String(key))),
     onReorder: ({ key, to }) => {
-      const moved = order.filter((k) => k !== key);
-      moved.splice(to, 0, key);
-      const line = moved.indexOf(NOT_RANKED_LINE);
-      rank((line < 0 ? moved : moved.slice(0, line)).map(String));
+      const line = order.filter((one) => one !== key).indexOf(NOT_RANKED_LINE);
+      rank(askRankMove(ranked, String(key), line < 0 || to <= line ? to : null));
     },
   });
   const row = (id: string) => {
@@ -641,12 +638,17 @@ function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ran
             variant="ghost"
             size="sm"
             data-ask-remove=""
-            onClick={() => rank(ranked.filter((r) => r !== id))}
+            onClick={() => rank(askRankMove(ranked, id, null))}
           />
         }
       />
     ) : (
-      <ListItem key={id} {...shared} data-ask-fill="open" onClick={() => rank([...ranked, id])} />
+      <ListItem
+        key={id}
+        {...shared}
+        data-ask-fill="open"
+        onClick={() => rank(askRankMove(ranked, id, ranked.length))}
+      />
     );
   };
   return (
@@ -683,50 +685,38 @@ function AllocationField({
 }: AskFieldProps<'allocation'>) {
   const t = useLabels();
   const given = answer?.mode === 'answered' ? answer.value : {};
-  const placed = Object.values(given).reduce((sum, amount) => sum + amount, 0);
-  const boxes = question.total / question.step;
+  const shares = askShares(question, given);
+  const words = new Map(question.options.map((option) => [option.id, option]));
   const set = (id: string, amount: number) => {
-    const value = Object.fromEntries(
-      question.options.map((o) => [o.id, o.id === id ? amount : (given[o.id] ?? 0)]),
-    );
+    const value = askSharesWith(question, given, id, amount);
     onAnswer({ questionId: question.id, kind: 'allocation', mode: 'answered', value });
   };
   return (
     <VStack gap={3} xstyle={xstyle.field}>
       <HStack justify="between">
         <Note isWrong={invalid}>
-          {invalid
-            ? t('@theorem.ask.left', { left: question.total - placed })
-            : t('@theorem.ask.placed')}
+          {invalid ? t('@theorem.ask.left', { left: shares.left }) : t('@theorem.ask.placed')}
         </Note>
         <Text type="supporting" hasTabularNumbers>
-          {t('@theorem.ask.placed_of', { placed, total: question.total })}
+          {t('@theorem.ask.placed_of', { placed: shares.placed, total: question.total })}
         </Text>
       </HStack>
-      {question.options.map((option) => {
-        const amount = given[option.id] ?? 0;
-        const on = amount / question.step;
+      {shares.options.map(({ id, amount, filled, less, more }) => {
+        const option = words.get(id);
         return (
-          <VStack key={option.id} gap={2} xstyle={xstyle.option}>
+          <VStack key={id} gap={2} xstyle={xstyle.option}>
             <HStack justify="between" align="center" gap={3}>
-              <OptionWords label={option.label} description={option.description} />
-              <Stepper
-                value={amount}
-                step={question.step}
-                min={0}
-                max={amount + question.total - placed}
-                onChange={(next) => set(option.id, next)}
-                size="sm"
-              >
+              <OptionWords label={option?.label ?? id} description={option?.description} />
+              <Stepper less={less} more={more} onChange={(next) => set(id, next)} size="sm">
                 <Text type="supporting" hasTabularNumbers>
                   {amount}
                 </Text>
               </Stepper>
             </HStack>
             <HStack gap={1} aria-hidden="true">
-              {Array.from({ length: boxes }, (_, at) => ({
-                id: `${option.id}:${at}`,
-                on: at < on,
+              {Array.from({ length: shares.boxes }, (_, at) => ({
+                id: `${id}:${at}`,
+                on: at < filled,
               })).map((box) => (
                 <StackItem key={box.id} size="fill">
                   <span data-ask-box={box.on ? 'on' : 'off'} />
@@ -748,10 +738,7 @@ function ConstraintField({ question, answer, onAnswer, xstyle }: AskFieldProps<'
   const strength = (id: string): Strength | undefined =>
     marked.hard.includes(id) ? 'hard' : marked.soft.includes(id) ? 'soft' : undefined;
   const mark = (id: string, to: Strength) => {
-    const now = strength(id);
-    const hard = marked.hard.filter((h) => h !== id);
-    const soft = marked.soft.filter((s) => s !== id);
-    if (now !== to) (to === 'hard' ? hard : soft).push(id);
+    const { hard, soft } = askMarkPress(marked, id, to);
     onAnswer(
       hard.length + soft.length
         ? {
@@ -1022,27 +1009,20 @@ function askCardParts({
       draft: next ? askDraftAnswer(now.draft, next) : askDraftClear(now.draft, question.id),
       invalid: without(now.invalid, question.id),
     }));
-  /** Goes to the first question with an issue, and marks each; `false` when no question has one. */
-  const showIssues = (issues: readonly AskIssue[]): boolean => {
-    const wrong = new Set(issues.flatMap((issue) => issue.questionId ?? []));
-    const first = asked.card.questions.findIndex((q) => wrong.has(q.id));
-    if (first < 0) return false;
-    update((now) => ({ draft: askDraftGo(asked, now.draft, first), invalid: wrong }));
-    return true;
-  };
+  /** Takes the card to where the rules put it. */
+  const stand = ({ draft: next, invalid: wrong }: AskCardStand) => ({
+    draft: next,
+    invalid: new Set(wrong),
+  });
   const send = async (sent: AskSend) => {
-    showIssues((await onAnswer(sent)) ?? []);
+    const issues = (await onAnswer(sent)) ?? [];
+    if (!askCardIssues(asked, draft, issues)) return;
+    update((now) => stand(askCardIssues(asked, now.draft, issues) ?? { ...now, invalid: [] }));
   };
   const onPrimary = () => {
-    if (action === 'agent_decides')
-      return update((now) => ({ draft: askDraftDecide(asked, now.draft) }));
-    if (action === 'next') {
-      if (askDraftIssues(asked, draft, question.id).length) {
-        return update(() => ({ invalid: new Set([question.id]) }));
-      }
-      return update((now) => ({ draft: askDraftGo(asked, now.draft, now.draft.step + 1) }));
-    }
-    if (!showIssues(askDraftIssues(asked, draft))) void send(askDraftSend(asked, draft));
+    const { send: sent, ...next } = askCardPress(asked, draft, [...invalid]);
+    if (sent) void send(sent);
+    else update(() => stand(next));
   };
   const slot: AskSlotProps = {
     asked,

@@ -64,6 +64,8 @@ struct TranscriptRows: View, Equatable {
   var isLazy = false
   /// What the first line says of the messages before `rows`, while they load or once they did not.
   var earlier: EarlierLine?
+  /// Learns where each row lies, for a list that holds one in its place.
+  var places: RowPlaces?
   @Environment(\.theoremTheme) private var theme
 
   nonisolated static func == (one: Self, other: Self) -> Bool {
@@ -80,7 +82,9 @@ struct TranscriptRows: View, Equatable {
   }
 
   private var list: some View {
-    ForEach(entries) { TranscriptEntryView(entry: $0, kit: kit).equatable() }
+    ForEach(entries) {
+      TranscriptEntryView(entry: $0, kit: kit).equatable().placed($0.id, in: places)
+    }
   }
 
   // why: As one of the rows, the line comes and goes without moving what is on screen. Beside the

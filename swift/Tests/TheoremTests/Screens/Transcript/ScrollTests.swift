@@ -217,6 +217,49 @@ private struct BookView: View {
     #expect(book.loads == 1)
   }
 
+  /// The SwiftUI of macOS 15 leaves the row up to 65 points off as the page lands. This moves the
+  /// list as far, in the same way: with no person behind it.
+  @Test(arguments: [-65, -18, 18, 65, 2_000]) func aRowThatSlippedIsPutBack(_ slip: CGFloat)
+    async throws
+  {
+    let book = Book(said(40..<80))
+    book.earlier = .more
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    await rest(stage, 0.2)
+    let view = try scroller(stage)
+    scroll(view, to: 180, stage)
+    #expect(await reaches(stage) { book.loads == 1 })
+    await rest(stage, 0.1)
+    let start = try #require(top(stage, "Question 42"))
+    book.rows = said(0..<80)
+    stage.settle(0)
+    let landed = view.contentView.bounds.minY
+    #expect(landed > 2_000)
+    view.contentView.scroll(to: CGPoint(x: 0, y: landed + slip))
+    view.reflectScrolledClipView(view.contentView)
+    await rest(stage, 0.3)
+    let end = try #require(top(stage, "Question 42"))
+    #expect(abs(end - start) < 2, "moved \(end - start)")
+    let before = view.contentView.bounds.minY
+    step(view, by: -100)
+    await rest(stage, 0.1)
+    #expect(abs(view.contentView.bounds.minY - before - 100) < 2, "the person's scroll was undone")
+  }
+
+  @Test func theListMovingUnderItselfIsNotThePersonLeaving() {
+    var pager = EarlierPager()
+    func loads(at top: CGFloat, _ first: String = "a") -> Bool {
+      pager.shouldLoad(before: first, top: top, window: 700, earlier: .more)
+    }
+    #expect(!loads(at: 900))
+    #expect(loads(at: 580))
+    #expect(!loads(at: 746))
+    #expect(!loads(at: 465))
+    #expect(loads(at: 465, "b"))
+    #expect(!loads(at: 1_400, "b"))
+    #expect(loads(at: 465, "b"))
+  }
+
   @Test func aFailedPageWaitsForThePersonToAsk() async throws {
     let book = Book(said(0..<2))
     book.earlier = .more

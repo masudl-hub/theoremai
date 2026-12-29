@@ -92,19 +92,22 @@ private struct ScrollPlace: Equatable {
 struct EarlierPager {
   /// The first row that a page was already asked for.
   private var asked: String?
+  /// Older messages load once the first is this near to the top, in heights of the window.
+  static let reach: CGFloat = 1
   var isWaiting: Bool { asked != nil }
 
   /// Whether to load now. A page that brings no rows leaves the first one in reach, and asking again
   /// at once would never end, so it waits until the person scrolls away and back. A page that failed
   /// waits until the person asks for it.
-  mutating func shouldLoad(before first: String?, isNear: Bool, earlier: Client.ChatEarlier)
-    -> Bool
-  {
-    guard isNear else {
-      asked = nil
+  mutating func shouldLoad(
+    before first: String?, top: CGFloat, window: CGFloat, earlier: Client.ChatEarlier
+  ) -> Bool {
+    // why: The line for earlier messages comes in at a guessed height, which for a moment moves the
+    // list down by more than itself. Only a whole window further is the person's own scroll.
+    if top >= window * (Self.reach + 1) { asked = nil }
+    guard top < window * Self.reach, earlier == .more, let first, asked != first else {
       return false
     }
-    guard earlier == .more, let first, asked != first else { return false }
     asked = first
     return true
   }
@@ -117,7 +120,47 @@ struct EarlierPager {
   var place = ScrollPlace()
   var isChecking = false
   /// The first row and the earlier messages of now, for a check that began before they changed.
-  var top: (first: String?, earlier: Client.ChatEarlier) = (nil, .none_)
+  private(set) var top: (first: String?, earlier: Client.ChatEarlier) = (nil, .none_)
+  let rows = RowPlaces()
+  private var hold: RowHold?
+  private var isPuttingBack = false
+  /// Whether the person moves the list. Nil until the system says.
+  var isMoving: Bool? { didSet { if isMoving != false { hold = nil } } }
+
+  /// Takes what is at the top now. Where that changes, the row that the person reads is held.
+  func take(first: String?, earlier: Client.ChatEarlier) {
+    guard top != (first, earlier) else { return }
+    top = (first, earlier)
+    // why: A scroll sent to a list in motion would stop it, and in motion no one sees it slip.
+    let canHold = isMoving == false && !follower.isFollowing
+    hold = canHold ? rows.hold(top: place.top, window: place.window) : nil
+  }
+
+  func letGo() { hold = nil }
+
+  func goToEnd() {
+    letGo()
+    follower.goToEnd()
+  }
+
+  /// Puts the held row back where it was. The SwiftUI of iOS 18 and macOS 15 keeps a row's place
+  /// only roughly as rows come above it.
+  func putBack(_ reader: ScrollViewProxy, then redraw: @escaping () -> Void) {
+    guard hold != nil, !isPuttingBack else { return }
+    isPuttingBack = true
+    // why: The list and its rows tell their places one by one, and only all of them agree.
+    Task {
+      isPuttingBack = false
+      guard let key = hold?.key,
+        let anchor = hold?.anchor(for: rows.places[key], top: place.top, window: place.window)
+      else { return }
+      reader.scrollTo(key, anchor: anchor)
+      // why: The next time the list is drawn it goes to that place once more. If the person's own
+      // scroll were what draws it, that scroll would be undone.
+      await Task.yield()
+      redraw()
+    }
+  }
 }
 
 /// What the end of a transcript has to tell a person who cannot see it change.
@@ -172,6 +215,8 @@ struct ScrollingTranscript: View {
   /// A message came at the end while the person read further up.
   @State private var hasNew = false
   @State private var held: String?
+  /// How often the list put a row back. A change draws the list again.
+  @State private var putBacks = 0
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @Environment(\.drawsStill) private var isStill
@@ -179,8 +224,9 @@ struct ScrollingTranscript: View {
   nonisolated private static let space = "transcript window"
 
   var body: some View {
-    let _ = track.top = (rows.first?.key, earlier)
+    let _ = track.take(first: rows.first?.key, earlier: earlier)
     let _ = kit.calls.loadEarlier = loadEarlier
+    let _ = putBacks
     if isStill {
       content(isLazy: false)
     } else {
@@ -188,6 +234,7 @@ struct ScrollingTranscript: View {
         ScrollViewReader { reader in
           ScrollView {
             content(isLazy: true)
+              .coordinateSpace(name: RowPlaces.space)
               .onGeometryChange(for: ScrollPlace.self) { [height = window.size.height] list in
                 let frame = list.frame(in: .named(Self.space))
                 return ScrollPlace(top: -frame.minY, height: frame.height, window: height)
@@ -198,6 +245,13 @@ struct ScrollingTranscript: View {
           }
           .scrollPosition(id: place, anchor: .top)
           .modifier(OpensAtEnd())
+          .onScrollMotion { track.isMoving = $0 }
+          .onAppear {
+            track.rows.onChange = { [weak track] in
+              track?.putBack(reader) { putBacks += 1 }
+            }
+          }
+          .onDisappear { track.letGo() }
           .coordinateSpace(name: Self.space)
           .onChange(of: earlier) {
             checkTop()
@@ -230,16 +284,14 @@ struct ScrollingTranscript: View {
 
   private func content(isLazy: Bool) -> some View {
     TranscriptRows(
-      rows: rows, kit: kit, isLazy: isLazy, earlier: EarlierLine(earlier)
+      rows: rows, kit: kit, isLazy: isLazy, earlier: EarlierLine(earlier),
+      places: isLazy ? track.rows : nil
     )
     .equatable()
     .padding(.vertical, theme.space(4))
     .inReadingColumn()
     .padding(.horizontal, theme.space(3))
   }
-
-  /// Older messages load once the first is this near to the top, in heights of the window.
-  private static let reach: CGFloat = 1
 
   // why: The line can be above what is on screen, and one drawn again would say it again.
   private func sayFailure() {
@@ -262,7 +314,7 @@ struct ScrollingTranscript: View {
   private func loadIfNear() {
     guard track.place.window > 0 else { return }
     if track.pager.shouldLoad(
-      before: track.top.first, isNear: track.place.top < track.place.window * Self.reach,
+      before: track.top.first, top: track.place.top, window: track.place.window,
       earlier: track.top.earlier)
     {
       loadEarlier()
@@ -271,7 +323,8 @@ struct ScrollingTranscript: View {
 
   private func move(to place: ScrollPlace, _ reader: ScrollViewProxy) {
     track.place = place
-    if place.top < place.window * Self.reach || track.pager.isWaiting { checkTop() }
+    track.putBack(reader) { putBacks += 1 }
+    if place.top < place.window * EarlierPager.reach || track.pager.isWaiting { checkTop() }
     if track.follower.move(top: place.top, height: place.height, window: place.window) {
       reader.scrollTo(Self.end, anchor: .bottom)
     }
@@ -285,7 +338,7 @@ struct ScrollingTranscript: View {
     let label = words(
       hasNew ? .astryxChatLayoutNewMessages : .astryxChatLayoutScrollButtonScrollToBottom)
     return Button {
-      track.follower.goToEnd()
+      track.goToEnd()
       withAnimation(theme.motion.ease(theme.motion.fast, reduced: reducesMotion)) { isAway = false }
       withAnimation(reducesMotion ? nil : .easeOut(duration: 0.41)) {
         reader.scrollTo(Self.end, anchor: .bottom)

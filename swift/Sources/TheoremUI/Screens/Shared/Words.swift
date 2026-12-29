@@ -113,11 +113,23 @@ import TheoremWire
     return writer.localizedString(from: parts)
   }
   /// A day and a time, as `Sep 21, 2026 at 10:13 AM`.
-  static func dayAndTime(_ date: Date) -> String { writer(.medium, .short).string(from: date) }
+  static func dayAndTime(_ date: Date, in zone: TimeZone = .current) -> String {
+    writer(.medium, .short, in: zone).string(from: date)
+  }
   /// The whole of a moment, as `September 21, 2026 at 10:13:20 AM GMT+1`.
-  static func moment(_ date: Date) -> String {
-    let writer = writer(.none, .none)
+  static func moment(_ date: Date, in zone: TimeZone = .current) -> String {
+    let writer = writer(.none, .none, in: zone)
     writer.setLocalizedDateFormatFromTemplate("yMMMMdjmmssz")
+    // why: A browser writes the hour with no zero before it, and UTC by its name. Foundation takes
+    // the language's own two digits, and calls the zone GMT.
+    let isUTC = ["GMT", "UTC"].contains(zone.identifier)
+    writer.dateFormat = (writer.dateFormat ?? "").components(separatedBy: "'").enumerated().map {
+      index, part in
+      // Every second part is words that stand between quotes.
+      guard index.isMultiple(of: 2) else { return part }
+      let hour = part.replacing("HH", with: "H").replacing("hh", with: "h")
+      return isUTC ? hour.replacing("z", with: "'UTC'") : hour
+    }.joined(separator: "'")
     return writer.string(from: date)
   }
   /// A day as the wire writes it: `2026-09-21`.
@@ -132,7 +144,9 @@ import TheoremWire
         .locale(Locale(identifier: "en_US_POSIX")))
   }
   /// A time to the second, as `10:13:20 AM`.
-  static func time(_ date: Date) -> String { writer(.none, .medium).string(from: date) }
+  static func time(_ date: Date, in zone: TimeZone = .current) -> String {
+    writer(.none, .medium, in: zone).string(from: date)
+  }
   /// A date and time as a log writes them in every language: `2026-09-21 10:13:20`.
   static func logged(_ date: Date, in zone: TimeZone = .current) -> String {
     let writer = DateFormatter()

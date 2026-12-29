@@ -448,10 +448,12 @@ extension MarkdownBlock {
       String(repeating: ">", count: 3_000) + " end\n\n"
       + String(repeating: "- > ", count: 200) + "end\n\n"
       + (0..<60).map { String(repeating: "  ", count: $0) + "- item \($0)" }.joined(separator: "\n")
-    let start = ContinuousClock.now
+    // why: The drawing's own time. A busy computer makes the time on the clock longer.
+    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
     #expect(try Snapshot.draw("markdown-deep") { MarkdownView(source, labels: .test) }.hasInk)
     // As stacks inside stacks this took over 15 minutes on macOS 15.
-    #expect(ContinuousClock.now - start < .seconds(20))
+    let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+    #expect(seconds < 20)
   }
 
   /// A picture whose address could carry words of the chat waits for a tap.

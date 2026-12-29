@@ -15,6 +15,8 @@ extension HelperTests {
       512, 1_250, 1_350, 1_234.5, 1_234.5675, 12_345, 999_950, 1_250_000, 0.0000025, -2.5, -0.001,
     ]
     static let moments = [1_790_000_000_000.0, 1_767_225_599_000, 1_772_323_200_000]
+    /// One that is UTC, and others that put the moments at an early hour or on another day.
+    static let zones = ["UTC", "Europe/London", "Asia/Tokyo", "America/Los_Angeles", "Asia/Kolkata"]
     static let ages = [60.0, 119, 3_599, 3_600, 90_000, 2_592_000, 31_536_000, 70_000_000]
 
     @Test(arguments: languages) func readsAsTheBrowserDoes(_ language: String) throws {
@@ -65,17 +67,22 @@ extension HelperTests {
       for moment in Self.moments {
         let at = Date(timeIntervalSince1970: moment / 1_000)
         same("day", Formats.day(at), date("{dateStyle: 'medium', timeZone: 'UTC'}", moment))
-        same(
-          "dayAndTime", Formats.dayAndTime(at),
-          date("{dateStyle: 'medium', timeStyle: 'short'}", moment))
-        same("time", Formats.time(at), date("{timeStyle: 'medium'}", moment))
-        same(
-          "moment", Formats.moment(at),
-          date(
-            """
-            {year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
-            second: '2-digit', timeZoneName: 'short'}
-            """, moment))
+        for name in Self.zones {
+          let zone = try #require(TimeZone(identifier: name))
+          same(
+            "dayAndTime, \(name)", Formats.dayAndTime(at, in: zone),
+            date("{dateStyle: 'medium', timeStyle: 'short', timeZone: '\(name)'}", moment))
+          same(
+            "time, \(name)", Formats.time(at, in: zone),
+            date("{timeStyle: 'medium', timeZone: '\(name)'}", moment))
+          same(
+            "moment, \(name)", Formats.moment(at, in: zone),
+            date(
+              """
+              {year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+              second: '2-digit', timeZoneName: 'short', timeZone: '\(name)'}
+              """, moment))
+        }
         let day = web("new Date(\(moment)).toISOString().slice(0, 10)")
         same(
           "calendar day", CalendarDay.text(day),

@@ -376,7 +376,10 @@
       "why": "It eases a browser panel that opens or shuts. SwiftUI animates layout itself."
     },
     "react/src/ui/earlier-pages.ts": {
-      "swift": ["TheoremUI/Screens/Transcript/TheoremChatTranscript.swift"],
+      "swift": [
+        "TheoremUI/Screens/Transcript/RowHold.swift",
+        "TheoremUI/Screens/Transcript/TheoremChatTranscript.swift"
+      ],
       "differs": "Swift asks for earlier messages one screen before the top. The web waits for the top unless the app sets a distance."
     },
     "react/src/ui/embedding-space-gl.ts": {
@@ -728,7 +731,7 @@
     "swift/Sources/TheoremUI/Screens/Live/TheoremLive.swift": "e21e656499172b6f",
     "swift/Sources/TheoremUI/Screens/Shared/TheoremSurface.swift": "bc8ad72873c1775b",
     "swift/Sources/TheoremUI/Screens/Shared/ToolMedia.swift": "0c42a4bb08ff7023",
-    "swift/Sources/TheoremUI/Screens/Shared/Words.swift": "06fb511416f57326",
+    "swift/Sources/TheoremUI/Screens/Shared/Words.swift": "ab437ebd154d4827",
     "swift/Sources/TheoremUI/Screens/Trace/TraceGuardrails.swift": "1fe3037fa5793914",
     "swift/Sources/TheoremUI/Screens/Trace/TraceInspector.swift": "d0f7a59b3b5246eb",
     "swift/Sources/TheoremUI/Screens/Trace/TraceModel.swift": "c2fbd29403de934f",
@@ -743,14 +746,15 @@
     "swift/Sources/TheoremUI/Screens/Trace/TraceValues.swift": "799cb86864f1a311",
     "swift/Sources/TheoremUI/Screens/Trace/TraceWording.swift": "1415892d937f47b2",
     "swift/Sources/TheoremUI/Screens/Transcript/AskAnswers.swift": "b7fd86d6e3460138",
-    "swift/Sources/TheoremUI/Screens/Transcript/ChatTranscript.swift": "73bfa24370ef2a60",
+    "swift/Sources/TheoremUI/Screens/Transcript/ChatTranscript.swift": "f83a26e82ba4a15b",
     "swift/Sources/TheoremUI/Screens/Transcript/Kept.swift": "6e49673bebe5deea",
     "swift/Sources/TheoremUI/Screens/Transcript/MessageChrome.swift": "3530dad33d835042",
     "swift/Sources/TheoremUI/Screens/Transcript/ReplyRow.swift": "aa4437de21f824bb",
+    "swift/Sources/TheoremUI/Screens/Transcript/RowHold.swift": "13ae8480bf40fe4a",
     "swift/Sources/TheoremUI/Screens/Transcript/ShapedData.swift": "5f54b442a0a5af47",
     "swift/Sources/TheoremUI/Screens/Transcript/ShapedNode.swift": "240d49d095b8c156",
     "swift/Sources/TheoremUI/Screens/Transcript/SignInSheet.swift": "0b3cf04b0b46b5d1",
-    "swift/Sources/TheoremUI/Screens/Transcript/TheoremChatTranscript.swift": "f1bbee3561604bbf",
+    "swift/Sources/TheoremUI/Screens/Transcript/TheoremChatTranscript.swift": "91f0d87397cac026",
     "swift/Sources/TheoremUI/Screens/Transcript/ToolGateCard.swift": "6f09828810e61ffa",
     "swift/Sources/TheoremUI/Screens/Transcript/ToolMediaViews.swift": "637de3111cd086d2",
     "swift/Sources/TheoremUI/Screens/Transcript/ToolResult.swift": "e5ae7c2d9a0d57e5",

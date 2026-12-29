@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { TurnEvent } from '../../mod.ts';
-import type { ToolCall, TranscriptBlock } from '../../src/interface/mod.ts';
+import { type ToolCall, type TranscriptBlock, toolCallsOf } from '../../src/interface/mod.ts';
 import { readerOf } from '../../web/src/server/conversation-inbox.ts';
 import { readerBlocks } from '../../web/src/server/reader-blocks.ts';
 
@@ -100,6 +100,18 @@ const SAVED: { [K in TranscriptBlock['kind']]: (TranscriptBlock & { kind: K })[]
       description: 'SECRET',
       metadata: { note: 'SECRET' },
     },
+    // Files the app saved: one by reference, one whose reference is lost, one of a model with words.
+    {
+      id: 'b20',
+      kind: 'media',
+      mimeType: 'image/png',
+      uri: 'SECRET',
+      sent: true,
+      description: 'SECRET',
+      metadata: { note: 'SECRET' },
+    },
+    { id: 'b21', kind: 'media', mimeType: 'image/png', sent: true, description: 'SECRET' },
+    { id: 'b22', kind: 'media', mimeType: 'image/png', data: 'SECRET', metadata: { n: 'SECRET' } },
   ],
   grounding: [{ id: 'b11', kind: 'grounding', grounding: { searchHtml: 'SECRET' } }],
   citation: [
@@ -213,4 +225,60 @@ Deno.test("a tool's saved file is read as its call returned it", () => {
     ['tool'],
   );
   assertEquals(new Set(seen), new Set(['look']));
+});
+
+Deno.test("a tool's text file is still read when its call is on an older page", () => {
+  const file: TranscriptBlock = {
+    id: 'f1',
+    kind: 'media',
+    mimeType: 'text/csv',
+    data: 'YSxi',
+    fromTool: true,
+    sent: true,
+  };
+  assertEquals(read(undefined, [file]), [file]);
+});
+
+Deno.test("a saved step says what its call's progress said live", () => {
+  const { steps: _steps, ...call } = CALL;
+  const progress = (tool: Extract<TurnEvent, { type: 'tool' }>['tool']): TurnEvent => ({
+    type: 'tool',
+    tool: {
+      ...KEY,
+      operationId: 'op-1',
+      phase: 'progress',
+      at: 2,
+      data: { agent: KEY.name, event: { type: 'tool', tool } },
+    },
+  });
+  const dig = { name: 'dig', callId: 'c3' };
+  const events: TurnEvent[] = [
+    { type: 'tool', tool: { ...KEY, operationId: 'op-1', arguments: {} } },
+    progress({ ...dig, arguments: { q: 'SECRET' } }),
+    progress({ ...dig, phase: 'complete', at: 3, output: 'SECRET', activityPast: 'Dug' }),
+  ];
+  const rules: ((event: TurnEvent) => TurnEvent)[] = [
+    (event) => event,
+    masked,
+    // Progress held back, and progress with only its own data held back.
+    (event) =>
+      event.type === 'tool' && event.tool.phase === 'progress' ? { type: 'thinking' } : event,
+    (event) =>
+      event.type === 'tool' && event.tool.phase === 'progress'
+        ? { ...event, tool: { ...event.tool, data: null } }
+        : event,
+  ];
+  const kept = toolCallsOf(events)[0]?.steps;
+  assertEquals(kept?.length, 1);
+  const shown = rules.map((redact) => {
+    const forReader = readerOf({ clientEvents: { redact } });
+    const live = toolCallsOf(events.map(forReader))[0]?.steps ?? [];
+    const [block] = read(redact, [
+      { id: 's1', kind: 'tool', tool: { ...call, steps: kept ?? [] } },
+    ]);
+    const saved = block?.kind === 'tool' ? (block.tool.steps ?? []) : undefined;
+    assertEquals(saved, live);
+    return live.length;
+  });
+  assertEquals(shown, [1, 1, 0, 0]);
 });

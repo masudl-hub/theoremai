@@ -270,3 +270,52 @@ Deno.test('a saved background call reads as its live events did, and says nothin
     assertEquals(live[0]?.detached, { at: 1, readBack: '' });
   }
 });
+
+Deno.test("a failed call keeps its code and the person's wording, not what the model read", () => {
+  const failure = {
+    code: 'broke',
+    kind: 'internal',
+    message: 'relation "photos" does not exist',
+    error: 'That did not work.',
+    details: { table: 'photos' },
+  } as const;
+  const shown = {
+    code: 'broke',
+    kind: 'internal',
+    message: '',
+    error: 'That did not work.',
+  } as const;
+  const events: TurnEvent[] = [
+    tool({ name: CALL.name, callId: 'c1', arguments: {} }),
+    tool({
+      ...CALL,
+      phase: 'progress',
+      data: { agent: 'a', event: tool({ name: 'dig', callId: 'c2', arguments: {} }) },
+    }),
+    tool({
+      ...CALL,
+      phase: 'progress',
+      data: {
+        agent: 'a',
+        event: tool({ name: 'dig', callId: 'c2', phase: 'error', at: 2, failure }),
+      },
+    }),
+    tool({ ...CALL, phase: 'error', failure }),
+  ];
+  const failuresOf = (calls: ReturnType<typeof toolCallsOf>) =>
+    calls
+      .flatMap((call) => [call, ...(call.steps ?? [])])
+      .map(({ state }) => (state?.phase === 'error' ? state.failure : undefined));
+  const live = toolCallsOf(events.flatMap((event) => eventWithoutToolData(event) ?? []));
+  assertEquals(failuresOf(live), [shown, shown]);
+  const [call] = toolCallsOf(events);
+  assert(call);
+  const saved = blockWithoutToolData({ id: 'b1', kind: 'tool', tool: call });
+  assertEquals(saved?.kind === 'tool' && failuresOf([saved.tool]), [shown, shown]);
+  const found = blockWithoutToolData({
+    id: 'b2',
+    kind: 'tool-end',
+    tool: { ...call, steps: [], state: { ...CALL, setBy: 'host', phase: 'error', failure } },
+  });
+  assertEquals(found?.kind === 'tool-end' && failuresOf([found.tool]), [shown]);
+});

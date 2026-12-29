@@ -192,3 +192,26 @@ for (const [host, options] of [
     leave();
   });
 }
+
+Deno.test('a steer whose answer lands after its reply saved leaves the page on the newer conversation', async () => {
+  const late = await lateChat();
+  const leave = late.chat.subscribe(() => {});
+  const sent = late.chat.sendText('hello');
+  await late.answering.reached.open;
+  const steered = late.steer();
+  await late.steerSaved.open;
+  late.answering.goOn.free();
+  late.closing.goOn.free();
+  await sent;
+  assertEquals(late.shown('go north'), 1);
+  late.steerLands.free();
+  await steered;
+  await settled();
+  assert(late.ref() === late.refs.at(-1), 'the page goes back to an older conversation');
+  assertEquals(late.shown('go north'), 1, 'the steer leaves the page');
+  assertEquals(late.requests.length, 2);
+  await late.chat.sendText('and then?');
+  assertEquals(late.asked('go north'), [2, 3], 'the next message is asked without the steer');
+  assertEquals(late.shown('go north'), 1);
+  leave();
+});

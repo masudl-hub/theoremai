@@ -1257,7 +1257,8 @@ class Chat implements ChatController {
           saved.landsAs,
         ),
       });
-      this.#adopt(saved.conversation);
+      // why: The answer names the conversation as the steer found it. A chat that has moved on since, by its reply's save or to another conversation, stays where it is.
+      if (this.#conversation === target.conversation) this.#adopt(saved.conversation);
       // why: A run in flight reads the conversation once it ends, after this save. With none, the chat reads now, and wakes for the message.
       if (!this.#busy) await this.refresh();
     } catch (err) {

@@ -907,6 +907,8 @@ The inbox is named as follows:
 
 A steer can carry a card's `answers` in place of words. The server writes their words from the card the running reply asked, which it reads from that reply's lines in process memory until the reply's save holds it, and the `user-text` block keeps them typed.
 
+The answer to a steer names the conversation that the page sent it to. If the reply saved a newer one before the answer arrived, the page keeps the newer one.
+
 A page that has a conversation steers and stops by `{ conversation }`. The page's own turn also answers to its `turnId` while it runs, so a steer or stop that names only the turn reaches the same inbox. Both inboxes live in process memory, so a steer must reach the process that runs the reply. A message that waits when a stateless run ends is lost with the run, and the page sends it again. A steer with no reply running is refused with `session.turn_ended`.
 
 ### Stop a reply from any server

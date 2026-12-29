@@ -2,31 +2,44 @@ name: Swift
 
 on:
   push:
+    # The same branches as ci.yml: main and the release branches named for a version.
+    branches: [main, '[0-9]+.[0-9]+.[0-9]+']
     paths:
       - 'swift/**'
       - 'scripts/*swift*'
-      - 'web/src/client/**'
-      - 'react/src/client/**'
-      - 'react/src/ui/**'
+      - 'web/**'
+      - 'react/**'
       - 'tests/scenarios/**'
       - 'tests/real-server/**'
       - 'src/**'
+      - 'deno.json'
+      - 'deno.lock'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/swift.yml'
   pull_request:
     branches: [main]
     paths:
       - 'swift/**'
       - 'scripts/*swift*'
-      - 'web/src/client/**'
-      - 'react/src/client/**'
-      - 'react/src/ui/**'
+      - 'web/**'
+      - 'react/**'
       - 'tests/scenarios/**'
       - 'tests/real-server/**'
       - 'src/**'
+      - 'deno.json'
+      - 'deno.lock'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/swift.yml'
 
 permissions:
   contents: read
+
+# A newer push to the same ref cancels the run it replaces, as studio-browser.yml does.
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   swift:
@@ -51,6 +64,13 @@ jobs:
         run: |
           deno install
           npm ci
+          npm --prefix web ci
+          npm --prefix react ci
+
+      - name: Print the toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
 
       - name: Bundle the client core
         run: deno task swift:build

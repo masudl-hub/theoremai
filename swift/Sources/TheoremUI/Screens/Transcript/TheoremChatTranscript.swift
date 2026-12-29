@@ -124,6 +124,7 @@ struct EarlierPager {
   let rows = RowPlaces()
   private var hold: RowHold?
   private var isPuttingBack = false
+  private var holding: Task<Void, Never>?
   /// Whether the person moves the list. Nil until the system says.
   var isMoving: Bool? { didSet { if isMoving != false { hold = nil } } }
 
@@ -134,6 +135,17 @@ struct EarlierPager {
     // why: A scroll sent to a list in motion would stop it, and in motion no one sees it slip.
     let canHold = isMoving == false && !follower.isFollowing
     hold = canHold ? rows.hold(top: place.top, window: place.window) : nil
+    holding?.cancel()
+    guard hold != nil else { return }
+    // why: A second in short waits, not by the clock. The list settles on the main thread, and one
+    // that is busy for longer than that would leave the row where it slipped to.
+    holding = Task { [weak self] in
+      for _ in 0..<20 {
+        try? await Task.sleep(for: .milliseconds(50))
+        if Task.isCancelled { return }
+      }
+      self?.letGo()
+    }
   }
 
   func letGo() { hold = nil }

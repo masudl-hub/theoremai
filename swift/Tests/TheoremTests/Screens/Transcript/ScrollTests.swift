@@ -74,15 +74,31 @@ private struct BookView: View {
   }
 
   /// Lets tasks run too, which a view starts when what it draws changes.
-  private func rest(_ stage: Stage, _ seconds: Double) async {
+  private func rest(_ stage: Stage, _ seconds: Double, turns least: Int = 12) async {
     let end = Date().addingTimeInterval(seconds)
     var turns = 0
     // why: Other suites share the main thread, so time alone does not say that the tasks ran.
-    while Date() < end || turns < 12 {
+    while Date() < end || turns < least {
       try? await Task.sleep(for: .milliseconds(5))
       stage.settle(0.01)
       turns += 1
     }
+  }
+
+  /// Rests as `rest` does, and says when the row came to each place it had.
+  private func follow(_ label: String, _ stage: Stage, _ seconds: Double) async -> String {
+    let began = Date()
+    var (path, last, turns) = ([String](), CGFloat?.none, 0)
+    while Date() < began.addingTimeInterval(seconds) || turns < 12 {
+      await rest(stage, 0.01, turns: 1)
+      turns += 1
+      let now = top(stage, label)
+      guard now != last || path.isEmpty else { continue }
+      last = now
+      let time = Int(Date().timeIntervalSince(began) * 1_000)
+      path.append("\(now.map { "\($0)" } ?? "gone") at \(time) ms")
+    }
+    return path.joined(separator: ", ")
   }
 
   private func reaches(_ stage: Stage, _ isTrue: () -> Bool) async -> Bool {
@@ -208,20 +224,21 @@ private struct BookView: View {
     let start = try #require(top(stage, label))
     if landing != .failed { book.rows = said(0..<80) }
     book.earlier = landing == .last ? .none_ : .more
-    await rest(stage, 0.3)
+    let path = await follow(label, stage, 0.3)
     let landed = try #require(top(stage, label))
     // why: At the very top the line itself is on screen, so the rows close up as it goes.
     let gap: CGFloat = landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2
-    #expect(abs(landed - start) < gap, "moved \(landed - start)")
+    #expect(abs(landed - start) < gap, "moved \(landed - start) from \(start): \(path)")
     #expect(landing == .failed || view.contentView.bounds.minY > 2_000)
     #expect(book.loads == 1)
   }
 
   /// The SwiftUI of macOS 15 leaves the row up to 65 points off as the page lands. This moves the
-  /// list as far, in the same way: with no person behind it.
-  @Test(arguments: [-65, -18, 18, 65, 2_000]) func aRowThatSlippedIsPutBack(_ slip: CGFloat)
-    async throws
-  {
+  /// list as far, in the same way: with no person behind it. A `stall` is how long the main thread
+  /// is busy before the list can settle.
+  @Test(
+    arguments: [-65, -18, 18, 65, 2_000].map { (slip: $0, stall: 0) } + [(slip: 18, stall: 1.5)])
+  func aRowThatSlippedIsPutBack(_ slip: CGFloat, _ stall: Double) async throws {
     let book = Book(said(40..<80))
     book.earlier = .more
     let stage = Stage(width: 390, height: 700) { BookView(book: book) }
@@ -235,6 +252,7 @@ private struct BookView: View {
     stage.settle(0)
     let landed = view.contentView.bounds.minY
     #expect(landed > 2_000)
+    usleep(UInt32(stall * 1_000_000))
     view.contentView.scroll(to: CGPoint(x: 0, y: landed + slip))
     view.reflectScrolledClipView(view.contentView)
     await rest(stage, 0.3)

@@ -47,7 +47,11 @@ const textOf = (message) =>
     .replace(/<\/?user_data>/g, '')
     .trim();
 
-const said = (body) => body.messages.filter((message) => message.role === 'user').at(-1);
+/** Whether a message is the person's: a tool result's files follow it as a user message too, led by "Files from". */
+const isPersons = ({ role, content }) =>
+  role === 'user' && !(Array.isArray(content) && content[0]?.text?.startsWith('Files from '));
+
+const said = (body) => body.messages.filter(isPersons).at(-1);
 
 /** What the tool that ran after the person's last message answered. */
 function toolResult(body) {

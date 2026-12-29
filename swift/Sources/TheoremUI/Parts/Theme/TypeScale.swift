@@ -95,9 +95,9 @@ public struct TypeScale: Sendable, Hashable {
     code: TypeStyle(
       size: ThemeDefaults.desktopCodeSize, weight: ThemeDefaults.desktopCodeWeight,
       leading: ThemeDefaults.desktopCodeLeading, isCode: true),
-    /// No web token: a chart's axis words are set by the chart library's own defaults.
+    /// A chart's axis words. The web sets their size (11px, `TRACE_TICK_SIZE`), not their line height or weight.
     tick: TypeStyle(size: 11, leading: 1.3, relativeTo: .caption2),
-    /// No web token: a chart's headline number is set by the chart library's own defaults.
+    /// A chart's headline number. The web sets no size, line height or weight for it.
     figure: TypeStyle(size: 24, weight: .medium, leading: 1.25, relativeTo: .title2),
     headings: [
       TypeStyle(
@@ -120,8 +120,8 @@ public struct TypeScale: Sendable, Hashable {
         leading: ThemeDefaults.desktopHeading6Leading, relativeTo: .footnote),
     ])
 
-  /// The same steps on a phone's sizes. Where a phone's line height or size differs from the
-  /// web's, the value is written here by hand: see `tmp/theme-table.md` for each one.
+  /// The same steps on a phone's sizes. Where a phone's size or line height differs from the web's,
+  /// the value is written here by hand.
   public static let touch = TypeScale(
     body: TypeStyle(size: 17, leading: 1.38),
     large: TypeStyle(
@@ -133,9 +133,9 @@ public struct TypeScale: Sendable, Hashable {
       size: ThemeDefaults.phoneSupportingSize, weight: ThemeDefaults.phoneSupportingWeight,
       leading: 1.4, relativeTo: .footnote),
     code: TypeStyle(size: 14, weight: ThemeDefaults.phoneCodeWeight, leading: 1.4286, isCode: true),
-    /// No web token: a chart's axis words are set by the chart library's own defaults.
+    /// A chart's axis words. The web sets their size (11px, `TRACE_TICK_SIZE`), not their line height or weight.
     tick: TypeStyle(size: 11, leading: 1.3, relativeTo: .caption2),
-    /// No web token: a chart's headline number is set by the chart library's own defaults.
+    /// A chart's headline number. The web sets no size, line height or weight for it.
     figure: TypeStyle(size: 26, weight: .medium, leading: 1.25, relativeTo: .title2),
     headings: [
       TypeStyle(

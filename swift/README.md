@@ -315,6 +315,14 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 | `deno task swift-parity` | Compares what the web packages offer with `swift/parity.json` |
 | `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
 
-Run `swift test` in the `swift` folder for the tests of the package. `tests/scripts/gen-swift-theme.test.ts` fails when `Sources/TheoremUI/Parts/Theme/ThemeDefaults.swift` is stale, or when the web theme lacks a token that the generator maps. After you change the web theme, run `deno task swift-theme` from the repo root. The generated file holds only the values that equal the web theme today. The other values stay hand-written in the theme structs.
+Run `swift test` in the `swift` folder for the tests of the package.
+
+Two tests in `tests/scripts` check the theme against the web theme:
+
+- `gen-swift-theme.test.ts` fails when `ThemeDefaults.swift` is stale.
+  It also fails when the web theme lacks a token that the generator maps.
+- `swift-theme.test.ts` fails when a Swift colour, radius, shadow, duration or desktop text style differs from the web theme.
+
+After you change the web theme, run `deno task swift-theme` from the repo root. The generated file holds only the values that equal the web theme today. The other values stay hand-written in the theme structs.
 
 Before you change what the server sends, read [Keep installed apps working](old-app/README.md).

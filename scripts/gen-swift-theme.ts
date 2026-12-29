@@ -11,9 +11,10 @@
  *   gives the theme: spacing, easing and font weights.
  * - `react/src/ui/trace-patterns.tsx` holds the chart fills, which are not tokens.
  *
- * A name in `COLORS`, `SYNTAX`, `CHARTS` or `TYPE` is a Swift value that equals its web value. A
- * Swift value that differs from the web, or has no web token, is not listed: it stays written by
- * hand. A listed token that the web theme no longer has makes this script fail.
+ * Each mapped name in `COLOR_TOKENS`, `SYNTAX`, `CHARTS`, `RADIUS`, `SHADOWS`, `MOTION`, `TYPE`
+ * and the spacing unit is a Swift value that equals its web value. A Swift value that differs from
+ * the web, or has no web token, is not listed: it stays written by hand. A mapped token that the
+ * web theme no longer has makes this script fail.
  *
  *   deno task swift-theme
  *
@@ -208,10 +209,10 @@ function readWeb() {
 
 type Web = ReturnType<typeof readWeb>;
 
-/** A token's value, with every `var(...)` followed. Throws if the web theme has no such token. */
 /** The tokens that Astryx's base sheet sets and the web theme does not override. */
 const BASE_TOKENS = /^--(font|ease|spacing)-/;
 
+/** A token's value, with every `var(...)` followed. Throws if the web theme has no such token. */
 function token(web: Web, scope: Scope, name: string, depth = 0): string {
   const own = scope === 'phone' ? web.phone : web.desktop;
   const fromBase = BASE_TOKENS.test(name) ? web.base.get(name) : undefined;

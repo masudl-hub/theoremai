@@ -1,4 +1,5 @@
 import { Banner } from '@astryxdesign/core/Banner';
+import { useLocale } from '@astryxdesign/core/i18n';
 import type { DecisionJson } from '@theoremjs/agents';
 import {
   createDecisionTransport,
@@ -8,7 +9,7 @@ import {
   missingFields,
   sampleFromSchema,
 } from '@theoremjs/web/client';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from 'react';
 import {
   type DecisionImages,
   droppedImages,
@@ -24,11 +25,16 @@ import {
   RequestCard,
   ResponseColumn,
   RunBar,
-  useBytes,
 } from './ConsoleFrame.tsx';
+import {
+  type DecisionStanding,
+  type DecisionStateRead,
+  decisionStanding,
+  readDecisionState,
+} from './console-rules.ts';
 import { TheoremDecisionAnswers, type TheoremDecisionAnswersProps } from './DecisionAnswers.tsx';
 import { ImageDrop } from './DecisionImages.tsx';
-import { keyNamer, type LabelText } from './labels.ts';
+import { keyNamer } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
@@ -54,48 +60,11 @@ export type TheoremDecisionProps = ConsolePageProps & {
   questionText?: TheoremDecisionAnswersProps['questionText'];
 };
 
-type StateCheck =
-  | { ok: true; state: Exclude<DecisionJson, null>; bytes: number }
-  | {
-      ok: false;
-      reason: 'invalid_json' | 'null_state' | 'too_large';
-      bytes?: number;
-      state?: DecisionJson;
-    };
+type StateCheck = { read: DecisionStateRead; state?: DecisionJson };
 
-/** The field's text as the state a decision sends, measured the way the kernel measures it. */
-function checkState(text: string, maxBytes: number | undefined): StateCheck {
-  let state: DecisionJson;
-  try {
-    state = JSON.parse(text) as DecisionJson;
-  } catch {
-    return { ok: false, reason: 'invalid_json' };
-  }
-  if (state === null) return { ok: false, reason: 'null_state', state };
-  const bytes = new TextEncoder().encode(JSON.stringify(state)).byteLength;
-  if (maxBytes !== undefined && bytes > maxBytes)
-    return { ok: false, reason: 'too_large', bytes, state };
-  return { ok: true, state, bytes };
-}
-
-function stateNote(
-  t: LabelText,
-  check: StateCheck,
-  maxBytes: number | undefined,
-  bytes: (n: number) => string,
-): string | null {
-  if (!check.ok) {
-    if (check.reason === 'too_large')
-      return t('@theorem.decision.too_large', { limit: bytes(maxBytes ?? 0) });
-    return t(
-      check.reason === 'invalid_json'
-        ? '@theorem.decision.invalid_json'
-        : '@theorem.decision.null_state',
-    );
-  }
-  return maxBytes === undefined
-    ? null
-    : t('@theorem.decision.state_size', { size: bytes(check.bytes), limit: bytes(maxBytes) });
+function checkState(text: string): StateCheck {
+  const read = readDecisionState(text);
+  return read.kind === 'invalid' ? { read } : { read, state: JSON.parse(text) as DecisionJson };
 }
 
 type BodyProps = Omit<
@@ -116,9 +85,9 @@ function decisionPhase(decision: Decision): 'idle' | 'waiting' | 'settled' {
 }
 
 /** The state a decision is asked about, held as text, and the view it is edited in. */
-function useDecisionState(defaultState: string, maxStateBytes: DecisionInterface['maxStateBytes']) {
+function useDecisionState(defaultState: string) {
   const [text, setText] = useState(defaultState);
-  const check = checkState(text, maxStateBytes);
+  const check = checkState(text);
   const [view, setView] = useState<ConsoleView>(() =>
     check.state === undefined ? 'json' : 'fields',
   );
@@ -143,8 +112,7 @@ function DecisionRequest({
   iface,
   images,
   onImages,
-  note,
-  isReady,
+  standing,
   isRunning,
   onRun,
   onStop,
@@ -153,9 +121,8 @@ function DecisionRequest({
   built: ReturnType<typeof useBuildInput>;
   iface: DecisionInterface;
   images: DecisionImages;
-  onImages: (next: DecisionImages) => void;
-  note: string | null;
-  isReady: boolean;
+  onImages: ComponentProps<typeof StateImages>['value']['onImages'];
+  standing: DecisionStanding;
   isRunning: boolean;
   onRun: () => void;
   onStop: () => void;
@@ -192,7 +159,7 @@ function DecisionRequest({
         <JsonRequest
           label={t('@theorem.decision.state')}
           text={text}
-          isInvalid={!check.ok}
+          isInvalid={standing.isInvalid}
           onChange={setText}
         />
       )}
@@ -200,14 +167,14 @@ function DecisionRequest({
         <ImageDrop
           onImages={(dropped) => {
             const next = droppedImages(dropped, { images, host: iface.images, state: named });
-            onImages(next.images);
+            onImages(() => next.images);
             setText(JSON.stringify(next.state, null, 2));
           }}
         />
       ) : null}
       <RunBar
-        note={note}
-        isReady={isReady}
+        note={standing.note ?? null}
+        isReady={standing.isReady}
         isRunning={isRunning}
         runLabel={t('@theorem.decision.decide')}
         runningLabel={t('@theorem.decision.deciding')}
@@ -297,21 +264,22 @@ function DecisionBody({
   style,
 }: BodyProps) {
   const t = useLabels();
-  const bytes = useBytes();
-  const form = useDecisionState(defaultState, iface.maxStateBytes);
+  const locale = useLocale();
+  const form = useDecisionState(defaultState);
   const built = useBuildInput(iface.build?.input);
-  const { check } = form;
+  const { state, read } = form.check;
+  const standing = decisionStanding(t, locale, read, built.missing, iface.maxStateBytes);
   const [images, setImages] = useState<DecisionImages>(defaultImages ?? {});
   /** The images and state the answers were asked about, kept with them: later edits don't redraw them. */
   const [asked, setAsked] = useState<TheoremDecisionAnswersProps['asked']>();
   const inspector = useTraceInspector(iface, transport.traces, trace);
 
   const decide = () => {
-    if (!check.ok || built.missing.length > 0) return;
-    const sent = namedImages(images, check.state);
-    setAsked({ images: { ...iface.images, ...sent }, state: check.state });
+    if (!standing.isReady || state == null) return;
+    const sent = namedImages(images, state);
+    setAsked({ images: { ...iface.images, ...sent }, state });
     void decision.decide(
-      check.state,
+      state,
       Object.keys(sent).length > 0 ? sent : undefined,
       built.schema ? built.input : undefined,
     );
@@ -333,12 +301,7 @@ function DecisionBody({
         iface={iface}
         images={images}
         onImages={setImages}
-        note={
-          built.missing.length > 0
-            ? t('@theorem.host.missing', { fields: built.missing.join(', ') })
-            : stateNote(t, check, iface.maxStateBytes, bytes)
-        }
-        isReady={check.ok && built.missing.length === 0}
+        standing={standing}
         isRunning={decision.status === 'deciding'}
         onRun={decide}
         onStop={decision.cancel}

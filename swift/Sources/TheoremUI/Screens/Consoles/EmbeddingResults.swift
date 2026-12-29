@@ -3,7 +3,6 @@ import Theorem
 import TheoremWire
 
 /// How many matches are listed, best first. The space shows the same ones.
-private let mostMatches = 10
 /// The most that the space or the list stands.
 private let mostHeight: CGFloat = 460
 
@@ -146,19 +145,11 @@ private struct LandedSpace: View {
     guard let query else { return nil }
     return shared(nil) {
       guard let at = try Client.placeQuery(space, query: query) else { return nil }
-      let close = try closest()
+      let close = try Client.queryMatches(
+        matches.map { .init(index: $0.index, score: $0.score) })
       return SpaceQuery(
         position: SIMD3(at), matches: Set(close.map(\.index)),
         geometry: SpaceGeometry(try Client.queryGeometry(space, at: at, matches: close)))
-    }
-  }
-
-  /// The listed matches that stand out from all documents, each with how far it does: 0 at the
-  /// limit, and 1 for the same direction as the search.
-  private func closest() throws -> [Client.QueryMatch] {
-    let limit = try Client.outlierThreshold(matches.map(\.score))
-    return matches.prefix(mostMatches).filter { $0.score > limit }.map {
-      .init(index: $0.index, closeness: limit < 1 ? min(($0.score - limit) / (1 - limit), 1) : 1)
     }
   }
 }
@@ -332,7 +323,7 @@ struct EmbeddingMatches: View {
   @ViewBuilder private var found: some View {
     let name = DocumentNames(inputs: index.inputs, documents: documents)
     if let matches, let lead = matches.first {
-      let shown = Array(matches.prefix(mostMatches))
+      let shown = Array(matches.prefix(shared(10) { Int(try Client.matchesShown) }))
       VStack(alignment: .leading, spacing: theme.space(3)) {
         MatchesHeading(
           value: Formats.decimal(lead.score),

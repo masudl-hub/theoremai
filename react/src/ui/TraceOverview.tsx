@@ -6,13 +6,13 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { TRACE_FIELDS, traceAttributeMeta } from '@theoremjs/agents';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { isCallTrace, type TraceLatency, type TraceTurn } from '../client/trace-story.ts';
 import type { TraceTotals } from '../client/trace-view.ts';
 import { Icons } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
 import { TRACE_FAILED } from './trace-patterns.tsx';
+import { guardrailStat, type TraceStat, turnStats } from './trace-rules.ts';
 
 /** Width a chart draws at before it has measured its column: the panel's narrowest. */
 export const FIRST_WIDTH_PX = 280;
@@ -159,115 +159,31 @@ export function ChartStat({
   );
 }
 
-type Format = ReturnType<typeof useTraceFormat>;
-
-function FirstTextStat({ latency, format }: { latency: TraceLatency | undefined; format: Format }) {
-  if (latency?.firstTextMs === undefined) return null;
-  const { t } = format;
+function Stat({ stat }: { stat: TraceStat }) {
   return (
     <ChartStat
-      label={t('@theorem.panel.trace.firstText')}
-      value={format.duration(latency.firstTextMs)}
-      detail={[
-        latency.tokensPerSecond !== undefined &&
-          t('@theorem.panel.trace.rate', {
-            rate: format.number(Math.round(latency.tokensPerSecond)),
-          }),
-        latency.heldMs &&
-          t('@theorem.panel.trace.held', { duration: format.duration(latency.heldMs) }),
-      ]}
-    />
-  );
-}
-
-function CostStat({ totals, format }: { totals: TraceTotals; format: Format }) {
-  if (!totals.cost) return null;
-  return (
-    <ChartStat
-      label={traceAttributeMeta('theorem.usage.cost_usd')?.label ?? ''}
-      value={format.sum(totals.cost, format.usd)}
-    />
-  );
-}
-
-/** A token total as its card reads it: "–" when no call reported it. */
-function tokenSide(total: TraceTotals['input'], format: Format): string {
-  return total ? format.sum(total, format.number) : '–';
-}
-
-function TokensStat({ totals, format }: { totals: TraceTotals; format: Format }) {
-  const { input, output } = totals;
-  if (!input && !output) return null;
-  const all = [input, output].reduce((sum, total) => sum + (total?.value ?? 0), 0);
-  return (
-    <ChartStat
-      label={format.t('@theorem.panel.trace.tokens')}
-      value={format.number(all)}
-      detail={format.t('@theorem.panel.trace.tokens.detail', {
-        input: tokenSide(input, format),
-        output: tokenSide(output, format),
-      })}
-    />
-  );
-}
-
-function StepsStat({
-  totals,
-  tools,
-  format,
-}: {
-  totals: TraceTotals;
-  tools: number;
-  format: Format;
-}) {
-  const { t } = format;
-  // why: With no model, every step is a tool call the heading already counts.
-  if (totals.calls === 0 && totals.errors === 0) return null;
-  return (
-    <ChartStat
-      label={t('@theorem.panel.trace.steps')}
-      value={format.number(totals.calls + tools)}
-      detail={
-        totals.errors > 0 ? (
-          <span style={{ color: TRACE_FAILED }}>
-            {t('@theorem.panel.trace.failed', { count: totals.errors })}
+      label={stat.label}
+      value={stat.value}
+      detail={stat.lines.map((line) =>
+        stat.isFailed ? (
+          <span key={line} style={{ color: TRACE_FAILED }}>
+            {line}
           </span>
         ) : (
-          t('@theorem.panel.trace.steps.detail', { calls: totals.calls, tools })
-        )
-      }
-    />
-  );
-}
-
-function GuardrailsStat({
-  latency,
-  format,
-}: {
-  latency: TraceLatency | undefined;
-  format: Format;
-}) {
-  const guardrails = latency?.guardrails;
-  if (!guardrails) return null;
-  return (
-    <ChartStat
-      label={format.t('@theorem.panel.trace.guardrails')}
-      value={format.duration(guardrails.ms)}
-      detail={format.t('@theorem.panel.trace.guardrails.detail', {
-        checks: guardrails.checks,
-        flagged: guardrails.flagged,
-      })}
+          line
+        ),
+      )}
     />
   );
 }
 
 /** A turn's guardrail figures alone, as {@link TurnStats} lays them out. */
 export function GuardrailStats({ latency }: { latency: TraceLatency }) {
-  const format = useTraceFormat();
+  const { t } = useTraceFormat();
   if (!latency.guardrails) return null;
   return (
     <Grid columns={{ minWidth: 120, repeat: 'fit' }} gap={2}>
-      <GuardrailsStat latency={latency} format={format} />
+      <Stat stat={guardrailStat(t, latency.guardrails)} />
     </Grid>
   );
 }
@@ -285,15 +201,12 @@ export function TurnStats({
   tools: number;
   latency?: TraceLatency;
 }) {
-  const format = useTraceFormat();
+  const { t, locale } = useTraceFormat();
   return (
     <Grid columns={{ minWidth: 120, repeat: 'fit' }} gap={2}>
-      <ChartStat label={TRACE_FIELDS.duration.label} value={format.duration(totals.durationMs)} />
-      <FirstTextStat latency={latency} format={format} />
-      <CostStat totals={totals} format={format} />
-      <TokensStat totals={totals} format={format} />
-      <StepsStat totals={totals} tools={tools} format={format} />
-      <GuardrailsStat latency={latency} format={format} />
+      {turnStats(t, locale, totals, tools, latency).map((stat) => (
+        <Stat key={stat.key} stat={stat} />
+      ))}
     </Grid>
   );
 }

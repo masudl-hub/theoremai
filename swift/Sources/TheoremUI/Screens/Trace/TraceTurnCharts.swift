@@ -12,16 +12,6 @@ extension Client.TraceTimeShareKey {
     case .other, .unknown: .shade2
     }
   }
-
-  @MainActor fileprivate var name: String {
-    switch self {
-    case .model: words(.panelTraceTimeModel)
-    case .tools: words(.panelTraceTimeTools)
-    case .guardrails: words(.panelTraceTimeGuardrails)
-    case .hooks: words(.panelTraceTimeHooks)
-    case .other, .unknown: words(.panelTraceTimeOther)
-    }
-  }
 }
 
 extension Client.TraceTokenKey {
@@ -30,14 +20,6 @@ extension Client.TraceTokenKey {
     case .fresh, .unknown: .clear
     case .cached: .hatch
     case .output: .shade1
-    }
-  }
-
-  @MainActor fileprivate var name: String {
-    switch self {
-    case .fresh, .unknown: words(.panelTraceChartsInput)
-    case .cached: words(.panelTraceChartsCached)
-    case .output: words(.panelTraceChartsOutput)
     }
   }
 }
@@ -67,23 +49,8 @@ extension Client.TraceTimeSplit {
 }
 
 /// What every chart of the time says of its shares.
-@MainActor private struct TimeWords {
-  let shares: [Client.TraceTimeShare]
-
-  var total: String { Formats.duration(shares.reduce(0) { $0 + $1.ms }) }
-
-  var note: String? {
-    shares.first { $0.key == .model }.map {
-      words(.panelTraceChartsModelShare, ["share": .string(Formats.percent($0.share))])
-    }
-  }
-
-  static func value(_ share: Client.TraceTimeShare) -> String {
-    TraceWording.joined([
-      Formats.duration(share.ms),
-      share.isSliver ? "<\(Formats.percent(0.01))" : Formats.percent(share.share),
-    ])
-  }
+@MainActor private func timeText(_ shares: [Client.TraceTimeShare]) -> Client.TraceTimeText {
+  shared(Client.TraceTimeText(value: "", parts: [])) { try Client.traceTimeText(shares) }
 }
 
 /// Where a turn's time went, what each of its model calls read and wrote, and its slowest steps.
@@ -127,14 +94,14 @@ struct TraceTurnCharts: View {
   }
 
   private func make() -> Made {
-    let time = TimeWords(shares: turn.time)
+    let time = timeText(turn.time)
     return Made(
-      time: turn.time.map {
+      time: zip(turn.time, time.parts).map { share, part in
         ChartRow(
-          id: $0.key.rawValue, name: $0.key.name, value: $0.ms, fill: $0.key.fill,
-          detail: TimeWords.value($0), isDrawn: $0.isDrawn)
+          id: part.key.rawValue, name: part.label, value: share.ms, fill: part.key.fill,
+          detail: part.value, isDrawn: share.isDrawn)
       },
-      timeTotal: time.total, timeNote: time.note,
+      timeTotal: time.value, timeNote: time.note,
       calls: turn.calls.enumerated().map { index, call in
         TokensChart.column(
           id: call.spanId, index: index,
@@ -150,7 +117,7 @@ struct TraceTurnCharts: View {
   }
 
   private func name(of step: Client.TraceSlowStep) -> String {
-    step.call.map { words(.panelTraceChartsCall, ["index": .double($0)]) } ?? step.mark.name
+    shared(step.mark.name) { try Client.slowStepName(step.mark.name, call: step.call) }
   }
 }
 
@@ -188,17 +155,16 @@ struct TraceConversationCharts: View {
   }
 
   private func make() -> Made {
-    let time = TimeWords(shares: reading.time)
+    let time = timeText(reading.time)
     let titles = reading.turns.indices.map {
       words(
         reading.isCalls ? .panelTraceChartsHostCall : .panelTraceChartsTurn,
         ["index": .int($0 + 1)])
     }
     return Made(
-      timeTotal: time.total, timeNote: time.note,
-      parts: reading.time.map {
-        ChartPart(
-          id: $0.key.rawValue, name: $0.key.name, fill: $0.key.fill, value: TimeWords.value($0))
+      timeTotal: time.value, timeNote: time.note,
+      parts: time.parts.map {
+        ChartPart(id: $0.key.rawValue, name: $0.label, fill: $0.key.fill, value: $0.value)
       },
       times: reading.turns.enumerated().map { index, turn in
         ChartColumn(
@@ -221,15 +187,13 @@ private struct TokensChart: View {
   let onSelect: (String) -> Void
 
   var body: some View {
+    let text = shared(Client.TraceTokensText(value: "", parts: [])) {
+      try Client.traceTokensText(sums)
+    }
     ColumnChart(
-      title: title, value: Formats.number(sums.total),
-      note: sums.cachedShare.map {
-        words(.panelTraceChartsCachedShare, ["share": .string(Formats.percent($0))])
-      },
-      parts: sums.parts.map {
-        ChartPart(
-          id: $0.key.rawValue, name: $0.key.name, fill: $0.key.fill,
-          value: Formats.compact($0.value))
+      title: title, value: text.value, note: text.note,
+      parts: text.parts.map {
+        ChartPart(id: $0.key.rawValue, name: $0.label, fill: $0.key.fill, value: $0.value)
       },
       columns: columns, format: Formats.compact
     ) { onSelect($0.id) }
@@ -239,16 +203,11 @@ private struct TokensChart: View {
     id: String, index: Int, title: String, durationMs: Double, tokens: Client.TraceTokens,
     sums: Client.TraceTokenSums
   ) -> ChartColumn {
-    ChartColumn(
+    let tip = shared(Client.TraceTokensTip(detail: "", summary: "")) {
+      try Client.traceTokensTip(durationMs, tokens: tokens)
+    }
+    return ChartColumn(
       id: id, name: String(index + 1), values: sums.parts.map { tokens.value(of: $0.key) },
-      title: title,
-      detail: TraceWording.joined([Formats.duration(durationMs), tokens.cost.map(Formats.usd)]),
-      summary: words(
-        .panelTraceChartsTokens,
-        [
-          "cached": .string(Formats.number(tokens.cached)),
-          "fresh": .string(Formats.number(tokens.fresh)),
-          "output": .string(Formats.number(tokens.output)),
-        ]))
+      title: title, detail: tip.detail, summary: tip.summary)
   }
 }

@@ -259,19 +259,10 @@ private struct AddedFile: View {
   }
 }
 
-/// Where the embedded documents stand for a search.
-enum IndexStanding {
-  case fresh
-  /// The documents changed after they were embedded.
-  case stale
-  /// Another model embedded them, so no score between the two means anything.
-  case otherModel
-}
-
 /// What to search for: words and a file, or JSON, and a button that searches.
 struct EmbeddingQueryCard: View {
   let form: EmbeddingQueryForm
-  let index: IndexStanding
+  let index: Client.IndexState
   let isRunning: Bool
   let onRun: (Client.EmbeddingInput) -> Void
   let onStop: () -> Void
@@ -280,6 +271,9 @@ struct EmbeddingQueryCard: View {
 
   var body: some View {
     let label = words(.embeddingQuery)
+    let standing = shared(Client.RequestStanding(isReady: false)) {
+      try Client.searchStanding(index, issue: form.issue)
+    }
     RequestCard(title: label) {
       RequestFormPicker(
         Binding {
@@ -303,7 +297,7 @@ struct EmbeddingQueryCard: View {
       }
       // why: Two buttons cannot share a shortcut, so the card that is typed in has it.
       RunBar(
-        note: note, isReady: !form.wasTried || (form.issue == nil && index == .fresh),
+        note: form.wasTried ? standing.note : nil, isReady: !form.wasTried || standing.isReady,
         isRunning: isRunning, runLabel: words(.embeddingSearch),
         runningLabel: words(.embeddingSearching), stopLabel: words(.embeddingStop),
         hasShortcuts: focused == .query,
@@ -311,16 +305,6 @@ struct EmbeddingQueryCard: View {
         onStop: onStop)
     }
     .focusedValue(\.embeddingCard, .query)
-  }
-
-  private var note: String? {
-    guard form.wasTried else { return nil }
-    if let issue = form.issue { return issue }
-    return switch index {
-    case .fresh: nil
-    case .stale: words(.embeddingStale)
-    case .otherModel: words(.embeddingRemodelled)
-    }
   }
 
   private func fields(_ fields: Client.EmbeddingFields, label: String) -> some View {

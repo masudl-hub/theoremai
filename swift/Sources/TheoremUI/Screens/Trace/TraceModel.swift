@@ -78,7 +78,6 @@ import TheoremWire
   }
 
   func open(_ id: String) {
-    hold()
     openId = id
     ask(.span)
   }
@@ -89,7 +88,6 @@ import TheoremWire
   }
 
   func put(_ field: Client.TraceSearchField, _ filter: Client.TraceFilter, at id: UUID? = nil) {
-    hold()
     let made = Filter(id: id ?? UUID(), field: field, filter: filter)
     if let at = filters.firstIndex(where: { $0.id == made.id }) {
       filters[at] = made
@@ -114,12 +112,6 @@ import TheoremWire
     while let work { await work.value }
   }
 
-  // why: A lone turn opens by itself. Once the person has opened a step in it or searched it, a
-  // second turn that arrives must not take it away.
-  private func hold() {
-    if pickedId == nil { pickedId = turn?.id }
-  }
-
   private func ask(_ what: Due) {
     due.formUnion(what)
     guard work == nil else { return }
@@ -139,6 +131,8 @@ import TheoremWire
         let made = try await Client.traceReading(records, turnId: picked)
         if picked == pickedId || pickedId == nil, !records.isEmpty {
           reading = made
+          // why: A trace's only turn is open; the turn after it must not close it under the reader.
+          if made.turns.count == 1 { pickedId = made.turns[0].id }
           version += 1
           isRead = true
         }

@@ -24,7 +24,7 @@ struct TraceConversation<End: View>: View {
         end
       }
       VStack(spacing: theme.space(3)) {
-        TraceStats(words: reading.words, totals: reading.totals, tools: reading.tools)
+        TraceStats(totals: reading.totals, tools: reading.tools)
         TraceConversationCharts(reading: reading, version: model.version) { model.pick($0) }
       }
       TraceBlock(title: words(reading.isCalls ? .panelTraceCalls : .panelTraceTurns)) {
@@ -69,7 +69,7 @@ private struct TurnRow: View {
     } end: {
       TraceMeasure(
         durationMs: turn.totals.durationMs,
-        cost: turn.totals.cost.map { TraceWording.sum($0, Formats.usd) })
+        cost: turn.totals.cost.map { cost in shared("") { try Client.traceCostText(cost) } })
     }
   }
 
@@ -93,8 +93,7 @@ struct TraceTurn<End: View>: View {
       picker
       VStack(spacing: theme.space(3)) {
         if let summary {
-          TraceStats(
-            words: reading.words, totals: summary.totals, tools: turn.tools, latency: turn.latency)
+          TraceStats(totals: summary.totals, tools: turn.tools, latency: turn.latency)
         }
         TraceTurnCharts(turn: turn, version: model.version) { model.open($0) }
       }

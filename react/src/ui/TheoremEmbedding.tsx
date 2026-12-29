@@ -16,12 +16,13 @@ import {
   ConsoleSection,
   ResponseColumn,
 } from './ConsoleFrame.tsx';
+import { type IndexState, indexingLine, indexStanding } from './console-rules.ts';
 import {
   type EmbeddingDocument,
   EmbeddingDocuments,
   useEmbeddingDocuments,
 } from './EmbeddingDocuments.tsx';
-import { EmbeddingQuery, type IndexState, useEmbeddingQuery } from './EmbeddingQuery.tsx';
+import { EmbeddingQuery, useEmbeddingQuery } from './EmbeddingQuery.tsx';
 import { EmbeddingResults, IndexCard, type Pointing } from './EmbeddingResults.tsx';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
@@ -71,18 +72,6 @@ function sameInputs(a: readonly EmbeddingInput[], b: readonly EmbeddingInput[]):
   return a.length === b.length && a.every((input, at) => sameInput(input, b[at]));
 }
 
-/** Where the documents stand for the last query: embedded, changed since, or embedded by another model. */
-function indexStateOf(
-  indexed: { inputs: readonly EmbeddingInput[]; model: string } | null,
-  queried: { model: string } | null,
-  inputs: readonly EmbeddingInput[],
-): IndexState {
-  if (!indexed) return 'fresh';
-  // why: A query from another model than the index's is in another space; no score between them means anything.
-  if (queried && queried.model !== indexed.model) return 'model';
-  return sameInputs(indexed.inputs, inputs) ? 'fresh' : 'stale';
-}
-
 type IndexRunState = ReturnType<typeof useEmbeddingIndex>;
 
 function indexPhase(index: IndexRunState): 'idle' | 'indexing' | 'indexed' {
@@ -113,19 +102,8 @@ function embeddingResponse(
 /** The spinner while the documents embed, counting the requests once there is more than one. */
 function IndexingPane({ index }: { index: IndexRunState }) {
   const t = useLabels();
-  const { progress } = index;
   return (
-    <PaneLoading
-      label={
-        progress
-          ? t('@theorem.embedding.indexing_progress', {
-              done: Math.min(progress.done + 1, progress.total),
-              total: progress.total,
-            })
-          : t('@theorem.embedding.indexing')
-      }
-      since={index.startedAt}
-    />
+    <PaneLoading label={indexingLine(t, index.progress ?? undefined)} since={index.startedAt} />
   );
 }
 
@@ -135,7 +113,12 @@ function searchOf(
   search: BodyProps['search'],
   inputs: readonly EmbeddingInput[],
 ) {
-  const state = indexStateOf(index.result, search.result, inputs);
+  const indexed = index.result;
+  const state = indexStanding(
+    indexed !== null && sameInputs(indexed.inputs, inputs),
+    indexed?.model,
+    search.result?.model,
+  );
   if (state === 'model') return { state, searched: false, queried: null };
   return {
     state,

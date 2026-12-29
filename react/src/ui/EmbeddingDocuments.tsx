@@ -10,11 +10,10 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { attachmentIssueText, base64Bytes, type EmbeddingInput } from '@theoremjs/agents';
+import { base64Bytes, type EmbeddingInput } from '@theoremjs/agents';
 import type { EmbeddingInterface } from '@theoremjs/web/client';
 import {
   checkInputs,
-  type EmbeddingInputCheck,
   type EmbeddingMediaPart,
   type EmbeddingSplit,
   embeddingBatches,
@@ -25,6 +24,7 @@ import {
 } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type ConsoleView, JsonRequest, RequestCard, RunBar, useBytes } from './ConsoleFrame.tsx';
+import { inputIssue } from './console-rules.ts';
 import { Icons } from './icons.ts';
 import type { LabelText } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -46,23 +46,6 @@ const SPLITS: readonly { value: SplitChoice; icon: ReactNode }[] = [
   { value: 'commas', icon: <Icons.splitCommas size={16} /> },
   { value: 'custom', icon: <Icons.splitCustom size={16} /> },
 ];
-
-const REASON_LABELS = {
-  invalid_json: '@theorem.embedding.empty',
-  no_inputs: '@theorem.embedding.empty',
-  empty_input: '@theorem.embedding.empty',
-  text_off: '@theorem.embedding.text_off',
-} as const;
-
-/** What the check says is wrong, about the input it names. */
-export function inputIssue(t: LabelText, check: EmbeddingInputCheck, name: string): string | null {
-  if (check.ok) return null;
-  if (check.reason === 'attachments')
-    return `${name}: ${check.issues.map((issue) => attachmentIssueText(issue)).join(' ')}`;
-  if (check.reason === 'too_many_inputs')
-    return t('@theorem.embedding.too_many', { max: check.max });
-  return t(REASON_LABELS[check.reason], { name });
-}
 
 /**
  * The documents: pasted text split as chosen, then files and JSON, in that

@@ -3,6 +3,7 @@ import { CheckboxList, CheckboxListItem } from '@astryxdesign/core/CheckboxList'
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
+import { useLocale } from '@astryxdesign/core/i18n';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -24,6 +25,9 @@ import {
   isRow,
   type JsonSchema,
   json,
+  listValues,
+  listWords,
+  numberSeparators,
   type SchemaBranch,
   type SchemaControl,
   type SchemaField,
@@ -197,26 +201,30 @@ function TextField({
 }
 
 /** A list of words or numbers as tokens. */
-function WordsField({ field, value, onChange }: Edit & { field: SchemaField }) {
+function WordsField({
+  field,
+  areNumbers,
+  value,
+  onChange,
+}: Edit & { field: SchemaField; areNumbers?: boolean }) {
   const t = useLabels();
-  const words = Array.isArray(value) ? value : [];
+  const separators = numberSeparators(useLocale());
+  const held: unknown[] = Array.isArray(value) ? value : [];
   return (
     <Tokenizer
       {...common(field)}
-      value={words.map((word, index) => ({
-        id: `${String(index)}:${String(word)}`,
-        label: String(word),
-      }))}
+      value={listWords(held).map((label, index) => ({ id: `${String(index)}:${label}`, label }))}
       searchSource={NO_SUGGESTIONS}
       hasCreate
       debounceMs={0}
       placeholder={t('@theorem.decision.add_value')}
       onChange={(items) =>
         onChange(
-          items.map((item) =>
-            typeof words[0] === 'number' && Number.isFinite(Number(item.label))
-              ? Number(item.label)
-              : item.label,
+          listValues(
+            items.map((item) => item.label),
+            held,
+            separators,
+            areNumbers,
           ),
         )
       }
@@ -274,7 +282,12 @@ function BranchFields({
   onChange,
 }: Edit & { label: string; branches: SchemaBranch[]; isMenu: boolean }) {
   const nameOf = keyNamer(useLabels());
-  const chosen = chosenBranch(branches, value);
+  // why: An empty object cannot say which shape it is in, so the one whose only field was emptied is kept.
+  const [emptied, setEmptied] = useState<string>();
+  const isEmpty = isRow(value) && Object.keys(value).length === 0;
+  const chosen =
+    chosenBranch(branches, value) ??
+    (isEmpty ? branches.find((branch) => branch.label === emptied) : undefined);
   const pick = (next: string) => {
     const branch = branches.find((each) => each.label === next);
     if (branch && branch !== chosen) onChange(branchSample(branch));
@@ -290,7 +303,10 @@ function BranchFields({
   );
   if (!chosen) return picker;
   const body = branchField(chosen, nameOf);
-  const edit = (next: unknown) => onChange(inBranch(chosen, next));
+  const edit = (next: unknown) => {
+    setEmptied(chosen.label);
+    onChange(inBranch(chosen, next));
+  };
   const current = branchValue(chosen, value);
   return (
     <VStack gap={3}>
@@ -385,8 +401,8 @@ const CONTROLS: { [K in ControlKind]: (props: ControlProps<K>) => ReactNode } = 
       ))}
     </CheckboxList>
   ),
-  words: ({ field, value, onChange }) => (
-    <WordsField field={field} value={value} onChange={onChange} />
+  words: ({ field, control, value, onChange }) => (
+    <WordsField field={field} areNumbers={control.areNumbers} value={value} onChange={onChange} />
   ),
   rows: ({ field, control, value, onChange }) => (
     <RowsField field={field} item={control.item} value={value} onChange={onChange} />

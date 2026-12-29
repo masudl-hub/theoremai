@@ -62,9 +62,7 @@ import TheoremWire
   }
   /// A size, as `512B` or `1.5kB`: 1,024 bytes are one kilobyte, as on the web.
   static func bytes(_ count: Double) -> String {
-    let isSmall = count < 1024
-    return size(
-      isSmall ? count : count / 1024, isSmall ? .bytes : .kilobytes, width: .narrow, digits: 0...1)
+    shared("") { try Client.bytesText(count) }
   }
   /// Whole kilobytes, as `200 kB`.
   static func kilobytes(_ count: Double) -> String {

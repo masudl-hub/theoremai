@@ -205,19 +205,7 @@ export interface TraceReading {
   time: TraceTimeShare[];
   tokens: TraceTokenSums;
   open?: TraceTurnReading;
-  words: TraceWords;
 }
-
-/** The catalog's own words for the inspector's headings. */
-export interface TraceWords {
-  duration: string;
-  cost: string;
-}
-
-const WORDS: TraceWords = {
-  duration: TRACE_FIELDS.duration.label,
-  cost: traceAttributeMeta('theorem.usage.cost_usd')?.label ?? '',
-};
 
 function markOf(node: TraceNode): TraceMark {
   const cost = traceCost(node);
@@ -344,7 +332,6 @@ export function traceReading(
     time: traceTimeShares(turns.map((turn) => turn.split)),
     tokens: tokenSums(summaries.map((turn) => turn.tokens)),
     ...(open && { open: turnReading(open) }),
-    words: WORDS,
   });
 }
 

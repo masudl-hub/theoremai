@@ -4,7 +4,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Selector, SelectorOption } from '@astryxdesign/core/Selector';
-import { StatusDot, type StatusDotVariant } from '@astryxdesign/core/StatusDot';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
@@ -12,21 +12,17 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { HttpOptions, PageTools, TheoremHostCall } from '@theoremjs/web/client';
 import {
   createHostTransport,
-  type HostCallStatus,
   type HostInterface,
   type HostToolKind,
   type HostToolView,
   type HostTransport,
   hostCallFailure,
-  hostCallStatus,
   hostConsoleView,
   isRow,
   json,
   missingFields,
-  toolCallLabel,
 } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from 'react';
-import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { useTheoremHost } from '../hooks/use-theorem-host.ts';
 import { Arrive, Stream } from './arrive.tsx';
 import {
@@ -37,17 +33,15 @@ import {
   ResponseColumn,
   RunBar,
 } from './ConsoleFrame.tsx';
-import { Icons, type TheoremIconGlyph } from './icons.ts';
 import {
-  keyNamer,
-  type LabelText,
-  liveDuration,
-  type TheoremLabels,
-  type ToolLabelCase,
-  toolLabelText,
-  toolNameLabel,
-  workDuration,
-} from './labels.ts';
+  hostCallActivity,
+  hostCallStanding,
+  hostFinishedLine,
+  hostRequestStanding,
+  type RequestStanding,
+} from './console-rules.ts';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
+import { keyNamer, type LabelText, type TheoremLabels, type ToolLabelCase } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
@@ -118,32 +112,19 @@ export type TheoremHostProps = {
 /** Calls listed under the console before older ones drop off the page. */
 const MAX_EARLIER = 8;
 
-const STATUS_DOT: Readonly<Record<HostCallStatus, StatusDotVariant>> = {
-  running: 'accent',
-  background: 'accent',
-  gate: 'warning',
-  complete: 'success',
-  error: 'error',
-  cancel: 'neutral',
-};
-
-type RequestCheck =
-  | { ok: true; input: Record<string, unknown> }
-  | { ok: false; note: string; input?: Record<string, unknown> };
+type RequestCheck = RequestStanding & { input?: Record<string, unknown> };
 
 /** The request's text as the input a call sends, and what it still lacks. */
 function checkRequest(t: LabelText, tool: HostToolView, text: string): RequestCheck {
-  let input: unknown;
+  let read: unknown;
   try {
-    input = JSON.parse(text) as unknown;
+    read = JSON.parse(text) as unknown;
   } catch {
-    return { ok: false, note: t('@theorem.decision.invalid_json') };
+    return hostRequestStanding(t, false, []);
   }
-  if (!isRow(input)) return { ok: false, note: t('@theorem.decision.invalid_json') };
-  const missing = missingFields(tool.inputSchema, input, '', keyNamer(t));
-  if (missing.length > 0)
-    return { ok: false, note: t('@theorem.host.missing', { fields: missing.join(', ') }), input };
-  return { ok: true, input };
+  if (!isRow(read)) return hostRequestStanding(t, false, []);
+  const missing = missingFields(tool.inputSchema, read, '', keyNamer(t));
+  return { ...hostRequestStanding(t, true, missing), input: read };
 }
 
 /** The kind's icon. The same glyphs the studio uses for a tool's type. */
@@ -179,31 +160,6 @@ function ToolTokens({ tool }: { tool: HostToolView }) {
   );
 }
 
-/** The tool's activity while it runs, and its activityPast once it has finished, with the clock beside it. */
-function callActivity(
-  t: LabelText,
-  call: TheoremHostCall,
-  now: number,
-  labelCase: ToolLabelCase,
-): {
-  label: string;
-  duration: string | null;
-} {
-  const label = call.call
-    ? toolCallLabel(
-        call.call,
-        (name) => toolNameLabel(t, name),
-        (activity) => toolLabelText(activity, labelCase),
-      )
-    : toolNameLabel(t, call.name, call.name);
-  const duration = call.isRunning
-    ? liveDuration(t, now - call.startedAt)
-    : call.elapsedMs == null
-      ? null
-      : workDuration(t, call.elapsedMs);
-  return { label, duration };
-}
-
 /** The gate a call paused on, answered in place. */
 function CallGate({
   call,
@@ -233,18 +189,6 @@ function CallGate({
       onDecision={(action) => void onAnswer(call.id, { action })}
     />
   );
-}
-
-/** A call is settled once it failed, completed, or stopped running. */
-function callSettled(call: TheoremHostCall): boolean {
-  const state = call.call?.state;
-  return Boolean(hostCallFailure(call)) || state?.phase === 'complete' || !call.isRunning;
-}
-
-/** A running call with nothing else in the column fills the card, the way an empty trace does. */
-function responseFills(call: TheoremHostCall): boolean {
-  const state = call.call?.state;
-  return !callSettled(call) && state?.phase !== 'gate';
 }
 
 /** A settled call: its failure or its output, then the activity line once it has stopped. */
@@ -282,18 +226,18 @@ function CallOutcome({
   onAnswer: ReturnType<typeof useTheoremHost>['answer'];
 }) {
   const t = useLabels();
-  const now = useSecondTicker(call.isRunning);
-  const { label, duration } = callActivity(t, call, now, useToolLabelCase());
-  if (responseFills(call)) return <PaneLoading label={label} since={call.startedAt} />;
+  const label = hostCallActivity(t, call.name, call.call, useToolLabelCase());
+  const { isSettled, isWaiting } = hostCallStanding(t, call);
+  if (isWaiting) return <PaneLoading label={label} since={call.startedAt} />;
   const activity = (
     <Text size="sm" color="secondary">
-      {duration ? t('@theorem.host.finished', { activity: label, duration }) : label}
+      {hostFinishedLine(t, label, call.elapsedMs ?? undefined)}
     </Text>
   );
   return (
     <VStack gap={3}>
       <CallGate call={call} onAnswer={onAnswer} />
-      {callSettled(call) ? <CallSettled call={call} activity={activity} /> : null}
+      {isSettled ? <CallSettled call={call} activity={activity} /> : null}
     </VStack>
   );
 }
@@ -317,18 +261,12 @@ function EarlierCalls({
       </Text>
       <List hasDividers density="compact">
         {calls.slice(0, MAX_EARLIER).map((call) => {
-          const status = hostCallStatus(call);
+          const { tone, label } = hostCallStanding(t, call);
           return (
             <ListItem
               key={call.id}
               label={call.name}
-              startContent={
-                <StatusDot
-                  variant={STATUS_DOT[status]}
-                  label={t(`@theorem.host.status.${status}`)}
-                  isPulsing={call.isRunning}
-                />
-              }
+              startContent={<StatusDot variant={tone} label={label} isPulsing={call.isRunning} />}
               endContent={
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {time.format(call.startedAt)}
@@ -372,7 +310,7 @@ function ToolRequest({
   onStop,
 }: ToolRequestProps) {
   const t = useLabels();
-  const fieldsInput = 'input' in check ? check.input : undefined;
+  const fieldsInput = check.input;
   const showFields = view === 'fields' && fieldsInput !== undefined;
   return (
     <RequestCard
@@ -434,8 +372,8 @@ function ToolRequest({
         />
       )}
       <RunBar
-        note={check.ok ? t('@theorem.host.shortcut') : check.note}
-        isReady={check.ok}
+        note={check.note ?? t('@theorem.host.shortcut')}
+        isReady={check.isReady}
         isRunning={shown?.isRunning === true}
         runLabel={t('@theorem.host.run')}
         runningLabel={t('@theorem.host.running')}
@@ -467,7 +405,7 @@ function startCall(
   check: RequestCheck | null,
   shown: TheoremHostCall | null,
 ): string | null {
-  if (!tool || !check?.ok || shown?.isRunning) return null;
+  if (!tool || !check?.isReady || !check.input || shown?.isRunning) return null;
   return host.run(tool.name, check.input);
 }
 
@@ -527,8 +465,8 @@ function HostCalls({
  * children to choose a layout, and no calls yet has to count as none.
  */
 function hostResponse(
+  t: LabelText,
   columns: boolean,
-  label: string,
   shown: TheoremHostCall | null,
   earlier: readonly TheoremHostCall[],
   calls: ReactNode,
@@ -537,7 +475,10 @@ function hostResponse(
   const alone = earlier.length === 0;
   if (!shown && alone) return null;
   return (
-    <ResponseColumn label={label} fill={shown != null && responseFills(shown) && alone}>
+    <ResponseColumn
+      label={t('@theorem.host.response')}
+      fill={shown != null && hostCallStanding(t, shown).isWaiting && alone}
+    >
       {calls}
     </ResponseColumn>
   );
@@ -587,8 +528,8 @@ function HostBody({
         <EmptyState title={t('@theorem.host.no_tools')} />
       )}
       {hostResponse(
+        t,
         columns,
-        t('@theorem.host.response'),
         shown,
         earlier,
         <HostCalls shown={shown} earlier={earlier} onAnswer={host.answer} onPick={desk.pick} />,

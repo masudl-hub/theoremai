@@ -10,19 +10,10 @@ import {
 } from '@theoremjs/web/client';
 import { useState } from 'react';
 import { type ConsoleView, JsonRequest, RequestCard, RunBar, useBytes } from './ConsoleFrame.tsx';
-import {
-  EmbeddingFileDrop,
-  FileTile,
-  inputIssue,
-  type Rules,
-  TextBesideFile,
-} from './EmbeddingDocuments.tsx';
-import type { LabelText } from './labels.ts';
+import { type IndexState, inputIssue, searchStanding } from './console-rules.ts';
+import { EmbeddingFileDrop, FileTile, type Rules, TextBesideFile } from './EmbeddingDocuments.tsx';
 import { useLabels } from './labels-provider.tsx';
 import { textRows } from './StateFields.tsx';
-
-/** Where the embedded documents stand for a search: as embedded, or changed since. */
-export type IndexState = 'fresh' | 'stale' | 'model';
 
 /** The query, held as the JSON of the one input it sends, and the view it is edited in. */
 export function useEmbeddingQuery(defaultQuery: string, rules: Rules) {
@@ -43,8 +34,13 @@ export function useEmbeddingQuery(defaultQuery: string, rules: Rules) {
     issue,
     shown: fields === null ? ('json' as const) : view,
     setView,
-    setFields: (next: EmbeddingFields) => {
-      setJson(JSON.stringify(fieldsInput(next), null, 2));
+    /** Changes the fields as they stand now, so a file that took time to read keeps the words typed since. */
+    editFields: (change: Partial<EmbeddingFields>) => {
+      setJson((held) => {
+        const now = readEmbeddingInput(held);
+        const current = now === undefined ? null : inputFields(now);
+        return current ? JSON.stringify(fieldsInput({ ...current, ...change }), null, 2) : held;
+      });
     },
   };
 }
@@ -59,7 +55,7 @@ function QueryFile({
 }: {
   fields: EmbeddingFields;
   accept: readonly string[] | undefined;
-  onChange: (next: EmbeddingFields) => void;
+  onChange: (change: Partial<EmbeddingFields>) => void;
 }) {
   const t = useLabels();
   const bytes = useBytes();
@@ -72,7 +68,7 @@ function QueryFile({
         part={part}
         label={[part.mimeType, size].join(' · ')}
         onRemove={() => {
-          onChange({ ...fields, media: [] });
+          onChange({ media: [] });
         }}
       />
     );
@@ -86,7 +82,6 @@ function QueryFile({
       onFiles={async (files) => {
         const encoded = await encodeFiles(files);
         onChange({
-          ...fields,
           media: encoded.map(({ mimeType, data }) => ({
             type: 'media' as const,
             mimeType,
@@ -106,7 +101,7 @@ function QueryFields({
 }: {
   fields: EmbeddingFields;
   rules: Rules;
-  onChange: (next: EmbeddingFields) => void;
+  onChange: (change: Partial<EmbeddingFields>) => void;
 }) {
   const t = useLabels();
   const accept = rules.attachments?.accept;
@@ -118,27 +113,13 @@ function QueryFields({
       placeholder={t('@theorem.embedding.query_placeholder')}
       rows={textRows(fields.text, 2, 6)}
       onChange={(next) => {
-        onChange({ ...fields, text: next });
+        onChange({ text: next });
       }}
     />
   ) : null;
   const hasFile = fields.media.length > 0 || accept !== undefined;
   const file = hasFile ? <QueryFile fields={fields} accept={accept} onChange={onChange} /> : null;
   return <TextBesideFile text={text} file={file} />;
-}
-
-/** What stands between the query and a search, once someone has tried one. */
-function queryNote(
-  t: LabelText,
-  form: EmbeddingQueryForm,
-  index: IndexState,
-  tried: boolean,
-): string | null {
-  if (!tried) return null;
-  if (form.issue) return form.issue;
-  if (index === 'stale') return t('@theorem.embedding.stale');
-  if (index === 'model') return t('@theorem.embedding.remodelled');
-  return null;
 }
 
 /** The query card: its words and file, or its input as JSON, and Search. */
@@ -159,12 +140,12 @@ export function EmbeddingQuery({
 }) {
   const t = useLabels();
   const { input } = form;
-  const isReady = form.issue === null && index === 'fresh' && input !== undefined;
+  const standing = searchStanding(t, index, form.issue ?? undefined);
   // why: What blocks a search is said only once someone tries one, not before they have started.
   const [tried, setTried] = useState(false);
   const run = () => {
     setTried(true);
-    if (isReady) onRun(input);
+    if (standing.isReady && input !== undefined) onRun(input);
   };
   return (
     <RequestCard
@@ -176,7 +157,7 @@ export function EmbeddingQuery({
       onStop={isRunning ? onStop : undefined}
     >
       {form.shown === 'fields' && form.fields !== null ? (
-        <QueryFields fields={form.fields} rules={rules} onChange={form.setFields} />
+        <QueryFields fields={form.fields} rules={rules} onChange={form.editFields} />
       ) : (
         <JsonRequest
           label={t('@theorem.embedding.query')}
@@ -186,8 +167,8 @@ export function EmbeddingQuery({
         />
       )}
       <RunBar
-        note={queryNote(t, form, index, tried)}
-        isReady={isReady || !tried}
+        note={tried ? (standing.note ?? null) : null}
+        isReady={standing.isReady || !tried}
         isRunning={isRunning}
         runLabel={t('@theorem.embedding.search')}
         runningLabel={t('@theorem.embedding.searching')}

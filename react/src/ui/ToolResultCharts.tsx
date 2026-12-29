@@ -2,7 +2,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { type ResultChart, timeFormats, withUnit } from '@theoremjs/web/client';
+import { type ResultChart, withUnit } from '@theoremjs/web/client';
 import { useMemo } from 'react';
 import {
   Bar,
@@ -16,6 +16,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { type TimePoint, type TimeReading, timeReading } from './chart-rules.ts';
 import { ChartFrame, ChartTip, FIRST_WIDTH_PX } from './TraceOverview.tsx';
 import {
   ChartCard,
@@ -49,54 +50,55 @@ const BAR = {
 /** Each overlaid series, in the trace's order. */
 const SERIES_FILL: readonly TraceFill[] = ['clear', 'shade1', 'shade2'];
 
-type Formats = {
-  number: (value: number, unit?: string) => string;
-  tick: (text: string) => string;
-  when: (text: string) => string;
-};
-
-function useFormats(chart: ResultChart): Formats {
-  const locale = useLocale();
-  return useMemo(() => {
-    const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-    const number = (value: number, unit?: string) => withUnit(decimal.format(value), unit);
-    const dates = chart.kind === 'time' ? chart.rows.map((row) => String(row[chart.x])) : [];
-    const options = timeFormats(dates);
-    const tick = new Intl.DateTimeFormat(locale, options.tick);
-    const when = new Intl.DateTimeFormat(locale, options.when);
-    const read = (format: Intl.DateTimeFormat) => (text: string) => {
-      const at = Date.parse(text);
-      return Number.isNaN(at) ? text : format.format(at);
-    };
-    return { number, tick: read(tick), when: read(when) };
-  }, [chart, locale]);
-}
-
 type TimeChart = Extract<ResultChart, { kind: 'time' }>;
 type CategoryChart = Extract<ResultChart, { kind: 'category' }>;
 
-function TimeTip({
-  active,
-  payload,
-  label,
-  chart,
-  formats,
-}: TooltipContentProps & { chart: TimeChart; formats: Formats }) {
-  if (!active || !payload?.length) return null;
+/** A number of a chart: two decimals at most, with its unit. */
+function useNumber(): (value: number, unit?: string) => string {
+  const locale = useLocale();
+  return useMemo(() => {
+    const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+    return (value, unit) => withUnit(decimal.format(value), unit);
+  }, [locale]);
+}
+
+/** A time chart's rows as its reading takes them: dates, and each series' numbers. */
+function useTimeReading(chart: TimeChart): TimeReading | undefined {
+  const locale = useLocale();
+  return useMemo(
+    () =>
+      timeReading(
+        locale,
+        chart.rows.map((row) => String(row[chart.x])),
+        chart.series.map(({ key, unit }) => ({
+          ...(unit !== undefined && { unit }),
+          values: chart.rows.map((row) => {
+            const value = row[key];
+            return typeof value === 'number' ? value : null;
+          }),
+        })),
+      ),
+    [chart, locale],
+  );
+}
+
+function TimeTip({ active, payload, chart }: TooltipContentProps & { chart: TimeChart }) {
+  const number = useNumber();
+  const point = payload?.[0]?.payload as TimePoint | undefined;
+  if (!active || !point) return null;
+  const isMany = chart.series.length > 1;
   return (
     <ChartTip>
       <VStack gap={0}>
-        <Text weight="medium">{formats.when(String(label))}</Text>
+        <Text weight="medium">{point.when}</Text>
         {chart.series.map((series, index) => {
-          const value = payload.find((entry) => entry.dataKey === series.key)?.value;
+          const value = point.values[index];
           return typeof value === 'number' ? (
             <HStack key={series.key} gap={2} vAlign="center">
-              {chart.series.length > 1 ? (
-                <TraceSwatch fill={SERIES_FILL[index] ?? 'clear'} />
-              ) : null}
+              {isMany ? <TraceSwatch fill={SERIES_FILL[index] ?? 'clear'} /> : null}
               <Text type="supporting" hasTabularNumbers>
-                {chart.series.length > 1 ? `${series.label} ` : ''}
-                {formats.number(value, series.unit)}
+                {isMany ? `${series.label} ` : ''}
+                {number(value, series.unit)}
               </Text>
             </HStack>
           ) : null;
@@ -108,23 +110,12 @@ function TimeTip({
 
 /** One or more series over time: the first reading as the figure, the span of every reading as its note. */
 function TimeCard({ chart }: { chart: TimeChart }) {
-  const formats = useFormats(chart);
-  const [lead] = chart.series;
-  const values = chart.series.flatMap((series) =>
-    chart.rows
-      .map((row) => row[series.key])
-      .filter((value): value is number => typeof value === 'number'),
-  );
-  const first = lead
-    ? chart.rows
-        .map((row) => row[lead.key])
-        .find((value): value is number => typeof value === 'number')
-    : undefined;
-  if (!lead || first === undefined) return null;
-  const unit = lead.unit;
-  const range = `${formats.number(Math.min(...values))}–${formats.number(Math.max(...values), unit)}`;
+  const number = useNumber();
+  const reading = useTimeReading(chart);
+  if (!reading) return null;
+  const { points, ticks } = reading;
   return (
-    <ChartCard title={chart.title} value={formats.number(first, unit)} note={range}>
+    <ChartCard title={chart.title} value={reading.value} note={reading.note}>
       <ChartFrame>
         <ResponsiveContainer
           width="100%"
@@ -132,16 +123,20 @@ function TimeCard({ chart }: { chart: TimeChart }) {
           initialDimension={{ width: FIRST_WIDTH_PX, height: CHART_PX }}
         >
           <LineChart
-            data={chart.rows}
+            data={points}
             margin={{ top: 4, right: 4, bottom: 0, left: 0 }}
             accessibilityLayer={false}
           >
             <XAxis
-              dataKey={chart.x}
+              dataKey="at"
+              type="number"
+              scale="time"
+              domain={['dataMin', 'dataMax']}
+              ticks={ticks}
               tick={TRACE_TICK}
               tickLine={false}
               axisLine={false}
-              tickFormatter={formats.tick}
+              tickFormatter={(at: number) => points.find((point) => point.at === at)?.tick ?? ''}
               minTickGap={16}
             />
             <YAxis
@@ -150,10 +145,10 @@ function TimeCard({ chart }: { chart: TimeChart }) {
               axisLine={false}
               width={36}
               domain={['auto', 'auto']}
-              tickFormatter={(value: number) => formats.number(value)}
+              tickFormatter={(value: number) => number(value)}
             />
             <Tooltip
-              content={(props) => <TimeTip {...props} chart={chart} formats={formats} />}
+              content={(props) => <TimeTip {...props} chart={chart} />}
               cursor={{ stroke: 'var(--color-border-emphasized)' }}
               isAnimationActive={false}
             />
@@ -161,7 +156,7 @@ function TimeCard({ chart }: { chart: TimeChart }) {
               <Line
                 key={series.key}
                 type="monotone"
-                dataKey={series.key}
+                dataKey={(point: TimePoint) => point.values[index]}
                 stroke={traceFill(SERIES_FILL[index] ?? 'clear')}
                 strokeWidth={2}
                 dot={false}
@@ -191,12 +186,8 @@ function TimeCard({ chart }: { chart: TimeChart }) {
 
 type BarRow = CategoryChart['rows'][number] & { id: string };
 
-function BarTip({
-  active,
-  payload,
-  chart,
-  formats,
-}: TooltipContentProps & { chart: CategoryChart; formats: Formats }) {
+function BarTip({ active, payload, chart }: TooltipContentProps & { chart: CategoryChart }) {
+  const number = useNumber();
   const row = payload?.[0]?.payload as BarRow | undefined;
   if (!active || !row) return null;
   return (
@@ -204,7 +195,7 @@ function BarTip({
       <VStack gap={0}>
         <Text weight="medium">{row.label}</Text>
         <Text type="supporting" hasTabularNumbers>
-          {formats.number(row.value, chart.series.unit)}
+          {number(row.value, chart.series.unit)}
         </Text>
       </VStack>
     </ChartTip>
@@ -213,7 +204,7 @@ function BarTip({
 
 /** Rows ranked by one number, largest first, drawn like the trace's slowest steps. */
 function CategoryCard({ chart }: { chart: CategoryChart }) {
-  const formats = useFormats(chart);
+  const number = useNumber();
   const rows = useMemo<BarRow[]>(
     () => chart.rows.map((row, index) => ({ ...row, id: String(index) })),
     [chart],
@@ -222,11 +213,7 @@ function CategoryCard({ chart }: { chart: CategoryChart }) {
   if (!top) return null;
   const height = rows.length * BAR_ROW_PX;
   return (
-    <ChartCard
-      title={chart.title}
-      value={formats.number(top.value, chart.series.unit)}
-      note={top.label}
-    >
+    <ChartCard title={chart.title} value={number(top.value, chart.series.unit)} note={top.label}>
       <ChartFrame>
         <ResponsiveContainer
           width="100%"
@@ -255,7 +242,7 @@ function CategoryCard({ chart }: { chart: CategoryChart }) {
               }}
             />
             <Tooltip
-              content={(props) => <BarTip {...props} chart={chart} formats={formats} />}
+              content={(props) => <BarTip {...props} chart={chart} />}
               cursor={{ fill: 'var(--color-overlay-hover)', radius: TRACE_RADIUS }}
               isAnimationActive={false}
             />
@@ -266,7 +253,7 @@ function CategoryCard({ chart }: { chart: CategoryChart }) {
                 position: 'right',
                 fill: 'var(--color-text-secondary)',
                 fontSize: TRACE_TICK_SIZE,
-                formatter: (value) => formats.number(Number(value), chart.series.unit),
+                formatter: (value) => number(Number(value), chart.series.unit),
               }}
             >
               {rows.map((row, index) => (

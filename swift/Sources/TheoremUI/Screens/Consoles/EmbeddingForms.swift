@@ -107,16 +107,26 @@ extension Client.EmbeddingPart {
   let check = shared(Client.EmbeddingInputCheck?.none) {
     try Client.checkInputs(inputs, rules: rules)
   }
-  switch check {
-  case .request, .unknown, nil: return nil
-  case .tooManyInputs(let found): return words(.embeddingTooMany, ["max": .init(number: found.max)])
-  case .unreadable: return words(.embeddingEmpty, ["name": .string(name)])
-  case .refusedInput(let found):
-    return words(
-      found.reason == .textOff ? .embeddingTextOff : .embeddingEmpty, ["name": .string(name)])
-  case .attachments(let found):
-    let issues = found.issues.map { issue in shared("") { try Client.attachmentIssueText(issue) } }
-    return "\(name): \(issues.joined(separator: " "))"
+  guard let found = check?.withoutInputs else { return nil }
+  return shared(nil) { try Client.inputIssue(found, name: name) }
+}
+
+extension Client.EmbeddingInputCheck {
+  /// What is wrong, without the files it is wrong with, or nil when nothing is.
+  fileprivate var withoutInputs: Self? {
+    switch self {
+    case .request, .unknown: return nil
+    case .unreadable: return self
+    case .tooManyInputs(var found):
+      found.inputs = []
+      return .tooManyInputs(found)
+    case .refusedInput(var found):
+      found.inputs = []
+      return .refusedInput(found)
+    case .attachments(var found):
+      found.inputs = []
+      return .attachments(found)
+    }
   }
 }
 

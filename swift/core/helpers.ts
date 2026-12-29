@@ -17,10 +17,13 @@ import * as traceView from '../../react/src/client/trace-view.ts';
 import * as voiceLabel from '../../react/src/client/voice-label.ts';
 import * as anotherDeviceStatus from '../../react/src/ui/another-device-status.ts';
 import * as approvalHeading from '../../react/src/ui/approval-heading.ts';
+import * as chartRules from '../../react/src/ui/chart-rules.ts';
+import * as consoleRules from '../../react/src/ui/console-rules.ts';
 import * as detectedLanguage from '../../react/src/ui/detected-language.ts';
 import * as labels from '../../react/src/ui/labels.ts';
 import * as replyRows from '../../react/src/ui/reply-rows.ts';
 import * as toolMediaShown from '../../react/src/ui/tool-media-shown.ts';
+import * as traceRules from '../../react/src/ui/trace-rules.ts';
 import * as transcriptCalls from '../../react/src/ui/transcript-calls.ts';
 import * as copyText from '../../react/src/ui/transcript-copy-text.ts';
 import * as transcriptRows from '../../react/src/ui/transcript-rows.ts';
@@ -40,6 +43,9 @@ const NAMED: Readonly<Record<string, unknown>> = {
   ...copyText,
   ...anotherDeviceStatus,
   ...approvalHeading,
+  ...consoleRules,
+  ...traceRules,
+  ...chartRules,
   ...labels,
   ...imageOutput,
   ...voiceLabel,

@@ -6,7 +6,7 @@
  * @module
  */
 
-import { humanize, isRow, type KeyNamer } from './shaped-data.ts';
+import { humanize, isRow, json, type KeyNamer } from './shaped-data.ts';
 
 const asWorded: KeyNamer = (_, words) => words;
 
@@ -28,7 +28,7 @@ export type SchemaControl =
   | { kind: 'date' }
   | { kind: 'text'; isLong: boolean; type: 'text' | 'email' }
   | { kind: 'choices'; options: string[] }
-  | { kind: 'words' }
+  | { kind: 'words'; areNumbers?: true }
   | { kind: 'rows'; item: JsonSchema }
   | { kind: 'group'; schema: JsonSchema }
   | { kind: 'branches'; branches: SchemaBranch[]; isMenu: boolean }
@@ -261,8 +261,8 @@ function listControl(prop: JsonSchema): SchemaControl {
   const choices = enumOf(item);
   if (choices) return { kind: 'choices', options: choices };
   const itemKind = item ? kindOf(item) : 'unknown';
-  if (itemKind === 'string' || itemKind === 'number' || itemKind === 'integer')
-    return { kind: 'words' };
+  if (itemKind === 'string') return { kind: 'words' };
+  if (itemKind === 'number' || itemKind === 'integer') return { kind: 'words', areNumbers: true };
   if (item && itemKind === 'object') return { kind: 'rows', item };
   return { kind: 'json' };
 }
@@ -290,6 +290,77 @@ export function schemaControl(field: JsonSchema, nameOf = asWorded): SchemaContr
     default:
       return { kind: 'json' };
   }
+}
+
+/** What parts a number's whole from its fraction, and its thousands, where the person writes. */
+export type NumberSeparators = { decimal: string; grouping: string };
+
+/** The separators a locale writes numbers with. */
+export function numberSeparators(locale: string): NumberSeparators {
+  const parts = new Intl.NumberFormat(locale, { useGrouping: true }).formatToParts(-1234567.8);
+  const of = (type: Intl.NumberFormatPartTypes, other: string) =>
+    parts.find((part) => part.type === type)?.value ?? other;
+  return { decimal: of('decimal', '.'), grouping: of('group', ',') };
+}
+
+const DIGIT = /\p{Nd}/u;
+
+/** A digit of any script as 0 to 9. Each script's ten follow each other, from its zero. */
+function asciiDigit(digit: string): string {
+  const code = digit.codePointAt(0) ?? 0;
+  let before = 0;
+  while (DIGIT.test(String.fromCodePoint(code - before - 1))) before += 1;
+  return String(before % 10);
+}
+
+function isGrouped(text: string, grouping: string): boolean {
+  if (!grouping) return false;
+  const [first = '', ...rest] = text.replace(/^-/, '').split(grouping);
+  return (
+    rest.length > 0 &&
+    first.length >= 1 &&
+    first.length <= 3 &&
+    rest.every((group) => group.length === 3)
+  );
+}
+
+/** The number a person typed with these separators, or null while it is not one yet. */
+export function typedNumber(typed: string, separators: NumberSeparators): number | null {
+  const { decimal, grouping } = separators;
+  let text = typed
+    .replace(/[\s\p{Bidi_Control}]/gu, '')
+    .replace(/[−‐]/g, '-')
+    .replace(/\p{Nd}/gu, asciiDigit);
+  if (text.includes(decimal)) text = text.replaceAll(grouping, '').replaceAll(decimal, '.');
+  else if (isGrouped(text, grouping)) text = text.replaceAll(grouping, '');
+  // why: Many keyboards and pasted numbers have a point where the locale has a comma.
+  else text = text.replaceAll(',', '.');
+  if (!/^[-+.eE\d]+$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
+
+/** A list's entries as the words its field shows. */
+export function listWords(held: readonly unknown[]): string[] {
+  return held.map((entry) => (typeof entry === 'string' ? entry : json(entry)));
+}
+
+/**
+ * The list a field's words stand for. An entry that was no text keeps its value while its words
+ * are unchanged, and a list of numbers takes a new word as the number it is, where it is one.
+ */
+export function listValues(
+  words: readonly string[],
+  held: readonly unknown[],
+  separators: NumberSeparators,
+  areNumbers?: boolean,
+): unknown[] {
+  const kept = new Map<string, unknown>();
+  for (const entry of held) if (typeof entry !== 'string') kept.set(json(entry), entry);
+  return words.map((word) => {
+    if (kept.has(word)) return kept.get(word);
+    return areNumbers ? (typedNumber(word, separators) ?? word) : word;
+  });
 }
 
 function requiredOf(schema: JsonSchema): Set<string> {

@@ -252,13 +252,18 @@ export {
   chosenBranch,
   inBranch,
   type JsonSchema,
+  listValues,
+  listWords,
   missingFields,
+  type NumberSeparators,
+  numberSeparators,
   type SchemaBranch,
   type SchemaControl,
   type SchemaField,
   sampleFromSchema,
   schemaControl,
   schemaFields,
+  typedNumber,
   withField,
 } from './schema-fields.ts';
 export {
@@ -294,7 +299,9 @@ export type { QueryMatch } from './space-geometry.ts';
 export {
   DOT_FLOATS,
   FRAME_SLOT,
+  MATCHES_SHOWN,
   queryGeometry,
+  queryMatches,
   SEGMENT_FLOATS,
   type SpaceGeometry,
   spaceGeometry,

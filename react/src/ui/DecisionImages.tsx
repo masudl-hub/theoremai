@@ -1,6 +1,6 @@
 import { FileInput } from '@astryxdesign/core/FileInput';
 import type { DecisionAsset } from '@theoremjs/agents';
-import { useState } from 'react';
+import { useEffectEvent, useState } from 'react';
 import { type DecisionImages, IMAGE_ACCEPT, readImage } from '../client/decision-images.ts';
 import { useLabels } from './labels-provider.tsx';
 
@@ -45,6 +45,8 @@ export function ImageDrop({
 }) {
   const t = useLabels();
   const { read, status } = useImageReader();
+  // why: Reading a file takes time, and the state may be edited meanwhile.
+  const take = useEffectEvent(onImages);
   return (
     <FileInput
       label={t('@theorem.decision.add_image')}
@@ -58,7 +60,7 @@ export function ImageDrop({
       statusVariant="detached"
       onChange={(files) => {
         void read(files).then((images) => {
-          if (images.length > 0) onImages(images);
+          if (images.length > 0) take(images);
         });
       }}
     />

@@ -26,7 +26,6 @@ import {
   type HostToolView,
   rankMatches as ranked,
   type TheoremHostCall,
-  timeFormats,
   hostConsoleView as viewOf,
 } from '../../web/src/client/index.ts';
 
@@ -43,19 +42,6 @@ export function resultMeta(
 ): string {
   return metaLine(t, usd, { ...result, tokens: () => result.tokens });
 }
-
-/** How each date of a time chart reads: on its axis, and in full. */
-export function chartDates(dates: readonly string[], locale: string): ChartDate[] {
-  const options = timeFormats(dates);
-  const tick = new Intl.DateTimeFormat(locale, options.tick);
-  const when = new Intl.DateTimeFormat(locale, options.when);
-  return dates.map((text) => {
-    const date = new Date(text);
-    if (Number.isNaN(date.getTime())) return { tick: text, when: text };
-    return { tick: tick.format(date), when: when.format(date) };
-  });
-}
-export type ChartDate = { tick: string; when: string };
 
 /** What a host's console shows: the picked tool, its request, its call on show, and the calls before it. */
 export function hostConsoleView(args: {

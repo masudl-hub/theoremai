@@ -39,7 +39,8 @@ export function textRows(text: string, min: number, max: number): number {
 /** The images the state names, and how to change them; a field whose whole text names one shows it. */
 export const StateImages = createContext<{
   images: DecisionImages;
-  onImages: (next: DecisionImages) => void;
+  /** Changes the images as they stand now, so one that took time to read undoes nothing. */
+  onImages: (change: (held: DecisionImages) => DecisionImages) => void;
 }>({ images: {}, onImages: () => {} });
 
 /** A field that holds an image: the image, and a file input that replaces it. */
@@ -77,7 +78,7 @@ function ImageField({
           statusVariant="detached"
           onChange={(files) => {
             void read(files).then(([first]) => {
-              if (first) onImages({ ...images, [value]: first[1] });
+              if (first) onImages((held) => ({ ...held, [value]: first[1] }));
             });
           }}
         />

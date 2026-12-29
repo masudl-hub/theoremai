@@ -43,6 +43,15 @@ import TheoremWire
     #expect(model.turn == nil && model.openSpan == nil)
   }
 
+  @Test func aLoneTurnStaysOpenWhenAnotherArrives() async throws {
+    let records = try TraceFixtures.conversation(2)
+    let model = await model(Array(records.prefix(1)))
+    let first = try #require(model.turn?.id)
+    model.show(records)
+    await model.settled()
+    #expect(model.reading?.turns.count == 2 && model.turn?.id == first)
+  }
+
   @Test func recordsThatComeWhileOthersAreReadAreReadToo() async throws {
     let records = try TraceFixtures.conversation(3)
     let model = TraceModel()

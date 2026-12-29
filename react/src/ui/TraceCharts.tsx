@@ -30,6 +30,7 @@ import {
   type TraceTimeSplit,
   type TraceTurn,
   traceActor,
+  traceOutcome,
 } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
 import { type RankedBar, RankedBars } from './RankedBars.tsx';
@@ -45,6 +46,13 @@ import {
   TraceSwatch,
   traceFill,
 } from './trace-patterns.tsx';
+import {
+  slowStepName,
+  traceLine,
+  traceTimeText,
+  traceTokensText,
+  traceTokensTip,
+} from './trace-rules.ts';
 
 /** Height of each column chart's plot, in pixels. */
 const CHART_PX = 120;
@@ -134,27 +142,6 @@ function ShareBar({
   );
 }
 
-/** A share as a legend reads it; a sliver too thin to round up still says it is there. */
-function shareText({ share, isSliver }: TraceTimeShare, percent: (share: number) => string) {
-  return isSliver ? `<${percent(0.01)}` : percent(share);
-}
-
-function SplitLegend({ shares }: { shares: readonly TraceTimeShare[] }) {
-  const format = useTraceFormat();
-  const { t } = format;
-  return (
-    <Legend
-      items={shares.map((part) => ({
-        fill: SPLIT_FILL[part.key],
-        label: t(`@theorem.panel.trace.time.${part.key}`),
-        value: [format.duration(part.ms), shareText(part, format.percent)].join(
-          t('@theorem.panel.trace.separator'),
-        ),
-      }))}
-    />
-  );
-}
-
 /** A card of where time went: the total, the model's share of it, a plot, and each share. */
 function TimeCard({
   title,
@@ -165,20 +152,13 @@ function TimeCard({
   shares: readonly TraceTimeShare[];
   children: ReactNode;
 }) {
-  const format = useTraceFormat();
-  const { t } = format;
+  const { t, locale } = useTraceFormat();
   if (shares.length === 0) return null;
-  const model = shares.find((part) => part.key === 'model');
+  const { value, note, parts } = traceTimeText(t, locale, shares);
   return (
-    <ChartCard
-      title={title}
-      value={format.duration(shares.reduce((total, part) => total + part.ms, 0))}
-      note={
-        model && t('@theorem.panel.trace.charts.modelShare', { share: format.percent(model.share) })
-      }
-    >
+    <ChartCard title={title} value={value} note={note}>
       {children}
-      <SplitLegend shares={shares} />
+      <Legend items={parts.map((part) => ({ ...part, fill: SPLIT_FILL[part.key] }))} />
     </ChartCard>
   );
 }
@@ -207,26 +187,19 @@ type TokenRow = TraceTokens & {
 };
 
 function TokenTip({ active, payload }: TooltipContentProps) {
-  const format = useTraceFormat();
-  const { t } = format;
+  const { t, locale } = useTraceFormat();
   const row = payload?.[0]?.payload as TokenRow | undefined;
   if (!active || !row) return null;
+  const tip = traceTokensTip(t, locale, row.ms, row);
   return (
     <ChartTip>
       <VStack gap={0}>
         <Text weight="medium">{row.title}</Text>
         <Text type="supporting" hasTabularNumbers>
-          {[
-            format.duration(row.ms),
-            ...(row.cost === undefined ? [] : [format.usd(row.cost)]),
-          ].join(t('@theorem.panel.trace.separator'))}
+          {tip.detail}
         </Text>
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          {t('@theorem.panel.trace.charts.tokens', {
-            cached: format.number(row.cached),
-            fresh: format.number(row.fresh),
-            output: format.number(row.output),
-          })}
+          {tip.summary}
         </Text>
       </VStack>
     </ChartTip>
@@ -285,32 +258,19 @@ function Columns<Row extends { index: number; open: () => void }>({
 
 /** Tokens stacked new, cached, and written per row: the total, the columns, and each series' sum. */
 function TokensCard({ title, rows }: { title: string; rows: readonly TokenRow[] }) {
-  const format = useTraceFormat();
-  const { t } = format;
-  const { total, cachedShare, parts } = tokenSums(rows);
-  if (total === 0) return null;
-  const labels = { fresh: 'input', cached: 'cached', output: 'output' } as const;
+  const { t, locale } = useTraceFormat();
+  const sums = tokenSums(rows);
+  if (sums.total === 0) return null;
+  const { value, note, parts } = traceTokensText(t, locale, sums);
   return (
-    <ChartCard
-      title={title}
-      value={format.number(total)}
-      {...(cachedShare !== undefined && {
-        note: t('@theorem.panel.trace.charts.cachedShare', { share: format.percent(cachedShare) }),
-      })}
-    >
+    <ChartCard title={title} value={value} note={note}>
       <Columns
         rows={rows}
         keys={parts.map((part) => part.key)}
         fills={TOKEN_FILL}
         tip={(props) => <TokenTip {...props} />}
       />
-      <Legend
-        items={parts.map(({ key, value }) => ({
-          fill: TOKEN_FILL[key],
-          label: t(`@theorem.panel.trace.charts.${labels[key]}`),
-          value: format.compact(value),
-        }))}
-      />
+      <Legend items={parts.map((part) => ({ ...part, fill: TOKEN_FILL[part.key] }))} />
     </ChartCard>
   );
 }
@@ -341,11 +301,9 @@ function SlowestCard({ root, onSelect }: { root: TraceNode; onSelect: (node: Tra
         node,
         bar: {
           id: node.id,
-          name:
-            call === undefined
-              ? traceName(node)
-              : t('@theorem.panel.trace.charts.call', { index: call }),
+          name: slowStepName(t, traceName(node), call),
           value: node.durationMs,
+          detail: traceLine(t, [node.meta.label, traceOutcome(node)?.label ?? '']),
           fill: ACTOR_FILL[traceActor(node)],
         } satisfies RankedBar,
       })),

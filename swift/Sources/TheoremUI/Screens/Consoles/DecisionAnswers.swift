@@ -166,14 +166,8 @@ private struct ChoiceAnswer: View {
     }
   }
 
-  // why: The probabilities come in no order, so options that are as likely keep the question's.
-  private var options: [(label: String, share: Double)] {
-    let place = Dictionary(labels.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
-    return answer.probabilities.map { (label: $0.key, share: $0.value) }.sorted {
-      if $0.share != $1.share { return $0.share > $1.share }
-      let (one, other) = (place[$0.label] ?? .max, place[$1.label] ?? .max)
-      return one == other ? $0.label < $1.label : one < other
-    }
+  private var options: [Client.ChoiceShare] {
+    shared([]) { try Client.choiceShares(answer.probabilities, labels: labels) }
   }
 }
 
@@ -186,12 +180,14 @@ private struct ScoreAnswer: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    let nearest = min(max(answer.score.rounded(), 0), Double(max(labels.count - 1, 0)))
-    let lead = Int(nearest)
+    let reading = shared(Client.ScoreReading(levels: [], nearest: 0, place: 0)) {
+      try Client.scoreReading(answer.score, probabilities: answer.probabilities, labels: labels)
+    }
+    let levels = reading.levels
     AnswerCard(
       head: head,
-      value: labels.indices.contains(lead)
-        ? Self.shortName(labels[lead]) : Formats.decimal(answer.score),
+      value: levels.indices.contains(reading.nearest)
+        ? levels[reading.nearest].name : Formats.decimal(answer.score),
       note: [
         words(
           .decisionScoreOf,
@@ -202,56 +198,46 @@ private struct ScoreAnswer: View {
         confidence(answer.confidence),
       ].joined(separator: " · ")
     ) {
-      if !labels.isEmpty {
+      if !levels.isEmpty {
         VStack(alignment: .leading, spacing: theme.space(1)) {
-          columns(lead: lead)
+          columns(reading)
           HStack(spacing: 4) {
-            ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
-              Text(verbatim: Self.shortName(label))
+            ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
+              Text(verbatim: level.name)
                 .typeStyle(theme.type.supporting)
                 .foregroundStyle(theme.colors.textSecondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .help(label)
+                .help(level.label)
             }
           }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-          labels.enumerated().map { option($1, share(of: $0)) }.joined(separator: "; "))
+          levels.map { option($0.label, $0.share) }.joined(separator: "; "))
       }
     }
   }
 
-  private func columns(lead: Int) -> some View {
+  private func columns(_ reading: Client.ScoreReading) -> some View {
     HStack(alignment: .bottom, spacing: 4) {
-      ForEach(labels.indices, id: \.self) { level in
+      ForEach(reading.levels.indices, id: \.self) { level in
         RoundedRectangle(cornerRadius: 4)
-          .fill(theme.charts.style(level == lead ? .clear : .shade2, in: scheme))
-          .frame(height: 56 * CGFloat(min(max(share(of: level), 0.04), 1)))
+          .fill(theme.charts.style(level == reading.nearest ? .clear : .shade2, in: scheme))
+          .frame(height: 56 * CGFloat(min(max(reading.levels[level].share, 0.04), 1)))
           .frame(maxWidth: .infinity)
       }
     }
     .frame(height: 56, alignment: .bottom)
     .overlay(alignment: .leading) {
       GeometryReader { room in
-        let place = min(max((answer.score + 0.5) / Double(labels.count), 0), 1)
         DashedRule()
           .stroke(theme.colors.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
           .frame(width: 1.5)
-          .padding(.leading, room.size.width * CGFloat(place))
+          .padding(.leading, room.size.width * CGFloat(reading.place))
       }
       .padding(.vertical, -4)
     }
-  }
-
-  private func share(of level: Int) -> Double { answer.probabilities[String(level)] ?? 0 }
-
-  /// The words before a level's colon or dash, where they are few: "Low: easy to undo" is "Low".
-  static func shortName(_ label: String) -> String {
-    guard let end = label.firstRange(of: /[:—–]\s/) else { return label }
-    let head = label[..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-    return head.isEmpty || head.utf16.count > 32 ? label : head
   }
 }
 

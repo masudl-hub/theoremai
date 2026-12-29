@@ -15,13 +15,13 @@ import type {
   EmbeddingMatch,
   IndexProgress,
   OneCallState,
-  QueryMatch,
 } from '@theoremjs/web/client';
 import {
   type EmbeddingSpace,
   layoutSpaceSoon,
-  outlierThreshold,
+  MATCHES_SHOWN,
   placeQuery,
+  queryMatches,
 } from '@theoremjs/web/client';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
@@ -37,8 +37,6 @@ const EmbeddingSpaceView = lazy(() =>
   import('./embedding-space-view.ts').then((module) => ({ default: module.EmbeddingSpaceView })),
 );
 
-/** Matches the card lists, best first; the space highlights the same ones. */
-const MATCHES_SHOWN = 10;
 /** The most the space or the list stands, in pixels. */
 const SPACE_PX = 460;
 /** Values a vector shows before the rest are counted. */
@@ -243,22 +241,6 @@ function useSpace(vectors: readonly (readonly number[])[]): EmbeddingSpace | nul
   return space?.of === vectors ? space.space : null;
 }
 
-/**
- * The matches the space joins to the query: those shown whose similarity
- * stands out against the query's similarity to every document, each with how
- * far it passes that threshold, from 0 at it to 1 at identical.
- */
-function closenessOf(matches: readonly EmbeddingMatch[]): QueryMatch[] {
-  const threshold = outlierThreshold(matches.map((m) => m.score));
-  return matches
-    .slice(0, MATCHES_SHOWN)
-    .filter((m) => m.score > threshold)
-    .map((m) => ({
-      index: m.index,
-      closeness: threshold < 1 ? Math.min((m.score - threshold) / (1 - threshold), 1) : 1,
-    }));
-}
-
 const SPACE_ROOM = { width: '100%', aspectRatio: '1 / 1', maxHeight: SPACE_PX } as const;
 
 /** The space, with the last query landed among its matches; an empty box of the same size until it is laid out. */
@@ -279,7 +261,7 @@ function IndexSpace({
 }) {
   const t = useLabels();
   const landed = useMemo(() => (space && query ? placeQuery(space, query) : null), [space, query]);
-  const close = useMemo(() => (landed ? closenessOf(matches) : []), [landed, matches]);
+  const close = useMemo(() => (landed ? queryMatches(matches) : []), [landed, matches]);
   if (!space) return <div style={SPACE_ROOM} />;
   const label = t('@theorem.embedding.space_label', { count: space.documents.length });
   return (

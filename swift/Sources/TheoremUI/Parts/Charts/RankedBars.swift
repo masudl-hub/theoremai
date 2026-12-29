@@ -20,21 +20,34 @@ public struct RankedBars: View {
   }
 
   public var body: some View {
-    let top = max(limit ?? rows.map(\.length).max() ?? 0, .leastNonzeroMagnitude)
+    // Every bar starts at zero. One below it runs the other way, as on the web.
+    let values = rows.map(\.value).filter(\.isFinite)
+    let low = min(0, values.min() ?? 0)
+    let top = max(limit ?? values.max() ?? 0, 0)
+    let width = max(top - low, .leastNonzeroMagnitude)
     let valueSize = rows.map { format($0.value).count }.max() ?? 0
     LazyVStack(spacing: 0) {
       ForEach(rows) { row in
         RankedBar(
-          row: row, share: min(1, row.length / top), value: format(row.value),
+          row: row, span: span(of: row.value, from: low, to: top, over: width),
+          value: format(row.value),
           valueLetters: min(valueSize, 12), onSelect: onSelect)
       }
     }
+  }
+
+  /// Where a bar starts and ends, as parts of the width.
+  func span(
+    of value: Double, from low: Double, to top: Double, over width: Double
+  ) -> ClosedRange<Double> {
+    let end = value.isFinite ? min(value, top) : 0
+    return (min(0, end) - low) / width...(max(0, end) - low) / width
   }
 }
 
 private struct RankedBar: View {
   let row: ChartRow
-  let share: Double
+  let span: ClosedRange<Double>
   let value: String
   let valueLetters: Int
   let onSelect: ((ChartRow) -> Void)?
@@ -77,7 +90,7 @@ private struct RankedBar: View {
         .foregroundStyle(theme.colors.textSecondary)
         .lineLimit(1)
         .frame(width: 104 * min(growth, 1.6), alignment: .leading)
-      BarTrack(share: share) {
+      BarTrack(span: span) {
         RoundedRectangle(cornerRadius: 4)
           .fill(theme.charts.style(row, or: .clear, in: scheme))
           .frame(height: 14)
@@ -95,18 +108,18 @@ private struct RankedBar: View {
   }
 }
 
-/// Gives a bar its share of the width, and never less than two points.
+/// Gives a bar its part of the width, and never less than two points.
 private struct BarTrack<Bar: View>: View {
-  let share: Double
+  let span: ClosedRange<Double>
   @ViewBuilder let bar: Bar
 
   var body: some View {
-    ShareLayout(share: share) { bar }
+    SpanLayout(span: span) { bar }
   }
 }
 
-private struct ShareLayout: Layout {
-  let share: Double
+private struct SpanLayout: Layout {
+  let span: ClosedRange<Double>
 
   func sizeThatFits(
     proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
@@ -118,8 +131,10 @@ private struct ShareLayout: Layout {
   func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
   ) {
-    let width = max(2, bounds.width * CGFloat(share))
+    let width = max(2, bounds.width * (span.upperBound - span.lowerBound))
+    let start = min(bounds.width * span.lowerBound, bounds.width - width)
     subviews.first?.place(
-      at: bounds.origin, proposal: ProposedViewSize(width: width, height: bounds.height))
+      at: CGPoint(x: bounds.minX + max(0, start), y: bounds.minY),
+      proposal: ProposedViewSize(width: width, height: bounds.height))
   }
 }

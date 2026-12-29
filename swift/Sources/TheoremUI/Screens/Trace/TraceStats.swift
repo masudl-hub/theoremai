@@ -67,67 +67,15 @@ struct StatGrid<Content: View>: View {
 
 /// The time, the cost, the tokens and the steps of a turn or of the whole conversation.
 struct TraceStats: View {
-  let words: Client.TraceWords
   let totals: Client.TraceTotals
   let tools: Double
   var latency: Client.TraceLatency?
 
   var body: some View {
+    let stats = shared([]) { try Client.turnStats(totals, tools: tools, latency: latency) }
     StatGrid {
-      ChartStat(label: words.duration, value: Formats.duration(totals.durationMs))
-      if let latency {
-        if let first = latency.firstTextMs {
-          ChartStat(
-            label: line(.panelTraceFirstText), value: Formats.duration(first),
-            lines: [
-              latency.tokensPerSecond.map {
-                line(.panelTraceRate, ["rate": .string(Formats.number($0.rounded()))])
-              },
-              latency.heldMs.flatMap {
-                $0 == 0
-                  ? nil : line(.panelTraceHeld, ["duration": .string(Formats.duration($0))])
-              },
-            ].compactMap { $0 }.map { ChartStat.Line(text: $0) })
-        }
-      }
-      if let cost = totals.cost {
-        ChartStat(label: words.cost, value: TraceWording.sum(cost, Formats.usd))
-      }
-      if totals.input != nil || totals.output != nil {
-        ChartStat(
-          label: line(.panelTraceTokens),
-          value: Formats.number((totals.input?.value ?? 0) + (totals.output?.value ?? 0)),
-          details: [
-            line(
-              .panelTraceTokensDetail,
-              ["input": .string(tokens(totals.input)), "output": .string(tokens(totals.output))])
-          ])
-      }
-      if totals.calls > 0 || totals.errors > 0 { steps }
-      if let checks = latency?.guardrails { GuardrailStat(cost: checks) }
+      ForEach(stats, id: \.key) { ChartStat($0) }
     }
-  }
-
-  private var steps: some View {
-    ChartStat(
-      label: line(.panelTraceSteps), value: Formats.number(totals.calls + tools),
-      lines: [
-        totals.errors > 0
-          ? ChartStat.Line(
-            text: line(.panelTraceFailed, ["count": .double(totals.errors)]), isFailed: true)
-          : ChartStat.Line(
-            text: line(
-              .panelTraceStepsDetail, ["calls": .double(totals.calls), "tools": .double(tools)]))
-      ])
-  }
-
-  private func tokens(_ sum: Client.TraceTokenSum?) -> String {
-    sum.map { TraceWording.sum($0, Formats.number) } ?? "–"
-  }
-
-  // why: `words` is the reading's own words here.
-  private func line(_ key: LabelKey, _ values: JSONObject = [:]) -> String {
-    TheoremUI.words(key, values)
   }
 }
 
@@ -136,12 +84,14 @@ struct GuardrailStat: View {
   let cost: Client.TraceGuardrailCost
 
   var body: some View {
-    ChartStat(
-      label: words(.panelTraceGuardrails), value: Formats.duration(cost.ms),
-      details: [
-        words(
-          .panelTraceGuardrailsDetail,
-          ["checks": .double(cost.checks), "flagged": .double(cost.flagged)])
-      ])
+    if let stat = shared(nil, { try Client.guardrailStat(cost) }) { ChartStat(stat) }
+  }
+}
+
+extension ChartStat {
+  fileprivate init(_ stat: Client.TraceStat) {
+    self.init(
+      label: stat.label, value: stat.value,
+      lines: stat.lines.map { Line(text: $0, isFailed: stat.isFailed) })
   }
 }

@@ -1537,5 +1537,440 @@
         ]
       }
     ]
+  },
+  {
+    "name": "numberSeparators are the locale's own",
+    "calls": [
+      {
+        "call": "numberSeparators",
+        "args": ["en"]
+      },
+      {
+        "call": "numberSeparators",
+        "args": ["de"]
+      },
+      {
+        "call": "numberSeparators",
+        "args": ["fr"]
+      },
+      {
+        "call": "numberSeparators",
+        "args": ["ar-EG"]
+      }
+    ]
+  },
+  {
+    "name": "typedNumber reads a number as each locale writes it",
+    "calls": [
+      {
+        "call": "typedNumber",
+        "args": [
+          "1,234.5",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1234.5",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "-3",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "−3",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1e3",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1,5",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "12,34,56",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          " ",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "-",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          ".",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "abc",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1.2.3",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "+4",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "0x10",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "Infinity",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1e999",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "１２",
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1.234,5",
+          {
+            "decimal": ",",
+            "grouping": "."
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1.234",
+          {
+            "decimal": ",",
+            "grouping": "."
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1.23",
+          {
+            "decimal": ",",
+            "grouping": "."
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "3,5",
+          {
+            "decimal": ",",
+            "grouping": "."
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1.234.567",
+          {
+            "decimal": ",",
+            "grouping": "."
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1 234,5",
+          {
+            "decimal": ",",
+            "grouping": " "
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "1 234,5",
+          {
+            "decimal": ",",
+            "grouping": " "
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "2.5",
+          {
+            "decimal": ",",
+            "grouping": " "
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "١٬٢٣٤٫٥",
+          {
+            "decimal": "٫",
+            "grouping": "٬"
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "؜-٣",
+          {
+            "decimal": "٫",
+            "grouping": "٬"
+          }
+        ]
+      },
+      {
+        "call": "typedNumber",
+        "args": [
+          "12",
+          {
+            "decimal": "٫",
+            "grouping": "٬"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "listWords and listValues keep an entry whose words did not change",
+    "calls": [
+      {
+        "call": "listWords",
+        "args": [
+          [
+            "a",
+            1.5,
+            true,
+            null,
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "listWords",
+        "args": [[]]
+      },
+      {
+        "call": "listValues",
+        "args": [
+          ["a", "1.5", "true", "null"],
+          ["a", 1.5, true, null],
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "listValues",
+        "args": [
+          ["1.5", "2,5"],
+          [1.5],
+          {
+            "decimal": ",",
+            "grouping": "."
+          },
+          true
+        ]
+      },
+      {
+        "call": "listValues",
+        "args": [
+          ["1", "x"],
+          [],
+          {
+            "decimal": ".",
+            "grouping": ","
+          },
+          true
+        ]
+      },
+      {
+        "call": "listValues",
+        "args": [
+          ["1", "2"],
+          ["1"],
+          {
+            "decimal": ".",
+            "grouping": ","
+          }
+        ]
+      },
+      {
+        "call": "listValues",
+        "args": [
+          [],
+          [1],
+          {
+            "decimal": ".",
+            "grouping": ","
+          },
+          true
+        ]
+      }
+    ]
+  },
+  {
+    "name": "schemaControl says a list's words are numbers",
+    "calls": [
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -4,30 +4,23 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { checkMark, checkName, sortChecks, type TracePassKind } from '../client/trace-detail.ts';
+import { checkMark, checkName, sortChecks } from '../client/trace-detail.ts';
 import type { TraceGuardrailCheck, TraceGuardrailHit } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
 import { Arrive, Stream } from './arrive.tsx';
 import { Icons } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
+import { checkLine, checkMarkLabel, hitLine, passLine } from './trace-rules.ts';
 
 type Format = ReturnType<typeof useTraceFormat>;
 
 /** One rule a check matched: what it caught and how serious, why that matters, and the matched text when kept. The id is on hover, for finding the rule in code. */
 function HitWhy({ hit, format }: { hit: TraceGuardrailHit; format: Format }) {
-  const separator = format.t('@theorem.panel.trace.separator');
   return (
     <VStack gap={0}>
       <HoverTip content={hit.rule}>
         <Text type="supporting" weight="medium">
-          {[
-            hit.ruleLabel,
-            hit.severityLabel,
-            hit.count > 1 &&
-              format.t('@theorem.panel.trace.guardrails.places', { count: hit.count }),
-          ]
-            .filter(Boolean)
-            .join(separator)}
+          {hitLine(format.t, hit)}
         </Text>
       </HoverTip>
       {hit.ruleDoc ? (
@@ -46,17 +39,10 @@ function HitWhy({ hit, format }: { hit: TraceGuardrailHit; format: Format }) {
 
 /** Why a check acted: which check it was and on what, each rule it matched, and the guardrail's own reason. */
 function CheckWhy({ check, format }: { check: TraceGuardrailCheck; format: Format }) {
-  const separator = format.t('@theorem.panel.trace.separator');
   return (
     <VStack gap={1}>
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        {[
-          checkName(check),
-          check.durationMs !== undefined && format.duration(check.durationMs),
-          check.tool && format.t('@theorem.panel.trace.guardrails.from', { tool: check.tool }),
-        ]
-          .filter(Boolean)
-          .join(separator)}
+        {checkLine(format.t, { ...check, name: checkName(check) })}
       </Text>
       {check.hits.map((hit) => (
         <HitWhy key={`${hit.rule}:${hit.match ?? ''}`} hit={hit} format={format} />
@@ -73,40 +59,23 @@ function CheckWhy({ check, format }: { check: TraceGuardrailCheck; format: Forma
 /** What a check did, as a token. */
 function ActionToken({ check, format }: { check: TraceGuardrailCheck; format: Format }) {
   const mark = checkMark(check);
+  const label = checkMarkLabel(format.t, mark, check.actionLabel);
   switch (mark) {
     case 'blocked':
       return (
-        <Token
-          label={check.actionLabel}
-          color="red"
-          icon={<Icon icon={Icons.guardBlocked} size="sm" />}
-        />
+        <Token label={label} color="red" icon={<Icon icon={Icons.guardBlocked} size="sm" />} />
       );
     case 'redacted':
       return (
-        <Token
-          label={check.actionLabel}
-          color="orange"
-          icon={<Icon icon={Icons.guardRedacted} size="sm" />}
-        />
+        <Token label={label} color="orange" icon={<Icon icon={Icons.guardRedacted} size="sm" />} />
       );
     case 'steered':
     case 'tainted':
       return (
-        <Token
-          label={format.t(`@theorem.panel.trace.guardrails.${mark}`)}
-          color="yellow"
-          icon={<Icon icon={Icons.guardTainted} size="sm" />}
-        />
+        <Token label={label} color="yellow" icon={<Icon icon={Icons.guardTainted} size="sm" />} />
       );
     case 'noted':
-      return (
-        <Token
-          label={check.actionLabel}
-          color="blue"
-          icon={<Icon icon={Icons.guardNoted} size="sm" />}
-        />
-      );
+      return <Token label={label} color="blue" icon={<Icon icon={Icons.guardNoted} size="sm" />} />;
   }
 }
 
@@ -140,17 +109,6 @@ function ActedCheck({
   );
 }
 
-/** "Input check 0.8ms, Result check ×3 0.4ms": the passes, one entry per kind of check with its count and total time. */
-function passSummary(passes: readonly TracePassKind[], format: Format): string {
-  return passes
-    .map(({ name, count, ms }) =>
-      [name, count > 1 && `×${count}`, ms !== undefined && format.duration(ms)]
-        .filter(Boolean)
-        .join(' '),
-    )
-    .join(', ');
-}
-
 /**
  * Every guardrail check of the turn. The ones that acted lead, each with the
  * rules it matched and why; the passes follow on one quiet line.
@@ -165,7 +123,7 @@ export function TraceGuardrails({
 }) {
   const format = useTraceFormat();
   const { acted, passed: passes } = sortChecks(checks);
-  const passed = passSummary(passes, format);
+  const passed = passLine(format.t, passes);
   return (
     <Stream>
       <VStack gap={1}>
@@ -177,7 +135,7 @@ export function TraceGuardrails({
         {passed ? (
           <Arrive>
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {format.t('@theorem.panel.trace.guardrails.passed', { checks: passed })}
+              {passed}
             </Text>
           </Arrive>
         ) : null}

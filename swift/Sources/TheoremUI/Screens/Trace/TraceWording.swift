@@ -12,21 +12,6 @@ import TheoremWire
   static func joined(_ parts: [String?]) -> String {
     parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: words(.panelTraceSeparator))
   }
-
-  static func sum(_ sum: Client.TraceSum, _ format: (Double) -> String) -> String {
-    atLeast(format(sum.value), isComplete: sum.complete)
-  }
-
-  static func sum(_ sum: Client.TraceTokenSum, _ format: (Double) -> String) -> String {
-    let value = format(sum.value)
-    return atLeast(
-      sum.estimated ? words(.panelTraceAbout, ["value": .string(value)]) : value,
-      isComplete: sum.complete)
-  }
-
-  private static func atLeast(_ value: String, isComplete: Bool) -> String {
-    isComplete ? value : words(.panelTraceAtLeast, ["value": .string(value)])
-  }
 }
 
 extension Client.TraceActor {

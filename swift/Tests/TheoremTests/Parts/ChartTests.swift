@@ -108,6 +108,15 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     #expect([warm, wet, bare].map { chart.said(21, of: $0) } == ["21°C", "21%", "21"])
   }
 
+  @Test func aBarBelowZeroRunsTheOtherWay() {
+    let bars = RankedBars([], format: { "\($0)" })
+    #expect(bars.span(of: 6, from: -2, to: 6, over: 8) == 0.25...1)
+    #expect(bars.span(of: -2, from: -2, to: 6, over: 8) == 0...0.25)
+    #expect(bars.span(of: 0, from: -2, to: 6, over: 8) == 0.25...0.25)
+    #expect(bars.span(of: 9, from: 0, to: 6, over: 6) == 0...1)
+    #expect(bars.span(of: .nan, from: 0, to: 6, over: 6) == 0...0)
+  }
+
   @Test func aTimeAxisNamesTheReadingsOwnTimesAndNoneTwice() {
     let start = Date(timeIntervalSince1970: 0)
     func axis(_ count: Int, every hours: Double, words: (Date) -> String) -> [Double] {

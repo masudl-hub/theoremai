@@ -21,11 +21,12 @@ import {
   type ReactNode,
   type RefObject,
   use,
-  useMemo,
+  useCallback,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { bytesText } from './console-rules.ts';
 import { Icons } from './icons.ts';
 import type { TheoremLabels } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -348,7 +349,7 @@ export function ResponseColumn({
   );
 }
 
-/** ⌘/Ctrl+Enter runs the console's request, and Escape stops it while it runs. */
+/** ⌘/Ctrl+Enter runs the console's request, and Escape stops it while it runs. A second run waits for the first. */
 function runShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent) => void {
   return (event) => {
     if (event.key === 'Escape' && stop && !event.defaultPrevented) {
@@ -357,7 +358,7 @@ function runShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent)
     }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      run();
+      if (!stop) run();
     }
   };
 }
@@ -496,7 +497,7 @@ export function RunBar({
           variant="primary"
           isLoading={isRunning}
           isDisabled={!isReady}
-          onClick={onRun}
+          onClick={isRunning ? undefined : onRun}
         />
       </HStack>
     </HStack>
@@ -506,14 +507,5 @@ export function RunBar({
 /** A size in bytes as the reader's locale writes it: bytes under a kilobyte, else kilobytes. */
 export function useBytes(): (bytes: number) => string {
   const locale = useLocale();
-  return useMemo(() => {
-    const b = new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', unitDisplay: 'narrow' });
-    const kb = new Intl.NumberFormat(locale, {
-      style: 'unit',
-      unit: 'kilobyte',
-      unitDisplay: 'narrow',
-      maximumFractionDigits: 1,
-    });
-    return (bytes) => (bytes < 1024 ? b.format(bytes) : kb.format(bytes / 1024));
-  }, [locale]);
+  return useCallback((bytes) => bytesText(locale, bytes), [locale]);
 }

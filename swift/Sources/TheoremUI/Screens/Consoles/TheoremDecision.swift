@@ -95,11 +95,10 @@ private struct DecisionConsole: View {
   }
 
   var body: some View {
-    let check = StateCheck(text, most: iface.maxStateBytes)
-    let missing = missing
+    let check = StateCheck(text, missing: missing, most: iface.maxStateBytes)
     ConsolePage(
       requestLabel: words(.decisionState), hasResponse: hasResponse, hasColumns: hasColumns,
-      request: { request(check, missing: missing) }, response: { response })
+      request: { request(check) }, response: { response })
   }
 
   private var isDeciding: Bool { decision.state.status == .deciding }
@@ -112,9 +111,9 @@ private struct DecisionConsole: View {
     return shared([]) { try Client.missingFields(schema, value: .object(input)) }
   }
 
-  @ViewBuilder private func request(_ check: StateCheck, missing: [String]) -> some View {
+  @ViewBuilder private func request(_ check: StateCheck) -> some View {
     let fields = form == .fields ? check.state : nil
-    let isReady = check.isReady && missing.isEmpty
+    let standing = check.standing
     let label = words(.decisionState)
     RequestCard(title: label) {
       RequestFormPicker(
@@ -135,7 +134,7 @@ private struct DecisionConsole: View {
           images: StateImages(images: images) { images[$0] = $1 }
         ) { text = pretty($0) }
       } else {
-        JsonRequest($text, label: label, isInvalid: !check.isReady)
+        JsonRequest($text, label: label, isInvalid: standing.isInvalid)
       }
       if takesImages, let named = shared(nil, { try Client.stateFields(fields) }) {
         ImageDrop(
@@ -143,12 +142,9 @@ private struct DecisionConsole: View {
         ) { read in add(read, to: named) }
       }
       RunBar(
-        note: missing.isEmpty
-          ? check.note
-          : words(.hostMissing, ["fields": .string(missing.joined(separator: ", "))]),
-        isReady: isReady, isRunning: isDeciding, runLabel: words(.decisionDecide),
+        note: standing.note, isReady: standing.isReady, isRunning: isDeciding, runLabel: words(.decisionDecide),
         runningLabel: words(.decisionDeciding), stopLabel: words(.decisionStop),
-        onRun: { if isReady, let state = check.state { decide(state) } },
+        onRun: { if standing.isReady, let state = check.state { decide(state) } },
         onStop: { decision.cancel() })
     }
   }
@@ -209,32 +205,14 @@ private struct DecisionConsole: View {
 /// The text of a state as what a decision sends, measured as the host measures it.
 @MainActor private struct StateCheck {
   let state: JSONValue?
-  let isReady: Bool
-  let note: String?
+  let standing: Client.DecisionStanding
 
-  init(_ text: String, most: Double?) {
+  init(_ text: String, missing: [String], most: Double?) {
     state = JSONValue(json: text)
-    guard let state else {
-      isReady = false
-      note = words(.decisionInvalidJson)
-      return
+    let hasState = state != nil
+    standing = shared(.init(isReady: false, isInvalid: true)) {
+      let read = try hasState ? Client.readDecisionState(text) : .init(kind: .invalid, bytes: 0)
+      return try Client.decisionStanding(read, missing: missing, maxBytes: most)
     }
-    guard state != .null else {
-      isReady = false
-      note = words(.decisionNullState)
-      return
-    }
-    guard let most else {
-      isReady = true
-      note = nil
-      return
-    }
-    let size = Double(state.byteCount)
-    let limit = JSONValue.string(Formats.bytes(most))
-    isReady = size <= most
-    note =
-      isReady
-      ? words(.decisionStateSize, ["size": .string(Formats.bytes(size)), "limit": limit])
-      : words(.decisionTooLarge, ["limit": limit])
   }
 }

@@ -86,7 +86,7 @@ private struct HostConsoleView: View {
       response: {
         ResponseColumn(
           label: words(.hostResponse),
-          isCentered: earlier.isEmpty && shown.map { CallOutcome.isWaiting($0) } == true
+          isCentered: earlier.isEmpty && shown.map { $0.reading.isWaiting } == true
         ) {
           if let shown {
             CallOutcome(call: shown) { answer in Task { await host.answer(shown.id, answer) } }
@@ -143,11 +143,11 @@ private struct HostConsoleView: View {
           isInvalid: check.input == nil)
       }
       RunBar(
-        note: check.isReady ? shortcut : check.note, isReady: check.isReady,
+        note: check.standing.note ?? shortcut, isReady: check.standing.isReady,
         isRunning: shown?.isRunning == true, runLabel: words(.hostRun),
         runningLabel: words(.hostRunning), stopLabel: words(.hostStop),
         onRun: {
-          guard check.isReady, let input = check.input, shown?.isRunning != true else { return }
+          guard check.standing.isReady, let input = check.input, shown?.isRunning != true else { return }
           run(tool, input)
         },
         onStop: { if let shown { host.cancel(shown.id) } })
@@ -179,21 +179,17 @@ private struct HostConsoleView: View {
 /// The text of a request as the input that a call sends, and what it still needs.
 @MainActor private struct HostRequestCheck {
   let input: JSONObject?
-  let note: String?
-  var isReady: Bool { note == nil }
+  let standing: Client.RequestStanding
 
   init(_ tool: Client.HostToolView, text: String) {
-    input = JSONValue(json: text)?.object
-    guard let input else {
-      note = words(.decisionInvalidJson)
-      return
+    let input = JSONValue(json: text)?.object
+    self.input = input
+    standing = shared(.init(isReady: false)) {
+      let missing = try input.map {
+        try Client.missingFields(.object(tool.inputSchema), value: .object($0))
+      }
+      return try Client.hostRequestStanding(input != nil, missing: missing ?? [])
     }
-    let missing = shared([]) {
-      try Client.missingFields(.object(tool.inputSchema), value: .object(input))
-    }
-    note =
-      missing.isEmpty
-      ? nil : words(.hostMissing, ["fields": .string(missing.joined(separator: ", "))])
   }
 }
 
@@ -256,7 +252,7 @@ private struct CallOutcome: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    if Self.isWaiting(call) {
+    if call.reading.isWaiting {
       ClockedLoading(label: activity, startedAt: call.startedAt)
     } else {
       VStack(alignment: .leading, spacing: theme.space(3)) {
@@ -265,7 +261,7 @@ private struct CallOutcome: View {
             gate: state.gate, toolName: call.name, input: call.input, answer: call.answering,
             onAnswer: onAnswer)
         }
-        if Self.isSettled(call) { settled }
+        if call.reading.isSettled { settled }
       }
     }
   }
@@ -273,7 +269,7 @@ private struct CallOutcome: View {
   private var settled: some View {
     ArrivalStream {
       VStack(alignment: .leading, spacing: theme.space(3)) {
-        if let failure = Self.failure(call) {
+        if let failure = shared(nil, { try Client.hostCallFailure(call.standing) }) {
           FailureBanner(title: failure.title, message: failure.description).arrives("failure")
         }
         if case .complete(let state) = call.call?.state {
@@ -292,24 +288,13 @@ private struct CallOutcome: View {
   }
 
   private var finished: String {
-    guard let elapsed = call.elapsedMs else { return activity }
-    return words(
-      .hostFinished,
-      ["activity": .string(activity), "duration": .string(Formats.duration(elapsed))])
+    shared(activity) { try Client.hostFinishedLine(activity, elapsedMs: call.elapsedMs) }
   }
 
   private var activity: String {
     shared(call.name) {
-      guard let tool = call.call else {
-        return try Client.toolNameLabel(call.name, words: call.name)
-      }
-      let label = try Client.toolCallLabel(tool)
-      // why: The core gives the tool's own words or its name, and only its own words are cased.
-      let name = try Client.toolCallLabel(
-        Client.ToolCall(name: tool.name, callId: tool.callId, arguments: [:]))
-      return label == name
-        ? try Client.toolNameLabel(tool.name)
-        : try Client.toolLabelText(label, labelCase: TheoremLabels.shared.toolLabelCase)
+      try Client.hostCallActivity(
+        call.name, tool: call.standing.call, labelCase: TheoremLabels.shared.toolLabelCase)
     }
   }
 
@@ -323,22 +308,6 @@ private struct CallOutcome: View {
     case .unknown: nil
     }
   }
-
-  private static func failure(_ call: Client.TheoremHostCall) -> Client.HostCallFailure? {
-    shared(nil) { try Client.hostCallFailure(call.standing) }
-  }
-
-  private static func isSettled(_ call: Client.TheoremHostCall) -> Bool {
-    if !call.isRunning { return true }
-    if case .complete = call.call?.state { return true }
-    return failure(call) != nil
-  }
-
-  /// Whether there is nothing to show yet but how long the call has run.
-  static func isWaiting(_ call: Client.TheoremHostCall) -> Bool {
-    if case .gate = call.call?.state { return false }
-    return !isSettled(call)
-  }
 }
 
 extension Client.TheoremHostCall {
@@ -351,6 +320,13 @@ extension Client.TheoremHostCall {
       call?.state = .complete(state)
     }
     return Client.HostCallState(call: call, failure: failure, isRunning: isRunning)
+  }
+
+  @MainActor fileprivate var reading: Client.HostCallStanding {
+    shared(
+      .init(
+        status: .cancel, label: "", tone: .neutral, isSettled: !isRunning, isWaiting: isRunning)
+    ) { try Client.hostCallStanding(standing) }
   }
 }
 
@@ -381,11 +357,11 @@ private struct EarlierCall: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let (status, color) = standing
+    let reading = call.reading
     let time = Formats.time(Date(timeIntervalSince1970: call.startedAt / 1_000))
     Button(action: onPick) {
       HStack(spacing: theme.space(2)) {
-        CallDot(color: color, isPulsing: call.isRunning)
+        CallDot(color: theme.colors[reading.tone], isPulsing: call.isRunning)
         Text(verbatim: call.name)
           .typeStyle(theme.type.body)
           .foregroundStyle(theme.colors.text)
@@ -400,18 +376,18 @@ private struct EarlierCall: View {
       .frame(minHeight: EntryField.height)
     }
     .buttonStyle(PressableRowStyle())
-    .accessibilityLabel([call.name, status, time].joined(separator: ", "))
+    .accessibilityLabel([call.name, reading.label, time].joined(separator: ", "))
   }
+}
 
-  private var standing: (String, ThemeColor) {
-    let status = shared(Client.HostCallStatus.cancel) { try Client.hostCallStatus(call.standing) }
-    return switch status {
-    case .running: (words(.hostStatusRunning), theme.colors.accent)
-    case .background: (words(.hostStatusBackground), theme.colors.accent)
-    case .gate: (words(.hostStatusGate), theme.colors.warning)
-    case .complete: (words(.hostStatusComplete), theme.colors.success)
-    case .error: (words(.hostStatusError), theme.colors.error)
-    case .cancel, .unknown: (words(.hostStatusCancel), theme.colors.neutral)
+extension TheoremTheme.Colors {
+  fileprivate subscript(tone: Client.HostCallTone) -> ThemeColor {
+    switch tone {
+    case .accent: accent
+    case .warning: warning
+    case .success: success
+    case .error: error
+    case .neutral, .unknown: neutral
     }
   }
 }

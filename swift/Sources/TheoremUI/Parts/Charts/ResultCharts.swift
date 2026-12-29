@@ -39,17 +39,20 @@ public struct TimeChart: View {
   private let format: (Double) -> String
   private let formatTick: (Date) -> String
   private let formatDate: (Date) -> String
+  private let ticks: [Date]?
   @State private var picked: Date?
   @Environment(\.theoremTheme) private var theme
   @Environment(\.colorScheme) private var scheme
 
   static let fills: [ChartFill] = [.clear, .shade1, .shade2, .shade3]
 
-  /// `formatTick` words a time on the axis, and `formatDate` the time a finger points at.
+  /// `formatTick` words a time on the axis, and `formatDate` the time a finger points at. `ticks`
+  /// are the times the axis names; without them it names at most four of the readings' own.
   public init(
     title: String, detail: String? = nil, value: String? = nil, note: String? = nil,
     series: [ChartSeries], format: @escaping (Double) -> String,
-    formatTick: @escaping (Date) -> String, formatDate: @escaping (Date) -> String
+    formatTick: @escaping (Date) -> String, formatDate: @escaping (Date) -> String,
+    ticks: [Date]? = nil
   ) {
     self.title = title
     self.detail = detail
@@ -59,6 +62,7 @@ public struct TimeChart: View {
     self.format = format
     self.formatTick = formatTick
     self.formatDate = formatDate
+    self.ticks = ticks
   }
 
   public var body: some View {
@@ -103,7 +107,7 @@ public struct TimeChart: View {
     .chartLegend(.hidden)
     .chartYScale(domain: .automatic(includesZero: false))
     .chartXAxis {
-      let dates = Self.axisDates(of: series, words: formatTick)
+      let dates = ticks ?? Self.axisDates(of: series, words: formatTick)
       AxisMarks(values: dates) { mark in
         // The words at each end stay over the chart, not past its edge.
         let isFirst = mark.index == 0
@@ -131,12 +135,13 @@ public struct TimeChart: View {
     let dates = Set(
       series.flatMap(\.points).filter { $0.value?.isFinite == true }.map(\.date)
     ).sorted()
-    let step = Swift.max(1, (dates.count + 1) / 3)
+    let places = shared([]) { try Client.axisPlaces(Double(dates.count)) }
     var last: String?
-    return stride(from: 0, to: dates.count, by: step).compactMap { index in
-      let said = words(dates[index])
+    return places.compactMap { place in
+      let date = dates[Int(place)]
+      let said = words(date)
       defer { last = said }
-      return said == last ? nil : dates[index]
+      return said == last ? nil : date
     }
   }
 

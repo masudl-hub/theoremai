@@ -23,6 +23,7 @@ import {
 } from '../client/decision-images.ts';
 import { Arrive, Stream } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
+import { choiceShares, scoreReading } from './console-rules.ts';
 import { Icons } from './icons.ts';
 import { resultMetaLine } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -90,15 +91,17 @@ function ChoiceAnswer({
   aside,
   detail,
   answer,
+  labels,
 }: {
   title: string;
   aside?: ReactNode;
   detail?: string;
   answer: Extract<DecisionAnswer, { type: 'choice' }>;
+  labels: string[];
 }) {
   const t = useLabels();
   const n = useNumbers();
-  const options = Object.entries(answer.probabilities).sort(([, a], [, b]) => b - a);
+  const options = choiceShares(answer.probabilities, labels);
   return (
     <ChartCard
       title={title}
@@ -108,7 +111,7 @@ function ChoiceAnswer({
       note={t('@theorem.decision.confidence', { percent: n.percent.format(answer.confidence) })}
     >
       <VStack gap={2} role="list">
-        {options.map(([label, p]) => (
+        {options.map(({ label, share: p }) => (
           <VStack
             key={label}
             gap={1}
@@ -133,12 +136,6 @@ function ChoiceAnswer({
 
 const SCALE_HEIGHT = 56;
 
-/** A level's short name: the words before its colon or dash ("Low: reversible…" → "Low"), when there are few. */
-function levelName(label: string): string {
-  const head = label.split(/[:—–]\s/)[0]?.trim() ?? '';
-  return head && head.length <= 32 && head !== label ? head : label;
-}
-
 /** Each level's probability as a column, with a mark where the score falls between them. */
 function ScoreAnswer({
   title,
@@ -155,20 +152,17 @@ function ScoreAnswer({
 }) {
   const t = useLabels();
   const n = useNumbers();
-  const levels = labels.length;
-  const nearest = Math.min(levels - 1, Math.max(0, Math.round(answer.score)));
+  const { levels, nearest, place } = scoreReading(answer.score, answer.probabilities, labels);
   return (
     <ChartCard
       title={title}
       aside={aside}
       detail={detail}
-      value={
-        labels[nearest] === undefined ? n.decimal.format(answer.score) : levelName(labels[nearest])
-      }
+      value={levels[nearest]?.name ?? n.decimal.format(answer.score)}
       note={[
         t('@theorem.decision.score_of', {
           score: n.decimal.format(answer.score),
-          max: n.decimal.format(levels - 1),
+          max: n.decimal.format(levels.length - 1),
         }),
         t('@theorem.decision.confidence', { percent: n.percent.format(answer.confidence) }),
       ].join(' · ')}
@@ -184,12 +178,12 @@ function ScoreAnswer({
             height: SCALE_HEIGHT,
           }}
         >
-          {labels.map((label, level) => (
+          {levels.map(({ label, share }, level) => (
             <div
               key={`${String(level)}:${label}`}
               style={{
                 flex: 1,
-                height: `${String(Math.max(0.04, answer.probabilities[String(level)] ?? 0) * 100)}%`,
+                height: `${String(Math.max(0.04, share) * 100)}%`,
                 borderRadius: TRACE_RADIUS,
                 background: answerFill(level === nearest),
                 transition: `height ${EASE}`,
@@ -200,7 +194,7 @@ function ScoreAnswer({
             style={{
               position: 'absolute',
               insetBlock: -4,
-              left: `${String(((answer.score + 0.5) / levels) * 100)}%`,
+              left: `${String(place * 100)}%`,
               width: 0,
               borderInlineStart: '1.5px dashed var(--color-text-secondary)',
               transition: `left ${EASE}`,
@@ -208,10 +202,10 @@ function ScoreAnswer({
           />
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
-          {labels.map((label, level) => (
+          {levels.map(({ label, name }, level) => (
             <div key={`${String(level)}:${label}`} style={{ flex: 1, minWidth: 0 }} title={label}>
               <Text type="supporting" color="secondary" maxLines={1}>
-                {levelName(label)}
+                {name}
               </Text>
             </div>
           ))}
@@ -225,12 +219,9 @@ function ScoreAnswer({
             clipPath: 'inset(50%)',
           }}
         >
-          {labels
-            .map((label, level) =>
-              t('@theorem.decision.option', {
-                label,
-                percent: n.percent.format(answer.probabilities[String(level)] ?? 0),
-              }),
+          {levels
+            .map(({ label, share }) =>
+              t('@theorem.decision.option', { label, percent: n.percent.format(share) }),
             )
             .join('; ')}
         </span>
@@ -458,7 +449,8 @@ function AnswerCard({
       />
     ) : undefined,
   };
-  if (answer.type === 'choice') return <ChoiceAnswer {...head} answer={answer} />;
+  if (answer.type === 'choice')
+    return <ChoiceAnswer {...head} answer={answer} labels={question.labels} />;
   if (answer.type === 'score')
     return <ScoreAnswer {...head} answer={answer} labels={question.labels} />;
   if (answer.type === 'noul') return <NumberAnswer {...head} answer={answer} />;

@@ -50,6 +50,7 @@ import { ActorMark, TraceStory } from './TraceStory.tsx';
 import { useTraceFormat } from './TraceValues.tsx';
 import { TraceWaterfall } from './TraceWaterfall.tsx';
 import { TracePatterns } from './trace-patterns.tsx';
+import { traceCostText } from './trace-rules.ts';
 
 function unitOf(t: LabelText, field: TraceSearchField): string | undefined {
   switch (field.format) {
@@ -124,12 +125,16 @@ function SectionTitle({ title, children }: { title: string; children?: ReactNode
 }
 
 /** The turn open, or none for the whole conversation; a trace of one turn opens it. */
-function useOpenTurn(count: number) {
-  const [picked, setPicked] = useState<number | null>(null);
+function useOpenTurn(turns: readonly TraceTurn[]) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const only = turns.length === 1 ? turns[0]?.node.id : undefined;
   // why: A trace's only turn is open; the turn after it must not close it under the reader.
-  if (count === 1 && picked === null) setPicked(0);
-  const index = count === 1 ? 0 : picked !== null && picked < count ? picked : null;
-  return { index, pick: setPicked };
+  if (only !== undefined && picked !== only) setPicked(only);
+  const at = turns.findIndex((turn) => turn.node.id === picked);
+  return {
+    index: at === -1 ? null : at,
+    pick: (next: number | null) => setPicked(next === null ? null : (turns[next]?.node.id ?? null)),
+  };
 }
 
 /** How the row's turn ended: its failure, else its answer. */
@@ -145,15 +150,15 @@ function turnRowNote(row: TraceTurnRow): ReactNode {
 
 /** A row's time, and its cost when it has one. */
 function TurnRowTotals({ turn }: { turn: TraceTurn }) {
-  const format = useTraceFormat();
+  const { t, locale, duration } = useTraceFormat();
   return (
     <VStack gap={0} hAlign="end">
       <Text type="supporting" hasTabularNumbers>
-        {format.duration(turn.totals.durationMs)}
+        {duration(turn.totals.durationMs)}
       </Text>
       {turn.totals.cost ? (
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          {format.sum(turn.totals.cost, format.usd)}
+          {traceCostText(t, locale, turn.totals.cost)}
         </Text>
       ) : null}
     </VStack>
@@ -343,7 +348,7 @@ function EmptyTrace({ end }: { end: ReactNode }) {
 
 /** The open span of the open turn; opening another turn closes it. */
 function useOpenSpan(turns: readonly TraceTurn[]) {
-  const { index, pick } = useOpenTurn(turns.length);
+  const { index, pick } = useOpenTurn(turns);
   const [openId, setOpenId] = useState<string | null>(null);
   const root = index === null ? undefined : turns[index]?.node;
   const open = openId && root ? traceSpans([root]).find((node) => node.id === openId) : undefined;

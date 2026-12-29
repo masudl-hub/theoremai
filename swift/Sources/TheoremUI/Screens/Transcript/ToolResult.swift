@@ -150,63 +150,48 @@ private struct ToolResultChart: View {
 /// Readings over time: the first is the figure, and the span of all of them its note.
 private struct TimeCard: View {
   let chart: Client.ResultChartTime
-  @State private var kept = Kept<Client.ResultChartTime, Reading>()
+  @State private var kept = Kept<Client.ResultChartTime, Reading?>()
 
   private struct Reading {
-    var value = ""
-    var note = ""
-    var series: [ChartSeries] = []
-    /// In the order of the rows, so that the same time always reads the same.
-    var words: [(date: Date, said: Client.ChartDate)] = []
+    let value: String
+    let note: String
+    let series: [ChartSeries]
+    let ticks: [Date]
+    let words: [Date: Client.TimePoint]
   }
 
   var body: some View {
-    let reading = kept(chart) { read() }
-    if !reading.series.isEmpty {
+    if let reading = kept(chart, { read() }) {
       TimeChart(
         title: chart.title, value: reading.value, note: reading.note, series: reading.series,
         format: { ChartNumber.text($0) },
-        formatTick: { near($0, in: reading.words)?.tick ?? "" },
-        formatDate: { near($0, in: reading.words)?.when ?? "" })
+        formatTick: { reading.words[$0]?.tick ?? "" },
+        formatDate: { reading.words[$0]?.when ?? "" },
+        ticks: reading.ticks)
     }
   }
 
-  private func near(
-    _ date: Date, in known: [(date: Date, said: Client.ChartDate)]
-  ) -> Client.ChartDate? {
-    known.min {
-      abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
-    }?.said
-  }
-
-  private func read() -> Reading {
-    let texts = chart.rows.map { row in
+  private func read() -> Reading? {
+    let dates = chart.rows.map { row in
       if case .string(let text) = row[chart.x] { text } else { "" }
     }
-    let said = shared([]) { try Client.chartDates(texts) }
-    let dates = texts.map { text -> Date? in
-      switch shared(.none, { try Client.plainReading(.string(text)) }) {
-      case .date(let read), .dateTime(let read): read.date
-      case .none, .boolean, .number, .link, .text, .unknown: nil
-      }
+    let values = chart.series.map { series in
+      Client.TimeSeriesValues(
+        unit: series.unit, values: chart.rows.map { $0[series.key]?.number })
     }
-    let values = chart.series.map { series in chart.rows.map { $0[series.key]?.number } }
-    guard let lead = chart.series.first, let first = values.first?.lazy.compactMap({ $0 }).first,
-      let low = values.joined().compactMap({ $0 }).min(),
-      let high = values.joined().compactMap({ $0 }).max()
-    else { return Reading() }
-    var reading = Reading()
-    reading.value = ChartNumber.text(first, unit: lead.unit)
-    reading.note = "\(ChartNumber.text(low))–\(ChartNumber.text(high, unit: lead.unit))"
-    reading.words = zip(dates, said).compactMap { date, said in date.map { ($0, said) } }
-    reading.series = zip(chart.series, values).map { series, values in
-      ChartSeries(
-        id: series.key, name: series.label, unit: series.unit,
-        points: zip(dates, values).compactMap { date, value in
-          date.map { ChartSeries.Point(date: $0, value: value) }
-        })
+    guard let made = shared(nil, { try Client.timeReading(dates, series: values) }) else {
+      return nil
     }
-    return reading
+    let points = made.points.map { (date: Date(timeIntervalSince1970: $0.at / 1000), point: $0) }
+    return Reading(
+      value: made.value, note: made.note,
+      series: chart.series.enumerated().map { index, series in
+        ChartSeries(
+          id: series.key, name: series.label, unit: series.unit,
+          points: points.map { .init(date: $0.date, value: $0.point.values[index]) })
+      },
+      ticks: made.ticks.map { Date(timeIntervalSince1970: $0 / 1000) },
+      words: Dictionary(points.map { ($0.date, $0.point) }) { first, _ in first })
   }
 }
 

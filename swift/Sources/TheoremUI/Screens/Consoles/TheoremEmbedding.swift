@@ -131,13 +131,7 @@ private struct EmbeddingConsole: View {
   }
 
   private var progress: String {
-    guard let progress = index.state.progress else { return words(.embeddingIndexing) }
-    return words(
-      .embeddingIndexingProgress,
-      [
-        "done": .init(number: min(progress.done + 1, progress.total)),
-        "total": .init(number: progress.total),
-      ])
+    shared("") { try Client.indexingLine(index.state.progress) }
   }
 
   private func embed() {
@@ -153,7 +147,7 @@ private struct EmbeddingConsole: View {
     let result = index.state.result
     let standing = standing
     let found = search.state.result
-    let vector = standing == .otherModel ? nil : found?.embeddings.first?.values
+    let vector = standing == .model ? nil : found?.embeddings.first?.values
     let ranking = Ranking(query: vector, vectors: result?.vectors)
     let current = ranked.flatMap { $0.by == ranking ? $0.matches : nil }
     IndexCard(
@@ -168,7 +162,7 @@ private struct EmbeddingConsole: View {
           form: query, index: standing, isRunning: search.state.status == .embedding,
           onRun: { input in Task { await search.embed([input], .init(task: .query)) } },
           onStop: { search.cancel() })
-        if standing != .otherModel, search.state.status != .idle || found != nil {
+        if standing != .model, search.state.status != .idle || found != nil {
           EmbeddingMatches(
             index: result, search: search, documents: indexed, matches: current,
             pointed: $pointed
@@ -189,9 +183,12 @@ private struct EmbeddingConsole: View {
     if !Task.isCancelled { ranked = (ranking, matches ?? []) }
   }
 
-  private var standing: IndexStanding {
-    guard let result = index.state.result else { return .fresh }
-    if let model = search.state.result?.model, model != result.model { return .otherModel }
-    return result.inputs == documents.inputs ? .fresh : .stale
+  private var standing: Client.IndexState {
+    let result = index.state.result
+    return shared(.fresh) {
+      try Client.indexStanding(
+        result?.inputs == documents.inputs, indexedModel: result?.model,
+        queriedModel: search.state.result?.model)
+    }
   }
 }

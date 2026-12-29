@@ -198,29 +198,20 @@ private struct SchemaInput: View {
           }
         }
       }
-    case .words:
+    case .words(let list):
       named {
         let held = value?.array ?? []
-        TokensField(label: field.spoken, words: held.map(Self.word)) { next in
-          onChange(.array(next.map { Self.entry($0, areNumbers: held.first?.number != nil) }))
+        TokensField(label: field.spoken, words: shared([]) { try Client.listWords(held) }) { next in
+          let values = shared(next.map(JSONValue.string)) {
+            try Client.listValues(
+              next, held: held, separators: .init(Formats.locale), areNumbers: list.areNumbers)
+          }
+          onChange(.array(values))
         }
       }
     case .rows, .group, .branches, .json, .unknown:
       JsonInput(field: field, value: value, onChange: onChange)
     }
-  }
-
-  private static func word(_ value: JSONValue) -> String {
-    value.string ?? shared("") { try Client.json(value) }
-  }
-
-  /// A list of numbers stays one.
-  private static func entry(_ word: String, areNumbers: Bool) -> JSONValue {
-    guard areNumbers,
-      let number = Double(word).flatMap({ $0.isFinite ? $0 : nil })
-        ?? NumberReader(locale: Formats.locale).number(word)
-    else { return .string(word) }
-    return JSONValue(number: number)
   }
 }
 

@@ -1473,19 +1473,6 @@ extension Client {
     }
   }
 
-  public struct ChartDate: Codable, Hashable, Sendable {
-    public var tick: String
-    public var when: String
-
-    public init(
-      tick: String,
-      when: String
-    ) {
-      self.tick = tick
-      self.when = when
-    }
-  }
-
   public enum ChatDescribed: RawRepresentable, Codable, Hashable, Sendable {
     case live
     case loading
@@ -1837,6 +1824,35 @@ extension Client {
     ) {
       self.inputs = inputs
       self.voice = voice
+    }
+  }
+
+  public struct CheckLineCheck: Codable, Hashable, Sendable {
+    public var name: String
+    public var durationMs: Double?
+    public var tool: String?
+
+    public init(
+      name: String,
+      durationMs: Double? = nil,
+      tool: String? = nil
+    ) {
+      self.name = name
+      self.durationMs = durationMs
+      self.tool = tool
+    }
+  }
+
+  public struct ChoiceShare: Codable, Hashable, Sendable {
+    public var label: String
+    public var share: Double
+
+    public init(
+      label: String,
+      share: Double
+    ) {
+      self.label = label
+      self.share = share
     }
   }
 
@@ -2874,6 +2890,61 @@ extension Client {
     }
   }
 
+  public struct DecisionStanding: Codable, Hashable, Sendable {
+    public var isReady: Bool
+    public var isInvalid: Bool
+    public var note: String?
+
+    public init(
+      isReady: Bool,
+      isInvalid: Bool,
+      note: String? = nil
+    ) {
+      self.isReady = isReady
+      self.isInvalid = isInvalid
+      self.note = note
+    }
+  }
+
+  public struct DecisionStateRead: Codable, Hashable, Sendable {
+    public var kind: DecisionStateReadKind
+    public var bytes: Double
+
+    public init(
+      kind: DecisionStateReadKind,
+      bytes: Double
+    ) {
+      self.kind = kind
+      self.bytes = bytes
+    }
+  }
+
+  public enum DecisionStateReadKind: RawRepresentable, Codable, Hashable, Sendable {
+    case value
+    case invalid
+    case null
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "value": self = .value
+      case "invalid": self = .invalid
+      case "null": self = .null
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .value: "value"
+      case .invalid: "invalid"
+      case .null: "null"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public enum DecisionStatus: RawRepresentable, Codable, Hashable, Sendable {
     case idle
     case error
@@ -3732,6 +3803,22 @@ extension Client {
     }
   }
 
+  public struct HitLineHit: Codable, Hashable, Sendable {
+    public var count: Int
+    public var ruleLabel: String
+    public var severityLabel: String
+
+    public init(
+      count: Int,
+      ruleLabel: String,
+      severityLabel: String
+    ) {
+      self.count = count
+      self.ruleLabel = ruleLabel
+      self.severityLabel = severityLabel
+    }
+  }
+
   public struct HostCallFailure: Codable, Hashable, Sendable {
     public var title: String
     public var description: String?
@@ -3742,6 +3829,28 @@ extension Client {
     ) {
       self.title = title
       self.description = description
+    }
+  }
+
+  public struct HostCallStanding: Codable, Hashable, Sendable {
+    public var status: HostCallStatus
+    public var label: String
+    public var tone: HostCallTone
+    public var isSettled: Bool
+    public var isWaiting: Bool
+
+    public init(
+      status: HostCallStatus,
+      label: String,
+      tone: HostCallTone,
+      isSettled: Bool,
+      isWaiting: Bool
+    ) {
+      self.status = status
+      self.label = label
+      self.tone = tone
+      self.isSettled = isSettled
+      self.isWaiting = isWaiting
     }
   }
 
@@ -3809,6 +3918,38 @@ extension Client {
       case .background: "background"
       case .complete: "complete"
       case .cancel: "cancel"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public enum HostCallTone: RawRepresentable, Codable, Hashable, Sendable {
+    case error
+    case warning
+    case accent
+    case success
+    case neutral
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "error": self = .error
+      case "warning": self = .warning
+      case "accent": self = .accent
+      case "success": self = .success
+      case "neutral": self = .neutral
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .error: "error"
+      case .warning: "warning"
+      case .accent: "accent"
+      case .success: "success"
+      case .neutral: "neutral"
       case .unknown(let value): value
       }
     }
@@ -4011,6 +4152,32 @@ extension Client {
     ) {
       self.done = done
       self.total = total
+    }
+  }
+
+  public enum IndexState: RawRepresentable, Codable, Hashable, Sendable {
+    case model
+    case fresh
+    case stale
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "model": self = .model
+      case "fresh": self = .fresh
+      case "stale": self = .stale
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .model: "model"
+      case .fresh: "fresh"
+      case .stale: "stale"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -7094,6 +7261,19 @@ extension Client {
     }
   }
 
+  public struct NumberSeparators: Codable, Hashable, Sendable {
+    public var decimal: String
+    public var grouping: String
+
+    public init(
+      decimal: String,
+      grouping: String
+    ) {
+      self.decimal = decimal
+      self.grouping = grouping
+    }
+  }
+
   public struct Observability: Codable, Hashable, Sendable {
     public var record: Bool
 
@@ -7873,6 +8053,19 @@ extension Client {
     }
   }
 
+  public struct RequestStanding: Codable, Hashable, Sendable {
+    public var isReady: Bool
+    public var note: String?
+
+    public init(
+      isReady: Bool,
+      note: String? = nil
+    ) {
+      self.isReady = isReady
+      self.note = note
+    }
+  }
+
   /// Told apart by `kind`.
   public enum ResultChart: Codable, Hashable, Sendable {
     case time(ResultChartTime)
@@ -8296,7 +8489,7 @@ extension Client {
     case date
     case text(SchemaControlText)
     case choices(SchemaControlChoices)
-    case words
+    case words(SchemaControlWords)
     case rows(SchemaControlRows)
     case group(SchemaControlGroup)
     case branches(SchemaControlBranches)
@@ -8316,7 +8509,7 @@ extension Client {
       case "date": self = .date
       case "text": self = .text(try SchemaControlText(from: decoder))
       case "choices": self = .choices(try SchemaControlChoices(from: decoder))
-      case "words": self = .words
+      case "words": self = .words(try SchemaControlWords(from: decoder))
       case "rows": self = .rows(try SchemaControlRows(from: decoder))
       case "group": self = .group(try SchemaControlGroup(from: decoder))
       case "branches": self = .branches(try SchemaControlBranches(from: decoder))
@@ -8353,9 +8546,10 @@ extension Client {
         var key = encoder.container(keyedBy: Key.self)
         try key.encode("choices", forKey: .key)
         try value.encode(to: encoder)
-      case .words:
+      case .words(let value):
         var key = encoder.container(keyedBy: Key.self)
         try key.encode("words", forKey: .key)
+        try value.encode(to: encoder)
       case .rows(let value):
         var key = encoder.container(keyedBy: Key.self)
         try key.encode("rows", forKey: .key)
@@ -8502,6 +8696,16 @@ extension Client {
     }
   }
 
+  public struct SchemaControlWords: Codable, Hashable, Sendable {
+    public var areNumbers: Bool?
+
+    public init(
+      areNumbers: Bool? = nil
+    ) {
+      self.areNumbers = areNumbers
+    }
+  }
+
   public struct SchemaField: Codable, Hashable, Sendable {
     public var key: String
     public var label: String
@@ -8524,6 +8728,38 @@ extension Client {
       self.isRequired = isRequired
       self.isNullable = isNullable
       self.control = control
+    }
+  }
+
+  public struct ScoreLevel: Codable, Hashable, Sendable {
+    public var label: String
+    public var name: String
+    public var share: Double
+
+    public init(
+      label: String,
+      name: String,
+      share: Double
+    ) {
+      self.label = label
+      self.name = name
+      self.share = share
+    }
+  }
+
+  public struct ScoreReading: Codable, Hashable, Sendable {
+    public var levels: [ScoreLevel]
+    public var nearest: Int
+    public var place: Double
+
+    public init(
+      levels: [ScoreLevel],
+      nearest: Int,
+      place: Double
+    ) {
+      self.levels = levels
+      self.nearest = nearest
+      self.place = place
     }
   }
 
@@ -9675,6 +9911,57 @@ extension Client {
       self.abandon = abandon
       self.replay = replay
       self.transcript = transcript
+    }
+  }
+
+  public struct TimePoint: Codable, Hashable, Sendable {
+    public var at: Double
+    public var tick: String
+    public var when: String
+    public var values: [Double?]
+
+    public init(
+      at: Double,
+      tick: String,
+      when: String,
+      values: [Double?]
+    ) {
+      self.at = at
+      self.tick = tick
+      self.when = when
+      self.values = values
+    }
+  }
+
+  public struct TimeReading: Codable, Hashable, Sendable {
+    public var value: String
+    public var note: String
+    public var points: [TimePoint]
+    public var ticks: [Double]
+
+    public init(
+      value: String,
+      note: String,
+      points: [TimePoint],
+      ticks: [Double]
+    ) {
+      self.value = value
+      self.note = note
+      self.points = points
+      self.ticks = ticks
+    }
+  }
+
+  public struct TimeSeriesValues: Codable, Hashable, Sendable {
+    public var unit: String?
+    public var values: [Double?]
+
+    public init(
+      unit: String? = nil,
+      values: [Double?]
+    ) {
+      self.unit = unit
+      self.values = values
     }
   }
 
@@ -11392,7 +11679,6 @@ extension Client {
     public var time: [TraceTimeShare]
     public var tokens: TraceTokenSums
     public var open: TraceTurnReading?
-    public var words: TraceWords
 
     public init(
       isCalls: Bool,
@@ -11401,8 +11687,7 @@ extension Client {
       tools: Double,
       time: [TraceTimeShare],
       tokens: TraceTokenSums,
-      open: TraceTurnReading? = nil,
-      words: TraceWords
+      open: TraceTurnReading? = nil
     ) {
       self.isCalls = isCalls
       self.turns = turns
@@ -11411,7 +11696,6 @@ extension Client {
       self.time = time
       self.tokens = tokens
       self.open = open
-      self.words = words
     }
   }
 
@@ -11926,6 +12210,63 @@ extension Client {
     }
   }
 
+  public struct TraceStat: Codable, Hashable, Sendable {
+    public var key: TraceStatKey
+    public var label: String
+    public var value: String
+    public var lines: [String]
+    public var isFailed: Bool
+
+    public init(
+      key: TraceStatKey,
+      label: String,
+      value: String,
+      lines: [String],
+      isFailed: Bool
+    ) {
+      self.key = key
+      self.label = label
+      self.value = value
+      self.lines = lines
+      self.isFailed = isFailed
+    }
+  }
+
+  public enum TraceStatKey: RawRepresentable, Codable, Hashable, Sendable {
+    case guardrails
+    case tokens
+    case duration
+    case firstText
+    case cost
+    case steps
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "guardrails": self = .guardrails
+      case "tokens": self = .tokens
+      case "duration": self = .duration
+      case "firstText": self = .firstText
+      case "cost": self = .cost
+      case "steps": self = .steps
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .guardrails: "guardrails"
+      case .tokens: "tokens"
+      case .duration: "duration"
+      case .firstText: "firstText"
+      case .cost: "cost"
+      case .steps: "steps"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   /// Told apart by `kind`.
   public enum TraceStep: Codable, Hashable, Sendable {
     case ask(TraceStepAsk)
@@ -12302,6 +12643,35 @@ extension Client {
     }
   }
 
+  public struct TraceSumKind: Codable, Hashable, Sendable {
+    public var complete: Bool
+    public var estimated: Bool?
+
+    public init(
+      complete: Bool,
+      estimated: Bool? = nil
+    ) {
+      self.complete = complete
+      self.estimated = estimated
+    }
+  }
+
+  public struct TraceTimeKey: Codable, Hashable, Sendable {
+    public var key: TraceTimeShareKey
+    public var label: String
+    public var value: String
+
+    public init(
+      key: TraceTimeShareKey,
+      label: String,
+      value: String
+    ) {
+      self.key = key
+      self.label = label
+      self.value = value
+    }
+  }
+
   public struct TraceTimeShare: Codable, Hashable, Sendable {
     public var key: TraceTimeShareKey
     public var ms: Double
@@ -12375,6 +12745,22 @@ extension Client {
       self.guardrails = guardrails
       self.hooks = hooks
       self.other = other
+    }
+  }
+
+  public struct TraceTimeText: Codable, Hashable, Sendable {
+    public var value: String
+    public var note: String?
+    public var parts: [TraceTimeKey]
+
+    public init(
+      value: String,
+      note: String? = nil,
+      parts: [TraceTimeKey]
+    ) {
+      self.value = value
+      self.note = note
+      self.parts = parts
     }
   }
 
@@ -12465,6 +12851,51 @@ extension Client {
       self.cached = cached
       self.output = output
       self.cost = cost
+    }
+  }
+
+  public struct TraceTokensKey: Codable, Hashable, Sendable {
+    public var key: TraceTokenKey
+    public var label: String
+    public var value: String
+
+    public init(
+      key: TraceTokenKey,
+      label: String,
+      value: String
+    ) {
+      self.key = key
+      self.label = label
+      self.value = value
+    }
+  }
+
+  public struct TraceTokensText: Codable, Hashable, Sendable {
+    public var value: String
+    public var note: String?
+    public var parts: [TraceTokensKey]
+
+    public init(
+      value: String,
+      note: String? = nil,
+      parts: [TraceTokensKey]
+    ) {
+      self.value = value
+      self.note = note
+      self.parts = parts
+    }
+  }
+
+  public struct TraceTokensTip: Codable, Hashable, Sendable {
+    public var detail: String
+    public var summary: String
+
+    public init(
+      detail: String,
+      summary: String
+    ) {
+      self.detail = detail
+      self.summary = summary
     }
   }
 
@@ -12794,19 +13225,6 @@ extension Client {
       value: String
     ) {
       self.value = value
-    }
-  }
-
-  public struct TraceWords: Codable, Hashable, Sendable {
-    public var duration: String
-    public var cost: String
-
-    public init(
-      duration: String,
-      cost: String
-    ) {
-      self.duration = duration
-      self.cost = cost
     }
   }
 
@@ -13947,6 +14365,11 @@ extension Client {
     try Helpers.call("attachmentIssueText", .value(issue), .optional(labels))
   }
 
+  /// Which of a time axis's `count` times it names, by place: at most four, evenly spread.
+  @MainActor public static func axisPlaces(_ count: Double) throws -> [Double] {
+    try Helpers.call("axisPlaces", .value(count))
+  }
+
   /// The calls still running in the background, oldest first: each tool call whose last phase is
   /// `background`, until its end block or a late-results message carries its result.
   @MainActor public static func backgroundJobs(_ blocks: [Wire.TranscriptBlock]) throws -> [RunningTool] {
@@ -13997,15 +14420,15 @@ extension Client {
     try Helpers.call("buildTurnRequest", .value(iface), .value(session), .value(input), .optional(options))
   }
 
+  /// A size in bytes as the reader's locale writes it: bytes under a kilobyte, else kilobytes.
+  @MainActor public static func bytesText(_ bytes: Double) throws -> String {
+    try Helpers.call("bytesText", .filled("locale"), .value(bytes))
+  }
+
   /// Whether a new voice note fits under maxFiles.
   /// Recording clears any prior staged voice first, so only `fileCount` matters.
   @MainActor public static func canStageVoice(fileCount: Double, maxFiles: Int? = nil) throws -> Bool {
     try Helpers.call("canStageVoice", .fields(["fileCount": .value(fileCount), "maxFiles": .optional(maxFiles)]))
-  }
-
-  /// How each date of a time chart reads: on its axis, and in full.
-  @MainActor public static func chartDates(_ dates: [String]) throws -> [ChartDate] {
-    try Helpers.call("chartDates", .value(dates), .filled("locale"))
   }
 
   /// The request's JSON as the inputs it sends, held to the profile's rules.
@@ -14016,6 +14439,22 @@ extension Client {
   /// The inputs, held to the profile's rules and its model's limits as the kernel holds them in one request.
   @MainActor public static func checkInputs(_ inputs: [EmbeddingInput], rules: EmbeddingRules) throws -> EmbeddingInputCheck {
     try Helpers.call("checkInputs", .value(inputs), .value(rules))
+  }
+
+  /// Which check it was, how long it took, and the tool whose text it read.
+  @MainActor public static func checkLine(_ check: CheckLineCheck) throws -> String {
+    try Helpers.call("checkLine", .filled("words"), .value(check))
+  }
+
+  /// What a check did, in the trace's words for it, else the action's own name.
+  @MainActor public static func checkMarkLabel(_ mark: TraceCheckMark, actionLabel: String) throws -> String {
+    try Helpers.call("checkMarkLabel", .filled("words"), .value(mark), .value(actionLabel))
+  }
+
+  /// A choice's options, the likeliest first. Options that are as likely keep the question's order,
+  /// and those the question does not name come after them, by name.
+  @MainActor public static func choiceShares(_ probabilities: [String: Double], labels: [String]) throws -> [ChoiceShare] {
+    try Helpers.call("choiceShares", .value(probabilities), .value(labels))
   }
 
   /// The shape `value` is in, if it is in one.
@@ -14109,6 +14548,11 @@ extension Client {
   /// the host's use, so the questions always read the host's picture.
   @MainActor public static func decisionAssets(_ host: [String: DecisionAsset]? = nil, page: [String: DecisionAsset]? = nil) throws -> [String: DecisionAsset]? {
     try Helpers.call("decisionAssets", .optional(host), .optional(page))
+  }
+
+  /// Whether a decision can be asked, from its state and the builder's fields that are still empty.
+  @MainActor public static func decisionStanding(_ state: DecisionStateRead, missing: [String], maxBytes: Double? = nil) throws -> DecisionStanding {
+    try Helpers.call("decisionStanding", .filled("words"), .filled("locale"), .value(state), .value(missing), .optional(maxBytes))
   }
 
   /// The language of untagged code, or `nil` when the detector is unsure or the language would not be coloured.
@@ -14219,6 +14663,11 @@ extension Client {
     try Helpers.call("groupTranscriptBlocks", .value(blocks), .optional(breaks))
   }
 
+  /// How long the guardrails took, how many checks ran, and how many acted.
+  @MainActor public static func guardrailStat(_ cost: TraceGuardrailCost) throws -> TraceStat {
+    try Helpers.call("guardrailStat", .filled("words"), .value(cost))
+  }
+
   /// Whether the result has anything to lead with above its data.
   @MainActor public static func hasLead(_ layout: ResultLayout, media: ReturnedMedia) throws -> Bool {
     try Helpers.call("hasLead", .value(layout), .value(media))
@@ -14229,9 +14678,23 @@ extension Client {
     try Helpers.call("hasRef", .optional(parts))
   }
 
+  /// A rule that a check matched: what it caught, how serious, and in how many places.
+  @MainActor public static func hitLine(_ hit: HitLineHit) throws -> String {
+    try Helpers.call("hitLine", .filled("words"), .value(hit))
+  }
+
+  /// The tool's activity while it runs and its past activity once it ended, else its name.
+  @MainActor public static func hostCallActivity(_ name: String, tool: ToolCall?, labelCase: ToolLabelCase) throws -> String {
+    try Helpers.call("hostCallActivity", .filled("words"), .value(name), .value(tool), .value(labelCase))
+  }
+
   /// Why a call failed, as a banner reads it: it never reached its tool, or the tool failed.
   @MainActor public static func hostCallFailure(_ hostCallState: HostCallState) throws -> HostCallFailure? {
     try Helpers.call("hostCallFailure", .value(hostCallState))
+  }
+
+  @MainActor public static func hostCallStanding(_ call: HostCallState) throws -> HostCallStanding {
+    try Helpers.call("hostCallStanding", .filled("words"), .value(call))
   }
 
   /// The phase a call is in; a stream that broke is an error, one that stopped short a cancel.
@@ -14247,6 +14710,16 @@ extension Client {
   /// A host's error body as a failure: its kind (else `fallbackKind`), wording, and detail.
   @MainActor public static func hostError(_ body: Wire.HostErrorBody, fallbackKind: Wire.FailureKind) throws -> HostError {
     try Helpers.call("hostError", .value(body), .value(fallbackKind))
+  }
+
+  /// The line under a call that stopped: its activity, and how long it ran where that is known.
+  @MainActor public static func hostFinishedLine(_ activity: String, elapsedMs: Double? = nil) throws -> String {
+    try Helpers.call("hostFinishedLine", .filled("words"), .value(activity), .optional(elapsedMs))
+  }
+
+  /// Whether a tool can be called, from whether its request is a JSON object and what that lacks.
+  @MainActor public static func hostRequestStanding(_ isObject: Bool, missing: [String]) throws -> RequestStanding {
+    try Helpers.call("hostRequestStanding", .filled("words"), .value(isObject), .value(missing))
   }
 
   /// The times the app gives a message's `host` values, in block order.
@@ -14281,6 +14754,15 @@ extension Client {
     try Helpers.call("inBranch", .value(branch), .value(body))
   }
 
+  @MainActor public static func indexStanding(_ isSame: Bool, indexedModel: String? = nil, queriedModel: String? = nil) throws -> IndexState {
+    try Helpers.call("indexStanding", .value(isSame), .optional(indexedModel), .optional(queriedModel))
+  }
+
+  /// The line while documents are embedded: which one it is on, once that is known.
+  @MainActor public static func indexingLine(_ progress: IndexProgress? = nil) throws -> String {
+    try Helpers.call("indexingLine", .filled("words"), .optional(progress))
+  }
+
   @MainActor public static func inkWaveDriver(_ status: InkWaveStatus, toolActive: Bool, inputLevel: Double, outputLevel: Double, frozen: Bool? = nil) throws -> InkWaveDriver {
     try Helpers.call("inkWaveDriver", .value(status), .value(toolActive), .value(inputLevel), .value(outputLevel), .optional(frozen))
   }
@@ -14293,6 +14775,11 @@ extension Client {
   /// The input as fields, or `nil` when it holds more than one text part and fields would lose it.
   @MainActor public static func inputFields(_ input: EmbeddingInput) throws -> EmbeddingFields? {
     try Helpers.call("inputFields", .value(input))
+  }
+
+  /// What the check says is wrong, about the input it names.
+  @MainActor public static func inputIssue(_ check: EmbeddingInputCheck, name: String) throws -> String? {
+    try Helpers.call("inputIssue", .filled("words"), .value(check), .value(name))
   }
 
   /// Whether a profile's interface lets the people in its chat read a tool call's input and output.
@@ -14392,6 +14879,17 @@ extension Client {
     try await Helpers.later("layoutSpaceSoon", .value(vectors))
   }
 
+  /// The list a field's words stand for. An entry that was no text keeps its value while its words
+  /// are unchanged, and a list of numbers takes a new word as the number it is, where it is one.
+  @MainActor public static func listValues(_ words: [String], held: [JSONValue], separators: NumberSeparators, areNumbers: Bool? = nil) throws -> [JSONValue] {
+    try Helpers.call("listValues", .value(words), .value(held), .value(separators), .optional(areNumbers))
+  }
+
+  /// A list's entries as the words its field shows.
+  @MainActor public static func listWords(_ held: [JSONValue]) throws -> [String] {
+    try Helpers.call("listWords", .value(held))
+  }
+
   /// This call's named lines, each once, in the order they opened, with the words still being heard
   /// in their line. A host that keeps the call's lines matches them to its own by `id`. Unnamed
   /// turns are left out: no line of the host's can be theirs.
@@ -14479,6 +14977,11 @@ extension Client {
     try Helpers.call("nextActiveTool", .value(prev), .value(next))
   }
 
+  /// The separators a locale writes numbers with.
+  @MainActor public static func numberSeparators() throws -> NumberSeparators {
+    try Helpers.call("numberSeparators", .filled("locale"))
+  }
+
   /// The similarity one must pass to stand out among `similarities`: their
   /// median plus {@link OUTLIER} robust deviations. `Infinity` when they have no
   /// spread, since then nothing stands out.
@@ -14502,6 +15005,11 @@ extension Client {
   /// The blocks a row of the body draws.
   @MainActor public static func partBlocks(_ part: PartBlocksPart) throws -> [Wire.TranscriptBlock] {
     try Helpers.call("partBlocks", .value(part))
+  }
+
+  /// The checks that passed, one entry per kind: "Input check 0.8ms, Result check ×3 0.4ms". Empty when none did.
+  @MainActor public static func passLine(_ passes: [TracePassKind]) throws -> String {
+    try Helpers.call("passLine", .filled("words"), .value(passes))
   }
 
   /// Rebuild `File`s from encoded pending attachments (stash / queue restore).
@@ -14540,6 +15048,12 @@ extension Client {
     try Helpers.call("queryGeometry", .value(space), .value(at), .value(matches))
   }
 
+  /// The matches the space joins to the query: those listed whose similarity stands out against the
+  /// query's similarity to every document.
+  @MainActor public static func queryMatches(_ matches: [EmbeddingMatch]) throws -> [QueryMatch] {
+    try Helpers.call("queryMatches", .value(matches))
+  }
+
   /// Questions as the page sees them: their answer types and labels, never their instructions.
   @MainActor public static func questionViews(_ questions: [String: DecisionQuestion]) throws -> [DecisionQuestionView] {
     try Helpers.call("questionViews", .value(questions))
@@ -14554,6 +15068,11 @@ extension Client {
   /// A host's decide reply, checked: the answers, and any trace records it delivers.
   @MainActor public static func readDecisionReply(_ raw: JSONValue) throws -> DecisionReply {
     try Helpers.call("readDecisionReply", .value(raw))
+  }
+
+  /// Reads a state's text, and measures it as the kernel does.
+  @MainActor public static func readDecisionState(_ text: String) throws -> DecisionStateRead {
+    try Helpers.call("readDecisionState", .value(text))
   }
 
   /// One input, read from its JSON; `nil` when it is not one.
@@ -14632,6 +15151,15 @@ extension Client {
     try Helpers.call("schemaFields", .value(schema), .filled("keyName"))
   }
 
+  @MainActor public static func scoreReading(_ score: Double, probabilities: [String: Double], labels: [String]) throws -> ScoreReading {
+    try Helpers.call("scoreReading", .value(score), .value(probabilities), .value(labels))
+  }
+
+  /// What stands between a query and a search: what is wrong with it, else with the index.
+  @MainActor public static func searchStanding(_ index: IndexState, issue: String? = nil) throws -> RequestStanding {
+    try Helpers.call("searchStanding", .filled("words"), .value(index), .optional(issue))
+  }
+
   /// The session once a reply's events are in: a reply that waits on a gate
   /// keeps its events beside the transcript until the gate settles; any other is over.
   @MainActor public static func sessionAfter(_ session: JSONValue, events: [Wire.ChatLine]) throws -> JSONValue {
@@ -14651,6 +15179,11 @@ extension Client {
   /// The lines for those of `blocks`' calls that went on after the person signed in.
   @MainActor public static func signedInRows(_ blocks: [Wire.TranscriptBlock]) throws -> [SignedInRow] {
     try Helpers.call("signedInRows", .value(blocks))
+  }
+
+  /// One of the slowest steps: a model call by its place among the turn's, else its own name.
+  @MainActor public static func slowStepName(_ name: String, call: Double? = nil) throws -> String {
+    try Helpers.call("slowStepName", .filled("words"), .value(name), .optional(call))
   }
 
   /// Everything a space draws before any query: the axes' circles, a line for each link, then every document's dot.
@@ -14714,6 +15247,13 @@ extension Client {
     try Helpers.call("timeDomainBytesToLevel", .value(samples))
   }
 
+  /// Reads a time chart from each row's date and each series' values. A reading stands at its true
+  /// time, so uneven gaps look uneven and a list written newest first still reads left to right. A
+  /// row whose date does not read is left out. Undefined with no reading to lead with.
+  @MainActor public static func timeReading(_ dates: [String], series: [TimeSeriesValues]) throws -> TimeReading? {
+    try Helpers.call("timeReading", .filled("locale"), .value(dates), .value(series))
+  }
+
   /// A tool call's arguments as `[key, value]` pairs of plain values, for a one-line summary.
   @MainActor public static func toolArguments(_ node: TraceNode) throws -> [[String]] {
     try Helpers.call("toolArguments", .value(node))
@@ -14756,6 +15296,11 @@ extension Client {
     try Helpers.call("traceBars", .value(root))
   }
 
+  /// A cost in US dollars, worded as partial when it is.
+  @MainActor public static func traceCostText(_ cost: TraceSum) throws -> String {
+    try Helpers.call("traceCostText", .filled("words"), .filled("locale"), .value(cost))
+  }
+
   /// The file that the records save as, the one the studio imports.
   public static func traceFile(_ records: [Wire.TraceRecord]) async throws -> TraceFile {
     try await Helpers.later("traceFile", .value(records))
@@ -14772,6 +15317,11 @@ extension Client {
 
   @MainActor public static func traceLatency(_ root: TraceNode) throws -> TraceLatency {
     try Helpers.call("traceLatency", .value(root))
+  }
+
+  /// The parts there are, with the trace's separator between them.
+  @MainActor public static func traceLine(_ parts: [String]) throws -> String {
+    try Helpers.call("traceLine", .filled("words"), .value(parts))
   }
 
   /// The ids of the spans under `nodes` that meet every filter; undefined when there are none to meet.
@@ -14819,6 +15369,23 @@ extension Client {
     try Helpers.call("traceStory", .value(root))
   }
 
+  /// A sum's figure, worded as partial or estimated when it is.
+  @MainActor public static func traceSumText(_ value: String, sum: TraceSumKind) throws -> String {
+    try Helpers.call("traceSumText", .filled("words"), .value(value), .value(sum))
+  }
+
+  @MainActor public static func traceTimeText(_ shares: [TraceTimeShare]) throws -> TraceTimeText {
+    try Helpers.call("traceTimeText", .filled("words"), .filled("locale"), .value(shares))
+  }
+
+  @MainActor public static func traceTokensText(_ sums: TraceTokenSums) throws -> TraceTokensText {
+    try Helpers.call("traceTokensText", .filled("words"), .filled("locale"), .value(sums))
+  }
+
+  @MainActor public static func traceTokensTip(_ durationMs: Double, tokens: TraceTokens) throws -> TraceTokensTip {
+    try Helpers.call("traceTokensTip", .filled("words"), .filled("locale"), .value(durationMs), .value(tokens))
+  }
+
   @MainActor public static func traceTotals(_ nodes: [TraceNode]) throws -> TraceTotals {
     try Helpers.call("traceTotals", .value(nodes))
   }
@@ -14856,6 +15423,17 @@ extension Client {
   /// The one notice a message shows: its failure, else its stop, else that it went on.
   @MainActor public static func turnNotice(error: String? = nil, stopped: String? = nil, resumed: String? = nil) throws -> TurnNotice? {
     try Helpers.call("turnNotice", .fields(["error": .optional(error), "stopped": .optional(stopped), "resumed": .optional(resumed)]))
+  }
+
+  /// The figures of a turn or of the whole conversation: duration, first text, cost, tokens, steps
+  /// and guardrails. What the trace did not record is left out.
+  @MainActor public static func turnStats(_ totals: TraceTotals, tools: Double, latency: TraceLatency? = nil) throws -> [TraceStat] {
+    try Helpers.call("turnStats", .filled("words"), .filled("locale"), .value(totals), .value(tools), .optional(latency))
+  }
+
+  /// The number a person typed with these separators, or null while it is not one yet.
+  @MainActor public static func typedNumber(_ typed: String, separators: NumberSeparators) throws -> Double? {
+    try Helpers.call("typedNumber", .value(typed), .value(separators))
   }
 
   /// A string that holds a JSON object or list, parsed; anything else as it came.
@@ -14973,6 +15551,10 @@ extension Client {
 
   @MainActor public static var frameSlot: Double {
     get throws { try Helpers.value("FRAME_SLOT") }
+  }
+
+  @MainActor public static var matchesShown: Double {
+    get throws { try Helpers.value("MATCHES_SHOWN") }
   }
 
   @MainActor public static var segmentFloats: Double {

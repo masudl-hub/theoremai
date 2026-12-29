@@ -398,10 +398,4 @@ extension JSONValue {
     }
     self = value
   }
-
-  /// The size of this as JSON on one line, in bytes.
-  var byteCount: Int {
-    let data = try? OrderedJSON.encode(self) { $0.outputFormatting = .withoutEscapingSlashes }
-    return data?.count ?? 0
-  }
 }

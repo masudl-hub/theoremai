@@ -26,7 +26,7 @@ struct TraceGuardrails: View {
           .arrives(check.id)
         }
         if !checks.passed.isEmpty {
-          Text(verbatim: words(.panelTraceGuardrailsPassed, ["checks": .string(passed)]))
+          Text(verbatim: shared("") { try Client.passLine(checks.passed) })
             .typeStyle(theme.type.supporting, tabular: true)
             .foregroundStyle(theme.colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -34,15 +34,6 @@ struct TraceGuardrails: View {
         }
       }
     }
-  }
-
-  /// "Input check 0.8ms, Result check ×3 0.4ms".
-  private var passed: String {
-    checks.passed.map { kind in
-      [
-        kind.name, kind.count > 1 ? "×\(kind.count)" : nil, kind.ms.map(Formats.duration),
-      ].compactMap { $0 }.joined(separator: " ")
-    }.joined(separator: ", ")
   }
 }
 
@@ -60,14 +51,14 @@ private struct ActionTag: View {
   }
 
   private var tag: WordTag {
-    switch check.mark {
-    case .blocked: WordTag(check.actionLabel, tone: .red, icon: .guardBlocked)
-    case .redacted: WordTag(check.actionLabel, tone: .orange, icon: .guardRedacted)
-    case .steered:
-      WordTag(words(.panelTraceGuardrailsSteered), tone: .yellow, icon: .guardTainted)
-    case .tainted:
-      WordTag(words(.panelTraceGuardrailsTainted), tone: .yellow, icon: .guardTainted)
-    case .noted, .unknown: WordTag(check.actionLabel, tone: .blue, icon: .guardNoted)
+    let label = shared(check.actionLabel) {
+      try Client.checkMarkLabel(check.mark, actionLabel: check.actionLabel)
+    }
+    return switch check.mark {
+    case .blocked: WordTag(label, tone: .red, icon: .guardBlocked)
+    case .redacted: WordTag(label, tone: .orange, icon: .guardRedacted)
+    case .steered, .tainted: WordTag(label, tone: .yellow, icon: .guardTainted)
+    case .noted, .unknown: WordTag(label, tone: .blue, icon: .guardNoted)
     }
   }
 }
@@ -80,18 +71,18 @@ private struct CheckWhy: View {
   var body: some View {
     VStack(alignment: .leading, spacing: theme.space(1)) {
       quiet(
-        TraceWording.joined([
-          check.name, check.durationMs.map(Formats.duration),
-          check.tool.map { words(.panelTraceGuardrailsFrom, ["tool": .string($0)]) },
-        ]))
+        shared(check.name) {
+          try Client.checkLine(
+            .init(name: check.name, durationMs: check.durationMs, tool: check.tool))
+        })
       ForEach(Array(check.hits.enumerated()), id: \.offset) { _, hit in
         VStack(alignment: .leading, spacing: 0) {
           Text(
-            verbatim: TraceWording.joined([
-              hit.ruleLabel, hit.severityLabel,
-              hit.count > 1
-                ? words(.panelTraceGuardrailsPlaces, ["count": .int(hit.count)]) : nil,
-            ])
+            verbatim: shared(hit.ruleLabel) {
+              try Client.hitLine(
+                .init(
+                  count: hit.count, ruleLabel: hit.ruleLabel, severityLabel: hit.severityLabel))
+            }
           )
           .typeStyle(theme.type.supporting.with(weight: .medium))
           .foregroundStyle(theme.colors.text)

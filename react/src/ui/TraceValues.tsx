@@ -8,10 +8,10 @@ import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useMemo, useState } from 'react';
 import type { TraceEntry, TraceReadValue } from '../client/trace-detail.ts';
-import type { TraceSum, TraceTokenSum } from '../client/trace-view.ts';
 import { type LabelText, workDuration } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { keyedByContent } from './row-keys.ts';
+import { traceNumbers } from './trace-rules.ts';
 
 /** Width of every label column in the panel's lists, so they line up. */
 const TRACE_LABEL_PX = 120;
@@ -19,6 +19,7 @@ const TRACE_LABEL_PX = 120;
 /** Formats for trace values, in the viewer's locale. */
 export interface TraceFormat {
   t: LabelText;
+  locale: string;
   number(value: number): string;
   /** A count shortened, as `1.2K`. */
   compact(value: number): string;
@@ -27,41 +28,23 @@ export interface TraceFormat {
   usd(value: number): string;
   duration(ms: number): string;
   list(items: readonly string[]): string;
-  /** A total, worded as partial or estimated when it is. */
-  sum(sum: TraceSum | TraceTokenSum, format: (value: number) => string): string;
 }
 
 export function useTraceFormat(): TraceFormat {
   const t = useLabels();
   const locale = useLocale();
   return useMemo(() => {
-    const number = new Intl.NumberFormat(locale);
-    const usd = new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 6,
-    });
+    const { number, compact, percent, usd } = traceNumbers(locale);
     const list = new Intl.ListFormat(locale, { type: 'conjunction' });
-    const compact = new Intl.NumberFormat(locale, {
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    });
-    const percent = new Intl.NumberFormat(locale, { style: 'percent' });
     return {
       t,
+      locale,
       number: (value) => number.format(value),
       compact: (value) => compact.format(value),
       percent: (share) => percent.format(share),
       usd: (value) => usd.format(value),
       duration: (ms) => workDuration(t, ms),
       list: (items) => list.format(items),
-      sum(total, format) {
-        const value =
-          'estimated' in total && total.estimated
-            ? t('@theorem.panel.trace.about', { value: format(total.value) })
-            : format(total.value);
-        return total.complete ? value : t('@theorem.panel.trace.at_least', { value });
-      },
     };
   }, [t, locale]);
 }

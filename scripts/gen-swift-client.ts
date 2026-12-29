@@ -53,7 +53,7 @@ const ENTRIES = [
   ),
   ...inReact(
     'ui',
-    'transcript-calls reply-rows transcript-rows labels approval-heading another-device-status transcript-copy-text wall-columns tool-media-shown detected-language',
+    'transcript-calls reply-rows transcript-rows labels approval-heading another-device-status transcript-copy-text wall-columns tool-media-shown detected-language console-rules trace-rules chart-rules',
   ),
 ];
 
@@ -96,7 +96,7 @@ const FILLED: Record<string, string> = {
 
 /** Numbers that are always whole. Every other number is a `Double`. */
 const WHOLE = new Set(
-  'index count dropped maxFiles limit size start span column step draftVersion'.split(' '),
+  'index count dropped maxFiles limit size start span column step draftVersion nearest'.split(' '),
 );
 
 /** Exports with no generated function, and what Swift has in their place. */
@@ -158,7 +158,8 @@ export const BY_HAND: Record<string, string> = {
   promptTime: 'the rows of ChatController say it',
   liveTurnStart: 'ChatController.state says it',
   TurnClockKeeper: 'ChatController keeps the clock',
-  timeFormats: 'chartDates',
+  timeFormats: 'timeReading',
+  traceNumbers: 'the functions that word a trace',
   startAnotherDeviceCapture: 'AnotherDeviceCapture',
   THEOREM_UI_CATALOG: 'LabelKey',
   keyNamer: 'the core names each key itself',

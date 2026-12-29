@@ -6,46 +6,19 @@ struct NumberReader {
   let locale: Locale
 
   /// The number that was typed, or nil while it is not one yet.
-  func number(_ typed: String) -> Double? {
-    let decimal = locale.decimalSeparator ?? "."
-    let grouping = locale.groupingSeparator ?? ","
-    var text = ""
-    for character in typed where !character.isWhitespace {
-      if let digit = character.wholeNumberValue, (0...9).contains(digit) {
-        text.append(String(digit))
-      } else if "-−‐".contains(character) {
-        text.append("-")
-      } else if character.unicodeScalars.allSatisfy({ $0.properties.isBidiControl }) {
-        continue
-      } else {
-        text.append(character)
-      }
-    }
-    if text.contains(decimal) {
-      text = text.replacingOccurrences(of: grouping, with: "")
-      text = text.replacingOccurrences(of: decimal, with: ".")
-    } else if isGrouped(text, by: grouping) {
-      text = text.replacingOccurrences(of: grouping, with: "")
-    } else {
-      // Many keyboards and pasted numbers have a point where the locale has a comma.
-      text = text.replacingOccurrences(of: ",", with: ".")
-    }
-    guard text.allSatisfy({ $0.isASCII && ($0.isNumber || "-+.eE".contains($0)) }),
-      let number = Double(text), number.isFinite
-    else { return nil }
-    return number
+  @MainActor func number(_ typed: String) -> Double? {
+    shared(nil) { try Client.typedNumber(typed, separators: .init(locale)) }
   }
 
   /// A number as it is first shown for editing: whole, and without grouping.
   func text(_ number: Double) -> String {
     Formats.typed(number, locale: locale)
   }
+}
 
-  private func isGrouped(_ text: String, by separator: String) -> Bool {
-    guard !separator.isEmpty else { return false }
-    let groups = text.trimmingPrefix("-").components(separatedBy: separator)
-    return groups.count > 1 && (1...3).contains(groups[0].count)
-      && groups.dropFirst().allSatisfy { $0.count == 3 }
+extension Client.NumberSeparators {
+  init(_ locale: Locale) {
+    self.init(decimal: locale.decimalSeparator ?? ".", grouping: locale.groupingSeparator ?? ",")
   }
 }
 

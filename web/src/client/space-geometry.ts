@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { EmbeddingSpace, SpacePoint } from './embedding-space.ts';
+import { type EmbeddingSpace, outlierThreshold, type SpacePoint } from './embedding-space.ts';
 
 /**
  * Floats per line segment: from (3), to (3), colour (3), alpha, width in CSS
@@ -225,6 +225,24 @@ export type QueryMatch = {
   /** How far its similarity passes the threshold it stood out against, from 0 at it to 1 at identical. */
   closeness: number;
 };
+
+/** Matches listed for a query, and the most the space joins to it. */
+export const MATCHES_SHOWN = 10;
+
+/**
+ * The matches the space joins to the query: those listed whose similarity stands out against the
+ * query's similarity to every document.
+ */
+export function queryMatches(matches: readonly { index: number; score: number }[]): QueryMatch[] {
+  const threshold = outlierThreshold(matches.map((match) => match.score));
+  return matches
+    .slice(0, MATCHES_SHOWN)
+    .filter((match) => match.score > threshold)
+    .map((match) => ({
+      index: match.index,
+      closeness: threshold < 1 ? Math.min((match.score - threshold) / (1 - threshold), 1) : 1,
+    }));
+}
 
 /** A query's white dot where it landed, and a line from it to each match, weighted as a link is. */
 export function queryGeometry(

@@ -1,12 +1,13 @@
 /** @module Domain names in other scripts, as ASCII: UTS 46 with punycode (RFC 3492). */
 
-import { JOINS, KINDS, MAPPED } from './built/domain-table.ts';
+import { JOINS, KINDS, MAPPED, MARKS } from './built/domain-table.ts';
 import { fold } from './domain-fold.ts';
 
 /**
  * What a code point is in a domain name. `!` cannot be in one, nor can `?`, where the table's version
- * of Unicode has no character yet. `-` is dropped. The others can be in a name, and are named for how they run: `L` left to right, `R` right to left, `A` an Arabic digit, `E` a
- * European digit, `M` a mark that takes the direction before it, `N` none of these.
+ * of Unicode has no character yet. `-` is dropped. The others can be in a name, and are named for how
+ * they run: `L` left to right, `R` right to left, `A` an Arabic digit, `E` a European digit, `M` a
+ * mark that takes the direction before it, `N` none of these.
  */
 type Kind = '!' | '?' | '-' | 'L' | 'R' | 'A' | 'E' | 'M' | 'N';
 
@@ -42,6 +43,9 @@ const kindOf = table<Kind>(KINDS);
  */
 const joinOf = table<'V' | 'T' | 'D' | 'B' | 'F' | '.'>(JOINS);
 
+// why: `\p{M}` has the marks of the engine's own Unicode version, which is another on each system.
+const markOf = table<'M' | '.'>(MARKS);
+
 const mapped = (char: string): string => (Object.hasOwn(MAPPED, char) ? MAPPED[char] : fold(char));
 
 const JOINER = '\u200d';
@@ -74,7 +78,7 @@ function runsWell(label: string): boolean {
 }
 
 function isLabel(label: string): boolean {
-  if (label !== label.normalize('NFC') || /^\p{M}/u.test(label)) return false;
+  if (label !== label.normalize('NFC') || markOf(label) === 'M') return false;
   const known = [...label].every((char) => !'!?-'.includes(kindOf(char)) && mapped(char) === char);
   return known && joinsWell(label);
 }

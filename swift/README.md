@@ -53,6 +53,8 @@ The screen asks the host for the profile. It then shows a control only if the pr
 
 Keep the controller in a `@State`, or in an object that lives as long as the chat. The chat gets news from the host while a view shows it. A reply that runs goes on when the view goes away.
 
+If the network drops while a reply runs, the chat shows a failure. While a view shows the chat, it tries to read the conversation again after 1, 2, 4 and 8 seconds, and then every 15 seconds. It shows the reply once the network is back. To show a reply that still runs then, your host must say so. See "Show a reply that runs elsewhere" in the README of `@theoremjs/web`.
+
 ### Send who the person is
 
 Your host needs to know who sends a request. Give `HostConnection` a closure for the headers. It runs before each request, so it can renew a token.
@@ -113,6 +115,12 @@ struct CallScreen: View {
 ```
 
 `TheoremLive` does not end the call when it goes away. The example calls `close()` for that. To let the call go on while the person looks at another screen, keep the controller outside the view and show `LiveCallTile`.
+
+The example shows only a spinner when the profile cannot be read. In your app, also show `profile.state.failure`, with a button that calls `profile.reload()`. The first request to a host on the local network can fail this way, because iOS asks the person for permission at that moment.
+
+The call opens `/api/live/relay` on the host. For another path, set `connection` of the settings to a `Client.LiveOpening` with your `relayUrl`.
+
+To let a call go on after the network drops, set `live.sessionResumption` to `true` in the profile. It is off by default, and a drop then ends the call. With it on, the call shows `reconnecting` and tries again. This works only after the provider gives a handle and the first reply ends or is interrupted. A drop before that ends the call.
 
 ## Show a decision, a search or a host's functions
 

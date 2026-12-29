@@ -1166,5 +1166,341 @@
         }
       }
     ]
+  },
+  {
+    "name": "a chat whose network was away as its reply was cut follows the reply once the network is back",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["hello"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First "
+          }
+        ],
+        "fail": "offline"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "clock": 1999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 9000,
+            "prompt": [
+              {
+                "id": "u1",
+                "kind": "user-text",
+                "text": "hello"
+              }
+            ],
+            "heldUntil": 1767225660000
+          },
+          "notify": {},
+          "follow": true
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "streaming",
+            "runningElsewhere": {
+              "$any": true
+            },
+            "failure": null
+          }
+        }
+      },
+      {
+        "host": "follow",
+        "lines": [
+          {
+            "type": "text",
+            "text": "First half, second half."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            },
+            {
+              "id": "t1",
+              "kind": "text",
+              "text": "First half, second half."
+            },
+            {
+              "id": "d1",
+              "kind": "turn-done"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "hello"], ["text", "First half, second half."]],
+          "state": {
+            "phase": "idle",
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a chat shows the lost connection again when the reply that ran is gone and left nothing",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["hello"]
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "First "
+          }
+        ],
+        "fail": "offline"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      },
+      {
+        "clock": 999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "clock": 1999
+      },
+      {
+        "expect": {
+          "sent": {
+            "conversation": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [],
+          "running": {
+            "since": 9000,
+            "prompt": [
+              {
+                "id": "u1",
+                "kind": "user-text",
+                "text": "hello"
+              }
+            ],
+            "heldUntil": 1767225660000
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "streaming",
+            "failure": null
+          }
+        }
+      },
+      {
+        "do": "refresh"
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u1",
+              "kind": "user-text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a conversation that could not be read as the chat opened is read again by itself",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1"
+    },
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": [
+            {
+              "id": "u5",
+              "kind": "user-text",
+              "text": "Before"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Before"]],
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
   }
 ]

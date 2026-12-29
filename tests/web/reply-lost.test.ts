@@ -8,6 +8,7 @@ import {
   createMemoryNotifier,
   createTheoremHandler,
 } from '../../web/src/server/mod.ts';
+import { onHandClock } from '../fixtures/hand-clock.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
@@ -99,7 +100,7 @@ Deno.test('a page whose reply lost the conversation to another message shows the
 });
 
 /** A chat with a scripted host whose first `/turn` reply reaches the page cut after its first text. */
-async function chatWithCutReply(readFails: number) {
+async function chatWithCutReply(readFails: number, watched = false) {
   const model: TurnModel = {
     complete: () =>
       (async function* () {
@@ -134,6 +135,7 @@ async function chatWithCutReply(readFails: number) {
   const iface = await transport.describe();
   assert(iface.type === 'text');
   const chat = createChatController({ iface, transport });
+  if (watched) chat.subscribe(() => {});
   await chat.sendText('hello');
   return chat;
 }
@@ -167,8 +169,10 @@ function pagesOf(complete: TurnModel['complete']) {
   const jar = { cookie: '' };
   const page = async (conversation?: string) => {
     const net: { turn: 'up' | 'down' | 'cut'; read: 'up' | 'down' } = { turn: 'up', read: 'up' };
+    const reads: number[] = [];
     const transport = browserFor(async (request) => {
       const { pathname } = new URL(request.url);
+      if (pathname.endsWith('/conversation')) reads.push(Date.now());
       const turn = pathname.endsWith('/turn');
       if (turn ? net.turn === 'down' : net.read === 'down') throw new TypeError('offline');
       const response = await handler(request);
@@ -188,7 +192,7 @@ function pagesOf(complete: TurnModel['complete']) {
         ref = now;
       },
     });
-    return { net, chat, ref: () => ref };
+    return { net, chat, reads, ref: () => ref };
   };
   return page;
 }
@@ -255,3 +259,90 @@ Deno.test('a lost failure ends with the next message, which shows its own', asyn
   assertEquals(one, { said: ['one'], outgoing: [], failure: 'network' });
   assertEquals(stateOf(mine), { said: ['one'], outgoing: ['not_sent'], failure: null });
 });
+
+Deno.test('a chat on screen reads a cut reply by itself once the network is back', () =>
+  onHandClock(async (clock) => {
+    // The read as the reply is cut, and the tries 1 and 2 seconds after, find no network.
+    const chat = await chatWithCutReply(3, true);
+    assertEquals(chat.getState().failure?.errorKind, 'network');
+    await clock.tick(1000);
+    await clock.tick(2000);
+    assertEquals(chat.getState().failure?.errorKind, 'network');
+    await clock.tick(3999);
+    assertEquals(chat.getState().failure?.errorKind, 'network');
+    await clock.tick(1);
+    await clock.until(() => chat.getState().failure === null);
+    assertEquals(wordsOf(chat), ['First half, second half.']);
+  }));
+
+Deno.test('a chat nobody looks at does not try the lost read again until someone does', () =>
+  onHandClock(async (clock) => {
+    const chat = await chatWithCutReply(1);
+    await clock.tick(60_000);
+    assertEquals(chat.getState().failure?.errorKind, 'network');
+    const leave = chat.subscribe(() => {});
+    await clock.tick(0);
+    await clock.until(() => chat.getState().failure === null);
+    leave();
+  }));
+
+Deno.test('the tries of a lost read slow down, and stop once one passes', () =>
+  onHandClock(async (clock) => {
+    const mine = await pagesOf(says('Hello.'))();
+    const leave = mine.chat.subscribe(() => {});
+    mine.net.turn = 'cut';
+    mine.net.read = 'down';
+    await mine.chat.sendText('hello');
+    const from = Date.now();
+    mine.reads.length = 0;
+    await clock.tick(50_000);
+    assertEquals(
+      mine.reads.map((at) => at - from),
+      [1000, 3000, 7000, 15_000, 30_000, 45_000],
+    );
+    mine.net.read = 'up';
+    await clock.tick(10_000);
+    await clock.until(() => mine.chat.getState().failure === null);
+    const passed = mine.reads.length;
+    await clock.tick(120_000);
+    assertEquals(mine.reads.length, passed);
+    leave();
+  }));
+
+Deno.test('a message queued behind a cut reply sends once the lost read brings the whole reply', () =>
+  onHandClock(async (clock) => {
+    const mine = await pagesOf(says('Hello.'))();
+    const leave = mine.chat.subscribe(() => {});
+    mine.net.turn = 'cut';
+    mine.net.read = 'down';
+    const sent = mine.chat.sendText('one');
+    mine.chat.setDraftText('two');
+    await mine.chat.enqueue('queue');
+    await sent;
+    assertEquals(stateOf(mine), { said: ['one'], outgoing: [], failure: 'network' });
+    mine.net.turn = 'up';
+    mine.net.read = 'up';
+    await clock.tick(1000);
+    await clock.until(
+      () => stateOf(mine).said.length === 2 && mine.chat.getState().phase === 'idle',
+    );
+    assertEquals(stateOf(mine), { said: ['one', 'two'], outgoing: [], failure: null });
+    leave();
+  }));
+
+Deno.test('a conversation that could not be read as the chat opened is drawn once the network is back', () =>
+  onHandClock(async (clock) => {
+    const page = pagesOf(says('Hello.'));
+    const first = await page();
+    await first.chat.sendText('hello');
+    const opened = await page(first.ref());
+    opened.net.read = 'down';
+    const leave = opened.chat.subscribe(() => {});
+    await clock.until(() => opened.chat.getState().failure !== null);
+    assertEquals(stateOf(opened), { said: [], outgoing: [], failure: 'network' });
+    opened.net.read = 'up';
+    await clock.tick(1000);
+    await clock.until(() => opened.chat.getState().failure === null);
+    assertEquals(stateOf(opened), { said: ['hello'], outgoing: [], failure: null });
+    leave();
+  }));

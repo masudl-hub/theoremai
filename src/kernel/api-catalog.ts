@@ -103,6 +103,10 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
   'runTurn.credentials': {
     type: 'CredentialSource',
   },
+  'runTurn.signInGate': {
+    type: "'hold' | 'fail'",
+    unset: 'hold',
+  },
   'runTurn.host': {
     type: 'unknown',
   },

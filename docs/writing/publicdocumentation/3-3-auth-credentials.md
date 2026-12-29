@@ -95,6 +95,19 @@ The `onUnauthenticated` policy dictates what happens when a credential slot is e
 | **`'report_to_model'`** | Turn continues; model is informed that the user is not signed in. | Optional tools where the agent can adapt its plan. |
 | **`'fail'`** | Call fails immediately with `not_authorized`. | Machine-to-machine keys held by server operators. |
 
+### A turn that no person waits on
+
+A scheduled turn has no person to sign in, so a gate would stop it with its work not done. Set `signInGate: 'fail'` on that turn. A tool with the `'gate'` policy then fails with `not_authorized`, and the model reads the failure and continues. The tools keep their policy for every other turn.
+
+```ts
+const events = runTurn({
+  profile: 'harbor.desk',
+  input: { text: 'Write the 8 am shipping summary.' },
+  credentials: userCredentials,
+  signInGate: 'fail',
+});
+```
+
 ---
 
 ## Supplying Credentials (`ToolCredentialSource`)

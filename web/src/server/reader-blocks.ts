@@ -501,11 +501,14 @@ export function shownBlocks(
 /** The conversation as the page may have it, by `shownBlocks`' rule. */
 export function shownView(profile: Profile, view: ConversationView): ConversationView {
   if (profileShowsToolData(profile)) return view;
-  const { paused, running, ...rest } = view;
+  const { paused, running, waiting, ...rest } = view;
   return {
     ...rest,
     transcript: shownBlocks(profile, view.transcript),
     ...(running ? { running: { ...running, prompt: shownBlocks(profile, running.prompt) } } : {}),
+    ...(waiting
+      ? { waiting: waiting.map(({ id, blocks }) => ({ id, blocks: shownBlocks(profile, blocks) })) }
+      : {}),
     ...(paused
       ? {
           paused: {

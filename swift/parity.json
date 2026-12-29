@@ -173,6 +173,7 @@
         "UnsupportedEvent": "Wire.ChatLine",
         "WIRE_VERSION": "WireVersion.current",
         "WIRE_VERSION_HEADER": "WireVersion.header",
+        "WaitingMessage": "Wire.Waiting",
         "WalkAway": "Client.WalkAway",
         "WireLines": "HostRequests.Lines",
         "WorkStatus": "Client.WorkStatus",

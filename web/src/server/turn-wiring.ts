@@ -1,7 +1,8 @@
 /**
  * The application's turn wiring (`TurnWiring.prepare`) laid over the turn the handler builds.
- * The handler keeps the fields it owns; the application's stage handler and credentials go
- * first, and the handler's own run when the application's have nothing. An application's own
+ * The handler keeps the fields it owns. The application's stage handler goes first, and the
+ * handler's own is asked too. The handler's credentials are read when the application's have
+ * nothing. An application's own
  * tool record, background service, and late results run with the session's, never in place of it.
  *
  * @module
@@ -18,6 +19,7 @@ import type {
 import {
   type CredentialSource,
   isSealedSource,
+  stageHandlersInOrder,
   type ToolBackgroundService,
   type ToolCredentialSource,
 } from '@theoremjs/agents/kernel';
@@ -125,15 +127,15 @@ function lateResultsInOrder(
 }
 
 /**
- * The application's stage handler, then the handler's own when the application's asks for
- * nothing. What the second one would have done waits for the next stage that allows it.
+ * The application's stage handler, then the handler's own. What both inject lands. When the
+ * application's stops the turn, the handler's is not asked, and what it would have added waits.
  */
 export function stagesInOrder(
   app: StageHandler | undefined,
   own: StageHandler | undefined,
 ): StageHandler | undefined {
   if (!app || !own) return app ?? own;
-  return async (ctx) => (await app(ctx)) ?? (await own(ctx));
+  return stageHandlersInOrder(app, own);
 }
 
 /**

@@ -49,6 +49,7 @@ import {
   type TranscriptBlock,
   withClientRenderables,
 } from '@theoremjs/agents/interface';
+import type { StageInject } from '@theoremjs/agents/kernel';
 import type {
   ConversationView,
   StatedTurn,
@@ -58,6 +59,7 @@ import type {
   TheoremSteerRequest,
   TheoremStopRequest,
   TheoremTurnInput,
+  WaitingMessage,
 } from '../client/transport.ts';
 import {
   answerReply,
@@ -111,6 +113,7 @@ import {
   ownKey,
   ownPolicy,
   ownReads,
+  type PersonMessage,
   personMessageOf,
   type RunInbox,
   scopedStop,
@@ -501,8 +504,10 @@ type HeldRun<Item extends InboxItem> = {
         /** Set with a decider: the session's late results, as the model reads them. */
         late?: LateResultsSource;
         stage: StageHandler;
-        /** Notes that a guardrail refused what the last stage injected. */
-        refused: () => void;
+        /** The messages the reply opened with, for a refusal that answers them. */
+        opened: () => StageInject[];
+        /** Notes that a guardrail refused the inject with this id. */
+        refused: (id: string) => void;
         /** Marks the messages the reply is done with told: those that landed, and one refused. */
         settle: (landed: readonly string[]) => Promise<void>;
         /** Whether a message is told as the turn ends, or once its reply is saved. */
@@ -530,6 +535,8 @@ type Holding<Item extends InboxItem> = {
   letGo(hold: string): Promise<void>;
   /** Whether an item waits that the policy tells a reply to no message. */
   due(): Promise<boolean>;
+  /** The person's messages in Theorem's own inbox that no saved reply told; undefined over the app's. */
+  untold(): Promise<PersonMessage[] | undefined>;
   /** The chat's ref as the last line of a run under it said. */
   ref(): string | null;
 };
@@ -543,6 +550,8 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
     reads: (run: ReplyRun<Kept>) => HeldRun<Item>['reads'];
     gaveUp: (items: readonly Kept[]) => void;
     stop: HoldStop;
+    /** The person's messages that no saved reply told, where the inbox can tell. */
+    untold?: () => Promise<PersonMessage[]>;
   },
   chat: { ref: () => string | null; seen: (line: ReplyLine) => void },
 ): Holding<Item> {
@@ -617,6 +626,7 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
       const { tell } = await policy(items, { stage: 'pre_turn', step: 0, opening: 'wake' });
       return tell.length > 0;
     },
+    untold: () => kept.untold?.() ?? Promise.resolve(undefined),
     ref: chat.ref,
   };
 }
@@ -686,6 +696,7 @@ function ownHolding<Item extends InboxItem>(
     gaveUp: (items: readonly InboxItem[]) => void;
     settle: (run: Pick<ReplyRun, 'hold' | 'reply'>, ids: readonly string[]) => Promise<void>;
     settles: 'turn' | 'save';
+    untold?: () => Promise<PersonMessage[]>;
   },
   chat: ReturnType<typeof chatRef>,
 ): Holding<Item> {
@@ -702,6 +713,7 @@ function ownHolding<Item extends InboxItem>(
           from: 'own',
           ...(decider ? { late: reads.late } : {}),
           stage: reads.stage,
+          opened: reads.opened,
           refused: reads.refused,
           settle: (landed) => own.settle(run, reads.done(landed)),
           settles: own.settles,
@@ -709,6 +721,7 @@ function ownHolding<Item extends InboxItem>(
       },
       gaveUp: own.gaveUp,
       stop: scopedStop(own.stop, own.scope),
+      ...(own.untold ? { untold: own.untold } : {}),
     },
     chat,
   );
@@ -739,6 +752,7 @@ function holdingOf<Item extends InboxItem>(
       gaveUp: gaveUp(ctx, at, 'late_results_given_up'),
       settle: (_run, ids) => inbox.settle(key, ids),
       settles: 'save',
+      untold: () => inbox.untold(key),
     },
     chat,
   );
@@ -968,8 +982,10 @@ async function isPaused(
 /** Tells the reply's own inbox when `line` is a guardrail refusing what a stage injected. */
 function noteRefusal<Item extends InboxItem>(held: HeldRun<Item>, line: ReplyLine): void {
   if (held.reads.from !== 'own' || line.type !== 'guardrail') return;
-  const { action, boundary } = line.guardrail;
-  if (action === 'block' && boundary === 'injected') held.reads.refused();
+  const { action, boundary, injectId } = line.guardrail;
+  if (action === 'block' && boundary === 'injected' && injectId !== undefined) {
+    held.reads.refused(injectId);
+  }
 }
 
 /** One model run of a chat's reply, its gates recorded in the session as they pause. */
@@ -1027,6 +1043,12 @@ async function* chatTurn<Item extends InboxItem>(
     );
     if (isRefusal(prepared)) {
       read.refused(prepared.refuse);
+      const answered = held.reads.from === 'own' ? held.reads.opened() : [];
+      if (answered.length > 0) {
+        landed.push(...answered.map(({ id }) => id));
+        // why: The line answers these messages, so they are read here: a message left waiting wakes the page for the same line again.
+        yield { type: 'stage', stage: 'pre_turn', injected: answered };
+      }
       yield { type: 'text', text: prepared.refuse.text };
       yield { type: 'done', stop: { kind: 'completed' } };
       return;
@@ -1255,6 +1277,9 @@ async function currentView<Item extends InboxItem>(
   const following = replyFeed ? { follow: true as const } : {};
   // why: a person's message can wait in any chat, so every view asks whether the chat wakes
   const wake = (await wakeDue(ctx, at, host, ref, conversation)) ? { wake: true as const } : {};
+  const untold = await holdingOf(ctx, at, host, { ref, conversation }).untold();
+  // why: an empty list says that every message the page still shows as waiting was read, or stopped by a guardrail
+  const waiting = untold ? { waiting: untold.map((message) => waitingMessage(host, message)) } : {};
   const transcript = await withLateEnds(ctx, at, host, view.transcript);
   // why: an app's inbox saves replies the page did not ask for, so its page always listens
   const listens =
@@ -1269,7 +1294,23 @@ async function currentView<Item extends InboxItem>(
     ...(listens ? notifyOffer(ctx, since) : {}),
     ...following,
     ...wake,
+    ...waiting,
   };
+}
+
+/** A message that waits, in the blocks the page would read once a reply takes it. */
+function waitingMessage(
+  host: ConversationHost,
+  { id, messages, userParts, answers }: PersonMessage,
+): WaitingMessage {
+  const inject = {
+    id,
+    messages,
+    ...(userParts ? { userParts } : {}),
+    ...(answers ? { answers } : {}),
+  };
+  const taken: TurnEvent = { type: 'stage', stage: 'pre_turn', injected: [inject] };
+  return { id, blocks: readerBlocks(host, foldTurnEvents([host.forReader(taken)])) };
 }
 
 /** The conversation as a reply reads it: the history and the state, and none of the transcript. */

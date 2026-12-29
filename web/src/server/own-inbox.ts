@@ -35,6 +35,7 @@ import {
   type TakeAt,
 } from '@theoremjs/agents/conversation';
 import { appendUserDraftToHistory } from '@theoremjs/agents/interface';
+import type { StageInject } from '@theoremjs/agents/kernel';
 import type { TheoremSteerRequest } from '../client/transport.ts';
 import type { HoldStop } from './conversation-core.ts';
 
@@ -45,6 +46,11 @@ export interface PersonMessage extends InboxItem<'person_message'> {
   userParts?: UserPart[];
   /** The person's answers to a card of questions, typed (`StageInject.answers`). */
   answers?: AskResponse;
+  /**
+   * How many replies had been handed each message that waited when this one arrived, by id. Theorem's
+   * own inbox sets it, so a new message lets the ones ahead of it be tried again.
+   */
+  triedBefore?: ReadonlyMap<string, number>;
 }
 
 /** What Theorem's own inbox holds: ended background calls and the person's messages. */
@@ -224,9 +230,15 @@ export function ownKey(sessionId: string, name: string): string {
   return `${sessionId}\u0000${name}`;
 }
 
+/** Replies that may hand one message back, since the newest one arrived, before only a reply to a new message reads it. */
+const HANDOVERS_PER_MESSAGE_COUNT = 2;
+
 /**
  * The rule for what a reply takes: the first waiting message, one at each moment, and the
- * decider's choice among the late results.
+ * decider's choice among the late results. A wake or a follow-up takes no message once two
+ * replies have handed the first one back since the newest arrived: a reply that never reads it
+ * would be run for it again without end. The messages behind it wait too, so the model reads them
+ * in the order they were sent. Each new message allows two more tries.
  */
 export function ownPolicy(options: {
   decider?: LateResultsDecider;
@@ -234,7 +246,12 @@ export function ownPolicy(options: {
 }): InboxPolicy<OwnItem> {
   const { decider } = options;
   return async (items, moment) => {
-    const message = items.find(isPersonMessage);
+    const messages = items.filter(isPersonMessage);
+    const first = messages.at(0);
+    const before = (first && messages.at(-1)?.triedBefore?.get(first.id)) ?? 0;
+    const tries = (first?.handovers.length ?? 0) - before;
+    const message =
+      moment.opening === 'message' || tries < HANDOVERS_PER_MESSAGE_COUNT ? first : undefined;
     const late = items.filter((item): item is LateResultItem => item.kind === 'late_result');
     const choice = decider
       ? await decider.policy(late, { ...moment, host: await options.host() })
@@ -250,8 +267,13 @@ export function ownPolicy(options: {
 export type OwnReads = {
   late: LateResultsSource;
   stage: StageHandler;
-  /** A guardrail refused what the last stage injected, the message it took included. */
-  refused(): void;
+  /**
+   * The messages the reply opened with, handed over at once: a refusal answers them with no stage.
+   * None when the reply answers a message of its own, which the refusal is about.
+   */
+  opened(): StageInject[];
+  /** A guardrail refused the inject with this id. */
+  refused(id: string): void;
   /**
    * The messages this reply is done with: those it took whose ids are among `landed`, and one a
    * guardrail refused. A refused one goes back to no reply, which would be refused for it again.
@@ -261,59 +283,63 @@ export type OwnReads = {
 
 /**
  * One take of the hold at each moment, shared by the two readers: the kernel asks for late results,
- * and the stage handler for a message. Each reader reads a moment once.
+ * and the stage handler for a message. Each reader reads a moment once. What a take gives waits
+ * for its own reader, which may name the moment by another step or read it after a later take.
  */
 export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
-  type Moment = { items: Promise<readonly OwnItem[]>; read: Set<'late' | 'stage'> };
+  type Reader = 'late' | 'stage';
+  type Moment = { taken: Promise<void>; read: Set<Reader> };
   const moments = new Map<string, Moment>();
+  const waiting: { late: LateResultItem[]; stage: PersonMessage[] } = { late: [], stage: [] };
   let opening = true;
   const handed = new Set<string>();
-  let last: string | undefined;
-  let refused: string | undefined;
-  const items = (who: 'late' | 'stage', at: TakeAt): Promise<readonly OwnItem[]> => {
-    const key = `${at.stage}:${at.step}`;
+  const refused = new Set<string>();
+  const hand = ({ id, messages, userParts, answers }: PersonMessage): StageInject => {
+    handed.add(id);
+    return {
+      id,
+      messages,
+      ...(userParts ? { userParts } : {}),
+      ...(answers ? { answers } : {}),
+    };
+  };
+  const take = async (at: TakeAt, first: boolean): Promise<void> => {
+    for (const item of first ? run.opened : await run.take(at)) {
+      if (isPersonMessage(item)) waiting.stage.push(item);
+      else waiting.late.push(item);
+    }
+  };
+  const read = async (who: Reader, at: TakeAt): Promise<void> => {
+    // why: The kernel opens a turn's late results at step 0 and its `pre_turn` stage at step 1: one moment.
+    const key = at.stage === 'pre_turn' ? at.stage : `${at.stage}:${at.step}`;
     let moment = moments.get(key);
     if (!moment || moment.read.has(who)) {
       const first = opening && at.stage === 'pre_turn';
       opening &&= !first;
-      moment = {
-        items: first ? Promise.resolve(run.opened) : run.take(at),
-        read: new Set(),
-      };
+      moment = { taken: take(at, first), read: new Set() };
       moments.set(key, moment);
     }
     moment.read.add(who);
-    return moment.items;
+    await moment.taken;
   };
   return {
-    late: async ({ stage, step }) =>
-      (await items('late', { stage, step }))
-        .filter((item): item is LateResultItem => item.kind === 'late_result')
-        .map((item) => item.outcome),
+    late: async ({ stage, step }) => {
+      await read('late', { stage, step });
+      return waiting.late.splice(0).map((item) => item.outcome);
+    },
     stage: async ({ stage, step }) => {
       if (!isTurnInjectStage(stage)) return undefined;
-      const taken = await items('stage', { stage, step });
-      const message = taken.find(isPersonMessage);
-      last = message?.id;
-      if (!message) return undefined;
-      handed.add(message.id);
-      const { id, messages, userParts, answers } = message;
-      return userParts || answers
-        ? {
-            injects: [
-              {
-                id,
-                messages,
-                ...(userParts ? { userParts } : {}),
-                ...(answers ? { answers } : {}),
-              },
-            ],
-          }
-        : { inject: messages, injectId: id };
+      await read('stage', { stage, step });
+      const message = waiting.stage.shift();
+      return message && { injects: [hand(message)] };
     },
-    refused: () => {
-      refused = last;
+    opened: () =>
+      run.opening === 'wake' || run.opening === 'follow_up'
+        ? run.opened.filter(isPersonMessage).map(hand)
+        : [],
+    refused: (id) => {
+      refused.add(id);
     },
-    done: (landed) => [...handed].filter((id) => id === refused || landed.includes(id)),
+    done: (landed) => [...handed].filter((id) => refused.has(id) || landed.includes(id)),
   };
 }

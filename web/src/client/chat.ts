@@ -38,6 +38,7 @@ import {
   takeSavedComposerPending,
   type UserPart,
   type UserTurnDraft,
+  userDraftHasPayload,
   userDraftToSteerInject,
 } from '@theoremjs/agents/interface';
 import { type JsonObject, sameShape } from '@theoremjs/agents/kernel';
@@ -81,6 +82,7 @@ import {
   type TheoremTurnRequest,
   type TheoremWakeRequest,
   type TurnEventSink,
+  type WaitingMessage,
 } from './transport.ts';
 import { foldAssistantTurn, issuedOperationId, type RunScope } from './turn-client.ts';
 
@@ -665,10 +667,49 @@ function steerInput(draft: UserTurnDraft): TheoremSteerRequest['input'] {
   };
 }
 
+/** The files of `blocks` of one kind, as a draft holds them. */
+function filesIn(
+  blocks: readonly TranscriptBlock[],
+  kind: 'user-attachment' | 'user-voice',
+): PendingAttachment[] {
+  return blocks.flatMap((block) =>
+    block.kind === kind
+      ? [
+          {
+            name: block.name,
+            mimeType: block.mimeType,
+            sizeBytes: block.sizeBytes,
+            ...(block.data === undefined ? {} : { data: block.data }),
+          },
+        ]
+      : [],
+  );
+}
+
+/** The row of a message this page does not have, from the host's copy; none when the page may read nothing of it. */
+function waitingRow({ id, blocks }: WaitingMessage): ComposerPendingMessage[] {
+  const said = blocks.find((block) => block.kind === 'user-text');
+  const attachments = filesIn(blocks, 'user-attachment');
+  const voice = filesIn(blocks, 'user-voice');
+  const draft: UserTurnDraft = {
+    ...(said ? { text: said.text } : {}),
+    ...(said?.parts ? { parts: said.parts } : {}),
+    ...(said?.answers ? { answers: said.answers } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+    ...(voice.length > 0 ? { voice } : {}),
+  };
+  if (!userDraftHasPayload(draft)) return [];
+  return [
+    { ...createComposerPendingMessage({ kind: 'steer', draft, id }), saved: { landsAs: [id] } },
+  ];
+}
+
 /** A reply that runs elsewhere, drawn from the host's lines: its prompt and the reply so far. */
 type Following = {
   since: number;
   abort: AbortController;
+  /** The ids of the messages its lines showed the reply read. */
+  read: Set<string>;
   prompt: TranscriptBlock[];
   partial: TranscriptBlock[];
 };
@@ -733,6 +774,16 @@ class Chat implements ChatController {
   /** When the next read that the host causes may begin. */
   #hostReadFrom = 0;
   #hostReadTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What the run's reply opened with, by the ids the host gave. */
+  #openedWith: readonly string[] = [];
+  /** What the last wake opened with: one that opens with the same again got nowhere. */
+  #wokeFor: readonly string[] = [];
+  /** The saved messages the run's reply opened with, taken from the pending list. */
+  #openedSaved: readonly ComposerPendingMessage[] = [];
+  /** How many steers the host has saved. A view whose read began before the latest is not drawn. */
+  #steersSaved = 0;
+  /** The ids the run's `stage` lines named: what its reply read. */
+  #read = new Set<string>();
   /** The ids a reply names the run's message by, once the host said it saved the message itself. */
   #savedAs: readonly string[] | null = null;
   /** How many blocks, at the end of the transcript, are the message the run posted. */
@@ -893,6 +944,7 @@ class Chat implements ChatController {
     this.#hostReadLater();
     if (!iface || ref === undefined || !keepsConversation(iface) || this.#busy) return;
     const before = this.#state.blocks;
+    const steersSaved = this.#steersSaved;
     let view: ConversationView;
     try {
       view = await transport.conversation({ conversation: ref });
@@ -903,8 +955,12 @@ class Chat implements ChatController {
     }
     // why: A run reads the conversation once it ends, later than this.
     if (this.#busy) return;
-    // why: Another read drew first. It may have started before the call ended, so read again.
-    if (this.#state.blocks !== before || this.#conversation !== ref) {
+    // why: Another read drew first, or the host saved a steer this view may not name. It may have started before the call ended, so read again.
+    if (
+      this.#state.blocks !== before ||
+      this.#conversation !== ref ||
+      this.#steersSaved !== steersSaved
+    ) {
       this.#readAgain = true;
       return;
     }
@@ -980,6 +1036,7 @@ class Chat implements ChatController {
     const following = {
       since: running.since,
       abort: new AbortController(),
+      read: new Set<string>(),
       prompt: running.prompt,
       partial: [] as TranscriptBlock[],
     };
@@ -1007,7 +1064,15 @@ class Chat implements ChatController {
           },
           skipped: (error) => this.#set({ failure: clientFailure(error, iface.labels) }),
         },
-        stream: (onLine) => follow({ conversation: ref }, onLine, following.abort.signal),
+        stream: (onLine) =>
+          follow(
+            { conversation: ref },
+            (line) => {
+              if (this.#following === following) this.#followedRead(following, line);
+              onLine(line);
+            },
+            following.abort.signal,
+          ),
       });
     } catch {
       // why: A cut follow leaves the page as the last read drew it; the next read shows where the reply stands.
@@ -1017,6 +1082,13 @@ class Chat implements ChatController {
     this.#endFollow();
     // why: A host with no reply to follow yet (it began a moment later) says nothing has changed; its push says when.
     if (lines > 0 && !following.abort.signal.aborted) this.#hostRead();
+  }
+
+  /** A message that a followed line shows in the reply no longer waits. */
+  #followedRead(following: Following, line: ChatLine): void {
+    if (line.type !== 'stage' || !line.injected?.length) return;
+    for (const { id } of line.injected) following.read.add(id);
+    this.#set({ pendingMessages: removeLandedSteers(this.#state.pendingMessages, line) });
   }
 
   /** Nothing follows: the frame in flight is dropped or drawn, and the reply no longer shows as streaming. */
@@ -1250,6 +1322,7 @@ class Chat implements ChatController {
       const { saved } = await this.#options.transport.steer({ ...target, id: message.id, input });
       this.#steering.delete(message.id);
       if (!saved) return;
+      this.#steersSaved += 1;
       this.#set({
         pendingMessages: saveComposerPendingMessage(
           this.#state.pendingMessages,
@@ -1257,7 +1330,8 @@ class Chat implements ChatController {
           saved.landsAs,
         ),
       });
-      this.#adopt(saved.conversation);
+      // why: The answer names the conversation as the steer found it. A chat that has moved on since, by its reply's save or to another conversation, stays where it is.
+      if (this.#conversation === target.conversation) this.#adopt(saved.conversation);
       // why: A run in flight reads the conversation once it ends, after this save. With none, the chat reads now, and wakes for the message.
       if (!this.#busy) await this.refresh();
     } catch (err) {
@@ -1735,7 +1809,7 @@ class Chat implements ChatController {
     }
     this.#set({
       // why: A saved message the conversation now shows is no longer waiting.
-      pendingMessages: takeSavedComposerPending(this.#state.pendingMessages, drawn).remaining,
+      pendingMessages: takeSavedComposerPending(this.#waitingRows(view), drawn).remaining,
       blocks,
       earlier: this.#earlierState(),
       // why: A reply this page follows draws from the host's lines, over the prompt as the read now shows it.
@@ -1759,6 +1833,32 @@ class Chat implements ChatController {
       this.#runEnded(!this.#stopped);
       this.#stopped = false;
     }
+  }
+
+  /**
+   * The pending messages as the host's view leaves them. Where the host names what waits, the saved
+   * ones are exactly those, in its order, but for one that the reply this page follows already
+   * read. A message this page has keeps its own draft; one it does not have, sent from another
+   * page or before a reload, is drawn from the host's copy.
+   */
+  #waitingRows({ waiting, running }: ConversationView): ComposerPendingMessage[] {
+    const { pendingMessages } = this.#state;
+    if (waiting === undefined) return pendingMessages;
+    const following = this.#following;
+    const read = following && running?.since === following.since ? following.read : undefined;
+    const names = (id: string) => (m: ComposerPendingMessage) =>
+      m.id === id || m.saved?.landsAs.includes(id) === true;
+    const known = [...pendingMessages, ...this.#openedSaved];
+    const saved = waiting.flatMap((message): ComposerPendingMessage[] => {
+      const { id } = message;
+      if (read?.has(id)) return [];
+      const own = known.find(names(id));
+      if (!own) return waitingRow(message);
+      return [own.saved ? own : { ...own, kind: 'steer', saved: { landsAs: [id] } }];
+    });
+    const named = new Set(waiting.map(({ id }) => id));
+    const unsent = pendingMessages.filter((m) => !m.saved && !named.has(m.id));
+    return orderComposerPendingMessages([...saved, ...unsent]);
   }
 
   /**
@@ -2122,7 +2222,7 @@ class Chat implements ChatController {
       (line) => {
         this.#took(line);
         if (line.type === 'conversation' && line.opened) this.#opened(line.opened, onLine);
-        onLine(line);
+        onLine(this.#undrawn(line));
       };
     return {
       ...base,
@@ -2169,6 +2269,7 @@ class Chat implements ChatController {
   /** One line of a run's stream, before the run folds it. */
   #took(line: ChatLine): void {
     if (line.type === 'stage' && line.injected?.length) {
+      for (const { id } of line.injected) this.#read.add(id);
       this.#set({ pendingMessages: removeLandedSteers(this.#state.pendingMessages, line) });
     }
     const reached = deliveryOf(line);
@@ -2196,8 +2297,10 @@ class Chat implements ChatController {
    */
   #opened(ids: readonly string[], onLine: ChatLineSink): void {
     const { iface } = this.#options;
+    this.#openedWith = ids;
     const { landed, remaining } = takeSavedComposerPending(this.#state.pendingMessages, ids);
     if (!iface || landed.length === 0) return;
+    this.#openedSaved = landed;
     this.#set({ pendingMessages: remaining });
     const read: ClientTurnEvent = {
       type: 'stage',
@@ -2220,6 +2323,15 @@ class Chat implements ChatController {
         ...this.#state.blocks.slice(at),
       ],
     });
+  }
+
+  /** The line without the injects `#opened` drew: a message is drawn once, though two lines name it. */
+  #undrawn(line: ChatLine): ChatLine {
+    if (line.type !== 'stage' || !line.injected || this.#openedSaved.length === 0) return line;
+    const drawn = new Set(this.#openedSaved.flatMap(({ saved }) => saved?.landsAs ?? []));
+    const { injected, ...stage } = line;
+    const left = injected.filter(({ id }) => !drawn.has(id));
+    return left.length > 0 ? { ...stage, injected: left } : stage;
   }
 
   #streamFrame(partial: TranscriptBlock[], thinking: boolean): void {
@@ -2256,6 +2368,10 @@ class Chat implements ChatController {
     this.#stopped = false;
     this.#drainArmed = false;
     this.#savedAs = null;
+    this.#openedWith = [];
+    this.#openedSaved = [];
+    this.#read = new Set();
+    if (!options.wake) this.#wokeFor = [];
     this.#ownPosted = 0;
     this.#streamed = false;
     this.#lost = null;
@@ -2374,7 +2490,13 @@ class Chat implements ChatController {
       if (!failureShown) this.#showFailure(failure);
       return { waits: this.#state.session.gatedTool !== null, failed: failure !== undefined };
     }
-    const view = await this.#options.transport.conversation({ conversation: ref });
+    let view: ConversationView;
+    let steersSaved: number;
+    do {
+      steersSaved = this.#steersSaved;
+      view = await this.#options.transport.conversation({ conversation: ref });
+      // why: A view read before the host saved a steer may not name it, and would take it off the page.
+    } while (this.#steersSaved !== steersSaved);
     const savedAs = this.#savedAs;
     if (message && savedAs && !view.transcript.some((block) => savedAs.includes(block.id))) {
       this.#keepSaved(message, savedAs);
@@ -2382,6 +2504,10 @@ class Chat implements ChatController {
     this.#draw(view, outcome.session, outcome.events);
     // why: The page does not repeat a run that failed or was stopped, or a wake the host ran nothing for (another reply holds the conversation). The next read can wake.
     if (failure || (wake && !this.#streamed)) this.#wakeDue = false;
+    const unread = this.#keepUnread(view);
+    // why: A wake that did not read what it opened with would open with it again, and so on without end.
+    if (wake && (unread || this.#wokeForSame())) this.#wakeDue = false;
+    if (wake) this.#wokeFor = this.#openedWith;
     const since = blocksAfter(this.#hosted, start.lastHosted);
     const waits = view.paused !== undefined;
     // why: The host finished the reply whose connection dropped, and the read just drew all of it.
@@ -2398,6 +2524,34 @@ class Chat implements ChatController {
       this.#showRunFailure(failure, start);
     }
     return { waits, failed: failure !== undefined };
+  }
+
+  /**
+   * Whether the reply left unread a message it opened with. A host that names what waits
+   * (`waiting`) says so, and the draw put those back. Any other says only that items wait
+   * (`wake`): then this puts back those that no `stage` line named, and whose id no block of the
+   * conversation has.
+   */
+  #keepUnread(view: ConversationView): boolean {
+    const { waiting } = view;
+    if (waiting) return waiting.some(({ id }) => this.#openedWith.includes(id));
+    if (view.wake !== true) return false;
+    const read = new Set([...this.#read, ...view.transcript.map((block) => block.id)]);
+    const unread = this.#openedSaved.filter(
+      ({ saved }) => !saved?.landsAs.some((id) => read.has(id)),
+    );
+    if (unread.length === 0) return false;
+    this.#set({
+      pendingMessages: orderComposerPendingMessages([...this.#state.pendingMessages, ...unread]),
+    });
+    return true;
+  }
+
+  /** Whether this wake opened with exactly what the wake before it did. */
+  #wokeForSame(): boolean {
+    const before = this.#wokeFor;
+    const now = this.#openedWith;
+    return now.length > 0 && now.length === before.length && now.every((id) => before.includes(id));
   }
 
   /** The host saved the message and no reply has read it: it waits with the pending messages. */

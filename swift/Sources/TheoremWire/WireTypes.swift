@@ -1850,6 +1850,7 @@ extension Wire {
     public var notify: Notify?
     public var follow: Bool?
     public var wake: Bool?
+    public var waiting: [Waiting]?
 
     public init(
       transcript: [TranscriptBlock],
@@ -1858,7 +1859,8 @@ extension Wire {
       running: Running? = nil,
       notify: Notify? = nil,
       follow: Bool? = nil,
-      wake: Bool? = nil
+      wake: Bool? = nil,
+      waiting: [Waiting]? = nil
     ) {
       self.transcript = transcript
       self.earlier = earlier
@@ -1867,6 +1869,7 @@ extension Wire {
       self.notify = notify
       self.follow = follow
       self.wake = wake
+      self.waiting = waiting
     }
   }
 
@@ -2725,6 +2728,7 @@ extension Wire {
     public var action: Action
     public var hits: [Hit]
     public var provenance: Provenance?
+    public var injectId: String?
     public var errorInternal: String?
     public var errorSummary: String?
 
@@ -2735,6 +2739,7 @@ extension Wire {
       action: Action,
       hits: [Hit],
       provenance: Provenance? = nil,
+      injectId: String? = nil,
       errorInternal: String? = nil,
       errorSummary: String? = nil
     ) {
@@ -2744,6 +2749,7 @@ extension Wire {
       self.action = action
       self.hits = hits
       self.provenance = provenance
+      self.injectId = injectId
       self.errorInternal = errorInternal
       self.errorSummary = errorSummary
     }
@@ -8881,6 +8887,19 @@ extension Wire {
       accept: [String]
     ) {
       self.accept = accept
+    }
+  }
+
+  public struct Waiting: Codable, Hashable, Sendable {
+    public var id: String
+    public var blocks: [TranscriptBlock]
+
+    public init(
+      id: String,
+      blocks: [TranscriptBlock]
+    ) {
+      self.id = id
+      self.blocks = blocks
     }
   }
 

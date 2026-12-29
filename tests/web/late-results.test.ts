@@ -119,7 +119,12 @@ function caller(seen: ModelRequest[]): TurnModel {
 function harness(
   authorizeToolReplay?: () => boolean,
   prepare?: TurnWiring['prepare'],
-  options: { operationRetentionMs?: number; decider?: LateResultsDecider } = {},
+  options: {
+    operationRetentionMs?: number;
+    decider?: LateResultsDecider;
+    /** Whether the provider throws, asked each time the handler wants it. */
+    broken?: () => boolean;
+  } = {},
 ) {
   held.until = new Promise<void>((resolve) => {
     held.free = resolve;
@@ -131,7 +136,10 @@ function harness(
   const handler = createTheoremHandler({
     operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: PROFILE,
-    provider: () => fixtureHostOptions(model),
+    provider: () => {
+      if (options.broken?.()) throw new Error('no provider now');
+      return fixtureHostOptions(model);
+    },
     conversationStore,
     sessionStore: createMemorySessionStore(),
     session: () => 'one-person',
@@ -496,6 +504,89 @@ Deno.test('a call shut down with no end wakes the decider and is told as unresol
     held.free();
   }
 });
+
+/** More tries than a wake that gives up makes: past it the reply runs, so a loop ends. */
+const TOO_MANY = 20;
+
+for (const how of ['the app stops', 'the provider fails'] as const) {
+  Deno.test(`a server wake ends when ${how} each of its replies, and the next message reads the steer`, async () => {
+    let ref = '';
+    let stopping = false;
+    let closed = false;
+    let tries = 0;
+    const closing = Promise.withResolvers<void>();
+    const steered = Promise.withResolvers<void>();
+    const woken = Promise.withResolvers<void>();
+    const stops = () => {
+      if (!stopping || tries >= TOO_MANY) return false;
+      tries += 1;
+      return true;
+    };
+    const decider: LateResultsDecider = {
+      policy: tellEveryResult.policy,
+      ended: async ({ wake }) => {
+        stopping = true;
+        try {
+          await wake(ref);
+        } finally {
+          woken.resolve();
+        }
+      },
+    };
+    const { transport, seen } = harness(
+      undefined,
+      (turn) => ({
+        ...turn,
+        onStage: async ({ stage }) => {
+          if (stage === 'post_turn' && !closed) {
+            closed = true;
+            closing.resolve();
+            await steered.promise;
+          }
+          return stage === 'pre_turn' && how === 'the app stops' && stops()
+            ? { abort: true }
+            : undefined;
+        },
+      }),
+      { decider, broken: () => how === 'the provider fails' && stops() },
+    );
+    try {
+      const sent = transport.turn(
+        { turnId: 'turn-1', input: { text: 'start the job' } },
+        (line) => {
+          if (line.type === 'conversation') ref = line.ref;
+        },
+      );
+      await closing.promise;
+      await transport.steer({ turnId: 'turn-1', id: 'steer-1', input: { text: 'go north' } });
+      steered.resolve();
+      await sent;
+      const before = seen.length;
+      held.free();
+      await woken.promise;
+      assert(tries > 0, 'the wake ran no reply');
+      assert(tries <= 4, `the wake ran again and again: ${tries} tries`);
+      assertEquals(seen.length, before, 'a stopped reply asks the model');
+      const view = await transport.conversation({ conversation: ref });
+      assertEquals(view.wake, undefined, 'the page is asked to wake for it');
+      assertEquals(
+        view.waiting?.map(({ id }) => id),
+        ['steer-1'],
+      );
+      stopping = false;
+      await say(transport, 'and then?', ref);
+      assert(JSON.stringify(seen.slice(before)).includes('go north'), 'the steer is lost');
+      assertEquals(
+        (await transport.conversation({ conversation: ref })).waiting,
+        [],
+        'a message that was read still waits',
+      );
+    } finally {
+      steered.resolve();
+      held.free();
+    }
+  });
+}
 
 Deno.test('a call that ends in an error is read by the next turn as its failure', async () => {
   const { transport, handles, seen } = harness();

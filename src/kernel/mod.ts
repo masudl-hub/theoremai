@@ -234,6 +234,7 @@ export {
   STAGE_AFFORDANCES,
   stageAllowsAffordance,
   stageEventFields,
+  stageHandlersInOrder,
 } from './stages.ts';
 export type {
   MediaTurnBehaviourSpec,

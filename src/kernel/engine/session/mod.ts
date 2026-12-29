@@ -1014,6 +1014,11 @@ function buildLiveSession(args: {
   let assistantAnnounced = false;
   /** What the model has said this turn: one line, kept when the turn ends. */
   let assistantLine = '';
+  /**
+   * What the model has said since the person last spoke, across its turns. A reply the person cut
+   * off or the host stopped counts as unsaid: they did not hear it whole.
+   */
+  let saidSinceUser = '';
   /** What the model has said and done this turn, in order, as the host received it. */
   let assistantEvents: LiveLineEvent[] = [];
   /** The audio of the model's line, so its work is kept where it was spoken. */
@@ -1148,6 +1153,7 @@ function buildLiveSession(args: {
   };
 
   const hearUser = (text: string, typed: boolean) => {
+    saidSinceUser = '';
     userLine.text = typed && userLine.text ? `${userLine.text} ${text}` : `${userLine.text}${text}`;
     noteGiven(text);
   };
@@ -1213,6 +1219,20 @@ function buildLiveSession(args: {
     connection.sendInput(input);
   };
 
+  /**
+   * Send the model a call's answer. When it has spoken since the person did, the answer ends with
+   * what it said: a result prompts the model to speak, and it may give the same answer again.
+   */
+  const sendAnswer = ({ callId, name, readBack, parts, scheduling }: HeldAnswer) => {
+    const said = saidSinceUser.trim();
+    // invariant: Only the wire carries the note; history and events keep the plain read-back.
+    const output =
+      said && scheduling !== 'SILENT'
+        ? `${readBack}\n\n${labelText('session.said_before_result', { said }, profile.labels)}`
+        : readBack;
+    connection.sendToolResponse(callId, name, output, parts, scheduling);
+  };
+
   const answerModel = (
     callId: string,
     held: HeldCall,
@@ -1246,7 +1266,7 @@ function buildLiveSession(args: {
       return;
     }
     if (reopen?.started) reopen.sentDuring.add(callId);
-    connection.sendToolResponse(callId, held.name, readBack, parts, scheduling);
+    sendAnswer(answer);
   };
 
   /** What the new socket is seeded with: history, less the answers it is sent after setup, plus what is open. */
@@ -1293,8 +1313,7 @@ function buildLiveSession(args: {
       trace.rebind(next);
       return next;
     });
-    for (const a of pending.answers)
-      connection.sendToolResponse(a.callId, a.name, a.readBack, a.parts, a.scheduling);
+    for (const answer of pending.answers) sendAnswer(answer);
     opened.then(
       () => {
         end();
@@ -1670,7 +1689,10 @@ function buildLiveSession(args: {
         userLine.interim = '';
       }
       const hearing = interimTranscript(event, 'input_transcription');
-      if (hearing !== undefined) userLine.interim = hearing;
+      if (hearing !== undefined) {
+        userLine.interim = hearing;
+        if (hearing.trim()) saidSinceUser = '';
+      }
       const said =
         event.type === 'text'
           ? event.text
@@ -1680,6 +1702,7 @@ function buildLiveSession(args: {
       if (said) {
         recordAssistantText(said);
         assistantLine += said;
+        saidSinceUser += said;
         assistantSpeaking = true;
         if (lines) sayInLine(said);
       }
@@ -1947,6 +1970,7 @@ function buildLiveSession(args: {
     const stop = stageAbortStop(abort);
     // why: The provider has no way to stop a reply, so the session stops passing it on.
     muted = responding ? 'on' : 'armed';
+    saidSinceUser = '';
     forgetCycleInjects();
     // why: Idle first, so a boundary the provider sends meanwhile does not end the cycle again.
     cycle = 'idle';
@@ -2321,7 +2345,8 @@ function buildLiveSession(args: {
               message: labelText('session.tool_aborted', { tool: name }, profile.labels),
             }),
           );
-          connection.sendToolResponse(callId, name, readBack, undefined, liveOf(name)?.scheduling);
+          const scheduling = liveOf(name)?.scheduling;
+          sendAnswer({ callId, name, readBack, ...(scheduling ? { scheduling } : {}) });
         }
         return false;
       }
@@ -2412,6 +2437,7 @@ function buildLiveSession(args: {
       return;
     }
     await closeTurnLines(interrupted);
+    if (interrupted) saidSinceUser = '';
     const boundaryDone = boundaryDoneEvents(ending, turnPhase, interrupted, withholdClose);
     for await (const ev of endCycleAroundDone(boundaryDone)) {
       yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);

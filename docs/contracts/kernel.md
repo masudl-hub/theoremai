@@ -1908,6 +1908,10 @@ registerTool({
 
 - The declaration carries `behavior`. Each answer to the tool's call carries `scheduling` at the top of its function response, beside `id` and `name`: results, failures, cancels, and a sign-in's pending note.
 - The session reads `scheduling` from the tool's declaration. So an answer from another process through `answerToolCall` keeps it, and so does an answer held while the socket reopens.
+- An answer that comes after the model has spoken tells it what it said. A result prompts the model to speak, so without this it can give the same answer again. The session adds the label `session.said_before_result` to the end of the answer, with the model's words since the person last spoke. The rule covers every tool, also a failure or an answer through `answerToolCall`.
+  - A `SILENT` answer has no such text, because it asks for no words.
+  - A reply that the person cut off, or that a stage stopped, does not count: the person did not hear all of it.
+  - Only the model reads the text. The history, the `complete` event and a new socket's seed keep the plain `readBack`.
 - `registerTool` throws a `config` error for `scheduling` on a `BLOCKING` tool, and for a value outside the lists above.
 - Other profile types ignore `live`.
 

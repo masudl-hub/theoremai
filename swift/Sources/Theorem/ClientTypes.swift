@@ -4384,6 +4384,7 @@ extension Client {
     public var sessionGateLapsed: String?
     public var sessionToolDenied: String?
     public var sessionToolAborted: String?
+    public var sessionSaidBeforeResult: String?
     public var sessionSignIn: String?
     public var signInLink: String?
     public var signInPending: String?
@@ -4693,6 +4694,7 @@ extension Client {
       sessionGateLapsed: String? = nil,
       sessionToolDenied: String? = nil,
       sessionToolAborted: String? = nil,
+      sessionSaidBeforeResult: String? = nil,
       sessionSignIn: String? = nil,
       signInLink: String? = nil,
       signInPending: String? = nil,
@@ -5001,6 +5003,7 @@ extension Client {
       self.sessionGateLapsed = sessionGateLapsed
       self.sessionToolDenied = sessionToolDenied
       self.sessionToolAborted = sessionToolAborted
+      self.sessionSaidBeforeResult = sessionSaidBeforeResult
       self.sessionSignIn = sessionSignIn
       self.signInLink = signInLink
       self.signInPending = signInPending
@@ -5311,6 +5314,7 @@ extension Client {
       case sessionGateLapsed = "session.gate_lapsed"
       case sessionToolDenied = "session.tool_denied"
       case sessionToolAborted = "session.tool_aborted"
+      case sessionSaidBeforeResult = "session.said_before_result"
       case sessionSignIn = "session.sign_in"
       case signInLink = "sign_in.link"
       case signInPending = "sign_in.pending"
@@ -5622,6 +5626,7 @@ extension Client {
       self.sessionGateLapsed = try values.decodeIfPresent(String.self, forKey: .sessionGateLapsed)
       self.sessionToolDenied = try values.decodeIfPresent(String.self, forKey: .sessionToolDenied)
       self.sessionToolAborted = try values.decodeIfPresent(String.self, forKey: .sessionToolAborted)
+      self.sessionSaidBeforeResult = try values.decodeIfPresent(String.self, forKey: .sessionSaidBeforeResult)
       self.sessionSignIn = try values.decodeIfPresent(String.self, forKey: .sessionSignIn)
       self.signInLink = try values.decodeIfPresent(String.self, forKey: .signInLink)
       self.signInPending = try values.decodeIfPresent(String.self, forKey: .signInPending)
@@ -5933,6 +5938,7 @@ extension Client {
       try values.encodeIfPresent(sessionGateLapsed, forKey: .sessionGateLapsed)
       try values.encodeIfPresent(sessionToolDenied, forKey: .sessionToolDenied)
       try values.encodeIfPresent(sessionToolAborted, forKey: .sessionToolAborted)
+      try values.encodeIfPresent(sessionSaidBeforeResult, forKey: .sessionSaidBeforeResult)
       try values.encodeIfPresent(sessionSignIn, forKey: .sessionSignIn)
       try values.encodeIfPresent(signInLink, forKey: .signInLink)
       try values.encodeIfPresent(signInPending, forKey: .signInPending)

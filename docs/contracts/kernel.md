@@ -2208,7 +2208,8 @@ takes text can compact itself, and that summary turn never compacts.
 | `'provider'` | The model's provider, so the kept turns keep the model's thinking |
 
 The provider's request keeps the agent's instructions and tools, because the
-model's saved thinking is bound to them. It ends with the label
+model's saved thinking is bound to them. It leaves out the turn's fields that
+change neither, such as `credentials` and `signInGate`. It ends with the label
 `compaction.provider_request`. The summary covers the messages before the last
 finished reply in `toCompact`. That reply moves to the front of `toRetain`. The
 result carries `providerState` for its `history`.

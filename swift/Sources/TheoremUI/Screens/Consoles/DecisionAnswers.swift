@@ -228,7 +228,7 @@ private struct ScoreAnswer: View {
       ForEach(labels.indices, id: \.self) { level in
         RoundedRectangle(cornerRadius: 4)
           .fill(theme.charts.style(level == lead ? .clear : .shade2, in: scheme))
-          .frame(height: 56 * min(max(share(of: level), 0.04), 1))
+          .frame(height: 56 * CGFloat(min(max(share(of: level), 0.04), 1)))
           .frame(maxWidth: .infinity)
       }
     }
@@ -239,7 +239,7 @@ private struct ScoreAnswer: View {
         DashedRule()
           .stroke(theme.colors.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
           .frame(width: 1.5)
-          .padding(.leading, room.size.width * place)
+          .padding(.leading, room.size.width * CGFloat(place))
       }
       .padding(.vertical, -4)
     }
@@ -299,10 +299,10 @@ private struct BoxFrame: View {
       RoundedRectangle(cornerRadius: 2)
         .fill(theme.charts.style(.clear, in: scheme))
         .frame(
-          width: max(0, room.size.width * (box.right - box.left)),
-          height: max(0, room.size.height * (box.bottom - box.top))
+          width: max(0, room.size.width * CGFloat(box.right - box.left)),
+          height: max(0, room.size.height * CGFloat(box.bottom - box.top))
         )
-        .offset(x: room.size.width * box.left, y: room.size.height * box.top)
+        .offset(x: room.size.width * CGFloat(box.left), y: room.size.height * CGFloat(box.top))
     }
     .environment(\.layoutDirection, .leftToRight)
     .frame(height: 72)
@@ -351,18 +351,19 @@ private struct BoxCrop: View {
 
   @ViewBuilder private func crop(_ picture: Picture) -> some View {
     if let cut = shared(nil, { try Client.cropOf(box) as Client.CropOf? }) {
-      let ratio = picture.ratio * (box.right - box.left) / (box.bottom - box.top)
+      let ratio = picture.ratio * CGFloat((box.right - box.left) / (box.bottom - box.top))
       Color.clear
         .aspectRatio(max(ratio, 0.001), contentMode: .fit)
         .overlay(alignment: .topLeading) {
           GeometryReader { room in
             PictureFace(picture: picture)
               .frame(
-                width: room.size.width * cut.width / 100,
-                height: room.size.height * cut.height / 100
+                width: room.size.width * CGFloat(cut.width / 100),
+                height: room.size.height * CGFloat(cut.height / 100)
               )
               .offset(
-                x: room.size.width * cut.left / 100, y: room.size.height * cut.top / 100)
+                x: room.size.width * CGFloat(cut.left / 100),
+                y: room.size.height * CGFloat(cut.top / 100))
           }
           .environment(\.layoutDirection, .leftToRight)
         }

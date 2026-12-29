@@ -1,56 +1,84 @@
 /**
  * Writes `swift/core/built/domain-table.ts`: what each character is in a domain name. JavaScriptCore
- * has no `URL` and no table of this, so it is read from Deno's own `URL`, one name for each question.
- * Run it again when a new Deno knows more characters; `tests/web/swift-core.test.ts` tells.
+ * has no `URL` and no table of this, so it is read from the files of one version of Unicode. The
+ * installed Deno has no part in it: each Deno brings the Unicode version it was built with.
  *
- *   deno run --allow-write scripts/swift-core-domains.ts
+ *   deno run --allow-net=www.unicode.org --allow-write scripts/swift-core-domains.ts
+ *
+ * For a newer Unicode, change `VERSION` and run it again.
  *
  * @module
  */
 
-import { toUnicode } from 'node:punycode';
 import { fold } from '../swift/core/domain-fold.ts';
 
+const VERSION = '17.0.0';
 const OUT = new URL('../swift/core/built/domain-table.ts', import.meta.url);
-const [LATIN, HEBREW, ARABIC_DIGIT] = ['a', '\u05d0', '\u0660'];
-const [KA, BEH, MONGOLIAN_A] = ['\u0915', '\u0628', '\u1820'];
-const [NON_JOINER, JOINER] = ['\u200c', '\u200d'];
+const FILES = `https://www.unicode.org/Public/${VERSION}`;
+const POINTS = 0x110000;
+const [NON_JOINER, JOINER] = [0x200c, 0x200d];
 
-const hostOf = (name: string) => URL.parse(`http://${name}/`)?.hostname;
-const isHost = (name: string) => hostOf(name) !== undefined;
+/** A file of Unicode's as what it says of each code point: the fields after the first. */
+async function read(path: string): Promise<string[][]> {
+  const response = await fetch(`${FILES}/${path}`);
+  if (!response.ok) throw new Error(`${response.url} answered ${response.status}`);
+  const said: string[][] = new Array(POINTS).fill([]);
+  for (const line of (await response.text()).split('\n')) {
+    const [range, ...fields] = line
+      .replace(/#.*/, '')
+      .split(';')
+      .map((field) => field.trim());
+    if (range === '') continue;
+    const [first, last = first] = range.split('..').map((point) => Number.parseInt(point, 16));
+    said.fill(fields, first, last + 1);
+  }
+  return said;
+}
+
+const [uses, categories, directions, joinings, classes] = await Promise.all([
+  read('idna/IdnaMappingTable.txt'),
+  read('ucd/extracted/DerivedGeneralCategory.txt'),
+  read('ucd/extracted/DerivedBidiClass.txt'),
+  read('ucd/extracted/DerivedJoiningType.txt'),
+  read('ucd/extracted/DerivedCombiningClass.txt'),
+]);
 
 /** What becomes of a character inside a name; undefined when it cannot be there. */
-function become(char: string): string | undefined {
-  for (const beside of [LATIN, HEBREW]) {
-    const host = hostOf(beside + char + beside);
-    const name = host && toUnicode(host);
-    // why: A mark can melt into the letter before it, and then the name says nothing of the mark.
-    if (name?.startsWith(beside) && name.endsWith(beside)) return name.slice(1, -1);
+function become(point: number): string | undefined {
+  const [use, mapping = ''] = uses[point];
+  switch (use) {
+    // why: The URL standard keeps the characters that older names had in another form, such as `ß`.
+    case 'valid':
+    case 'deviation':
+      return String.fromCodePoint(point);
+    case 'ignored':
+      return '';
+    case 'mapped':
+      return mapping
+        .split(' ')
+        .map((one) => String.fromCodePoint(Number.parseInt(one, 16)))
+        .join('');
+    case 'disallowed':
+      return undefined;
+    default:
+      throw new Error(`U+${point.toString(16)} is ${use} in a domain name`);
   }
-  return undefined;
 }
 
-function kindOf(char: string): string {
-  // invariant: A name with Hebrew in it is checked for direction, in each of its labels.
-  if (isHost(`${char}${HEBREW}`)) return 'R';
-  const endsLatin = isHost(`${HEBREW}.${LATIN}${char}`);
-  if (!isHost(HEBREW + char)) return endsLatin ? 'L' : 'N';
-  if (!endsLatin) return 'A';
-  return isHost(HEBREW + char + ARABIC_DIGIT) ? 'M' : 'E';
-}
+/** A direction as `domain.ts` names it; the others are none of these. */
+const KIND: Record<string, string> = { L: 'L', R: 'R', AL: 'R', AN: 'A', EN: 'E', NSM: 'M' };
+/** A way to join as `domain.ts` names it; the others join nothing. */
+const JOIN: Record<string, string> = { T: 'T', D: 'D', R: 'B', L: 'F' };
 
-function joinOf(char: string): string {
-  if (isHost(KA + char + JOINER + KA)) return 'V';
-  const partners = [BEH, MONGOLIAN_A];
-  if (partners.some((one) => isHost(one + char + NON_JOINER + one))) {
-    // why: A letter that joins on both sides passes this too; only what lets a join through is between.
-    if (!partners.some((one) => isHost(char + NON_JOINER + one))) return 'T';
-  }
-  const front = partners.some((one) => isHost(char + NON_JOINER + one));
-  const back = partners.some((one) => isHost(one + NON_JOINER + char));
-  if (front) return back ? 'D' : 'F';
-  return back ? 'B' : '.';
-}
+const kindOf = (point: number) => KIND[directions[point][0]] ?? 'N';
+const joinOf = (point: number) =>
+  // invariant: Combining class 9 is the virama.
+  classes[point][0] === '9' ? 'V' : (JOIN[joinings[point][0]] ?? '.');
+/** Whether this version has no character there. A noncharacter never will be one. */
+const isFree = (point: number) =>
+  categories[point][0] === 'Cn' &&
+  (point & 0xfffe) !== 0xfffe &&
+  !(point >= 0xfdd0 && point <= 0xfdef);
 
 /** Writes values as runs: how many in a row, in base 36, then the value. */
 class Runs {
@@ -71,7 +99,7 @@ class Runs {
 
   /** Whether the run it is in is of characters a name can have. */
   get possible(): boolean {
-    return !'!-'.includes(this.#value);
+    return !'!?-'.includes(this.#value);
   }
 
   toString(): string {
@@ -82,7 +110,7 @@ class Runs {
 const kinds = new Runs();
 const joins = new Runs();
 const mapped: [string, string][] = [];
-for (let point = 0; point < 0x110000; point++) {
+for (let point = 0; point < POINTS; point++) {
   const char = String.fromCodePoint(point);
   if (point < 0x80) {
     // why: What ASCII a host cannot have is for the URL to say, once the name is read.
@@ -90,13 +118,13 @@ for (let point = 0; point < 0x110000; point++) {
     joins.add('.');
     continue;
   }
-  const becomes = point >= 0xd800 && point < 0xe000 ? undefined : become(char);
-  if (char === JOINER || char === NON_JOINER) {
+  const becomes = become(point);
+  if (point === JOINER || point === NON_JOINER) {
     // why: Where one may stand is asked of its neighbours, not of the table.
     kinds.add('N');
     joins.add('.');
   } else if (becomes === undefined) {
-    kinds.add('!');
+    kinds.add(isFree(point) ? '?' : '!');
     joins.add(undefined);
   } else if (becomes === '') {
     kinds.add('-');
@@ -104,15 +132,18 @@ for (let point = 0; point < 0x110000; point++) {
   } else {
     if (becomes !== fold(char)) mapped.push([char, becomes]);
     // invariant: A mapped character is a possible one; what it becomes is asked for its kind.
-    kinds.add(becomes === char ? kindOf(char) : kinds.possible ? undefined : 'N');
-    joins.add(becomes === char ? joinOf(char) : undefined);
+    kinds.add(becomes === char ? kindOf(point) : kinds.possible ? undefined : 'N');
+    joins.add(becomes === char ? joinOf(point) : undefined);
   }
 }
 
 await Deno.mkdir(new URL('.', OUT), { recursive: true });
 await Deno.writeTextFile(
   OUT,
-  `/** @module Written by \`scripts/swift-core-domains.ts\` from Deno ${Deno.version.deno}. Do not edit. */
+  `/** @module Written by \`scripts/swift-core-domains.ts\` from Unicode ${VERSION}. Do not edit. */
+
+/** The version of Unicode that the tables are of. */
+export const UNICODE = '${VERSION}';
 
 /** Runs of code points from U+0000: how many in base 36, then what \`domain.ts\` calls their kind. */
 export const KINDS =

@@ -282,7 +282,8 @@ struct RingPart {
   var middle: CGPoint {
     let turn = angle((start + end) / 2).radians
     let radius = (inner + outer) / 2
-    return CGPoint(x: center.x + cos(turn) * radius, y: center.y + sin(turn) * radius)
+    return CGPoint(
+      x: center.x + CGFloat(cos(turn)) * radius, y: center.y + CGFloat(sin(turn)) * radius)
   }
 
   func contains(_ point: CGPoint) -> Bool {

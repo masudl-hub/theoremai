@@ -4,11 +4,11 @@ import { JOINS, KINDS, MAPPED } from './built/domain-table.ts';
 import { fold } from './domain-fold.ts';
 
 /**
- * What a code point is in a domain name. `!` cannot be in one, `-` is dropped. The others can, and
- * are named for how they run: `L` left to right, `R` right to left, `A` an Arabic digit, `E` a
+ * What a code point is in a domain name. `!` cannot be in one, nor can `?`, where the table's version
+ * of Unicode has no character yet. `-` is dropped. The others can be in a name, and are named for how they run: `L` left to right, `R` right to left, `A` an Arabic digit, `E` a
  * European digit, `M` a mark that takes the direction before it, `N` none of these.
  */
-type Kind = '!' | '-' | 'L' | 'R' | 'A' | 'E' | 'M' | 'N';
+type Kind = '!' | '?' | '-' | 'L' | 'R' | 'A' | 'E' | 'M' | 'N';
 
 /** Reads a table of runs: how many code points in a row, in base 36, then what each of them is. */
 function table<Value extends string>(runs: string): (char: string | undefined) => Value {
@@ -75,7 +75,7 @@ function runsWell(label: string): boolean {
 
 function isLabel(label: string): boolean {
   if (label !== label.normalize('NFC') || /^\p{M}/u.test(label)) return false;
-  const known = [...label].every((char) => !'!-'.includes(kindOf(char)) && mapped(char) === char);
+  const known = [...label].every((char) => !'!?-'.includes(kindOf(char)) && mapped(char) === char);
   return known && joinsWell(label);
 }
 
@@ -176,7 +176,7 @@ export function domainToAscii(domain: string): string | undefined {
   let text = '';
   for (const char of domain) {
     const kind = kindOf(char);
-    if (kind === '!') return undefined;
+    if (kind === '!' || kind === '?') return undefined;
     if (kind !== '-') text += mapped(char);
   }
   const labels = text.normalize('NFC').split('.').map(readLabel);

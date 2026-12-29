@@ -118,7 +118,7 @@ private struct ShareLayout: Layout {
   func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
   ) {
-    let width = max(2, bounds.width * share)
+    let width = max(2, bounds.width * CGFloat(share))
     subviews.first?.place(
       at: bounds.origin, proposal: ProposedViewSize(width: width, height: bounds.height))
   }

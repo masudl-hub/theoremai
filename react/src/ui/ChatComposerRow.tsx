@@ -12,7 +12,9 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
 } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
@@ -250,6 +252,38 @@ function workingWords(
     : t('@theorem.composer.pill.working_for', { duration });
 }
 
+/** The shortest time the working pill says one thing before it says the next. */
+const WORD_HOLD_MS = 1_000;
+
+type Activity = Pick<WorkingPillWords, 'doing' | 'tools'>;
+
+/**
+ * What the pill says the reply is doing. Each thing it says stays for `WORD_HOLD_MS`, so a moment
+ * between two steps does not flash past; then it says what is so by then, and what came and went in
+ * between is never said.
+ */
+function useHeldActivity(live: Activity): Activity {
+  const [shown, setShown] = useState(() => ({ ...live, at: Date.now() }));
+  const newest = useRef(live);
+  newest.current = live;
+  const isSame = live.doing === shown.doing;
+  const calls = live.tools.map((tool) => `${tool.callId} ${tool.label}`).join('\n');
+  const shownCalls = shown.tools.map((tool) => `${tool.callId} ${tool.label}`).join('\n');
+  useEffect(() => {
+    if (isSame) {
+      // why: Kept current, so a held pill says the call that ran last, not the first.
+      if (calls !== shownCalls) setShown((held) => ({ ...newest.current, at: held.at }));
+      return;
+    }
+    const timer = globalThis.setTimeout(
+      () => setShown({ ...newest.current, at: Date.now() }),
+      Math.max(0, shown.at + WORD_HOLD_MS - Date.now()),
+    );
+    return () => globalThis.clearTimeout(timer);
+  }, [isSame, calls, shownCalls, shown.at]);
+  return isSame ? live : shown;
+}
+
 /** What the working pill says now, and all an app needs to say it another way. */
 function useWorkingWords({
   since,
@@ -263,13 +297,16 @@ function useWorkingWords({
   const t = useLabels();
   const toolWords = useToolWords();
   const now = useSecondTicker(since !== undefined);
-  const tools = runningTools.map((tool) => ({
+  const running = runningTools.map((tool) => ({
     callId: tool.callId,
     tool: tool.tool,
     label: toolWords(tool),
   }));
   const idle = thinking ? 'thinking' : 'other';
-  const doing = tools.length > 0 ? 'tool' : idle;
+  const { doing, tools } = useHeldActivity({
+    doing: running.length > 0 ? 'tool' : idle,
+    tools: running,
+  });
   const elapsedMs = since === undefined ? undefined : Math.max(0, now - since);
   const timing = elapsedMs === undefined ? {} : { elapsedMs, duration: liveDuration(t, elapsedMs) };
   const said = { pill: 'working', doing, tools, ...timing } as const;

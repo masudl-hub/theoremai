@@ -599,3 +599,45 @@ Deno.test("a live call's composer takes the footnote too", async () => {
   await act(() => root.unmount());
   host.remove();
 });
+
+Deno.test('the working pill says each thing for a second before the next', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const draw = (extra: Record<string, unknown>) =>
+    act(() =>
+      root.render(
+        h(ChatComposerBar, {
+          iface,
+          layout: 'row',
+          pendingFiles: [],
+          pendingVoice: [],
+          pendingMessages: [],
+          issues: [],
+          failure: null,
+          isStreaming: false,
+          draftText: '',
+          onDraftTextChange: () => {},
+          onPendingFilesChange: () => {},
+          onPendingVoiceChange: () => {},
+          onSubmit: () => {},
+          phase: 'streaming',
+          onStop: () => {},
+          ...extra,
+        }),
+      ),
+    );
+  const doing = () => host.querySelector<HTMLElement>('[data-pill="working"]')?.dataset.doing;
+  const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+
+  await draw({ thinking: true });
+  await draw({ runningTools: [CARE] });
+  assertEquals(doing(), 'thinking');
+  await wait(500);
+  // The call ends before the pill got to it, so the pill never says it.
+  await draw({});
+  assertEquals(doing(), 'thinking');
+  await wait(600);
+  assertEquals(doing(), 'other');
+  await act(() => root.unmount());
+  host.remove();
+});

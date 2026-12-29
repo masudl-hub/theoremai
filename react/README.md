@@ -269,7 +269,7 @@ The words are labels: those of [the working pill](#what-the-working-pill-says), 
 
 ### What the working pill says
 
-The working pill tells the person what the reply is doing now. When a tool runs, the pill says that first.
+The working pill tells the person what the reply is doing now. When a tool runs, the pill says that first. It says each thing for at least one second, so a short step between two others does not flash past.
 
 | `doing` | The reply | Labels, with and without the time | Default |
 | --- | --- | --- | --- |

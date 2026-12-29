@@ -483,7 +483,7 @@ export class URLSearchParams extends Pairs {
     for (let at = 0; at < this.#pairs.length; at++) yield [...this.#pairs[at]];
   }
 
-  toString(): string {
+  override toString(): string {
     return this.#pairs.map(([name, value]) => `${formEncode(name)}=${formEncode(value)}`).join('&');
   }
 

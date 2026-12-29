@@ -49,7 +49,7 @@ function scopeWith(auth: FunctionToolDef['auth']): KernelScope {
       const response = await ctx.signedInFetch('https://agenda.example/today');
       return { status: response.status };
     },
-  } as FunctionToolDef);
+  });
   scope.profiles.register(profile);
   return scope;
 }

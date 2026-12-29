@@ -1837,7 +1837,7 @@ extension Wire {
     public var notify: Notify?
     public var follow: Bool?
     public var wake: Bool?
-    public var waiting: [String]?
+    public var waiting: [Waiting]?
 
     public init(
       transcript: [TranscriptBlock],
@@ -1847,7 +1847,7 @@ extension Wire {
       notify: Notify? = nil,
       follow: Bool? = nil,
       wake: Bool? = nil,
-      waiting: [String]? = nil
+      waiting: [Waiting]? = nil
     ) {
       self.transcript = transcript
       self.earlier = earlier
@@ -8874,6 +8874,19 @@ extension Wire {
       accept: [String]
     ) {
       self.accept = accept
+    }
+  }
+
+  public struct Waiting: Codable, Hashable, Sendable {
+    public var id: String
+    public var blocks: [TranscriptBlock]
+
+    public init(
+      id: String,
+      blocks: [TranscriptBlock]
+    ) {
+      self.id = id
+      self.blocks = blocks
     }
   }
 

@@ -382,6 +382,14 @@ const runningReply = z.object({
 });
 true satisfies Equals<z.infer<typeof runningReply>, RunningReply>;
 
+/**
+ * A message of the person's that the host saved and that no saved reply has read. `blocks` is what
+ * the transcript shows once a reply reads it: its words, then a block for each file.
+ */
+export type WaitingMessage = { id: string; blocks: TranscriptBlock[] };
+const waitingMessage = z.object({ id: z.string(), blocks: z.array(transcriptBlockSchema) });
+true satisfies Equals<z.infer<typeof waitingMessage>, WaitingMessage>;
+
 /** What the browser draws: the transcript, the reply that waits on gates, and one that runs elsewhere. */
 export type ConversationView = {
   /** The newest page of the transcript, as the host's store pages it. */
@@ -410,11 +418,11 @@ export type ConversationView = {
    */
   wake?: true;
   /**
-   * The ids of the person's messages that the host saved and no reply has read. They can wait with
-   * no `wake`: the next message's reply reads them. Unset when none waits, and on a host that keeps
-   * its own `inbox`.
+   * The person's messages that the host saved and that no saved reply has read, in the order they
+   * were sent. A message can wait with no `wake`: the next message's reply reads it. Empty when none
+   * waits. Unset on a host that keeps its own `inbox`.
    */
-  waiting?: string[];
+  waiting?: WaitingMessage[];
 };
 const conversationView = z.object({
   transcript: z.array(transcriptBlockSchema),
@@ -428,7 +436,7 @@ const conversationView = z.object({
     .optional(),
   follow: z.literal(true).optional(),
   wake: z.literal(true).optional(),
-  waiting: z.array(z.string()).optional(),
+  waiting: z.array(waitingMessage).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationView>, ConversationView>;
 /** A conversation as the browser reads it back. */

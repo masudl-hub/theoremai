@@ -900,7 +900,9 @@ Use this when you set no `inbox`, and a person sends a message into a reply that
 
 If a reply ends before it reads the message it opened with, for example because your `onStage` returned `abort`, the message goes back to the inbox. The page shows it with the pending messages, and does not wake the chat for it again at once.
 
-After two replies end this way, a wake or a follow-up does not take the message, or a message behind it. This also applies when your `prepare` or your `provider` throws. The reply to the person's next message reads them, in the order in which they were sent. Until then, the conversation read names the messages that no reply has read in `waiting`, by `id`. It has no `waiting` when you set `inbox`.
+After two replies end this way, a wake or a follow-up does not take the message, or a message behind it. This also applies when your `prepare` or your `provider` throws. The reply to the person's next message reads them, in the order in which they were sent. If the person steers in a new message, a wake or a follow-up tries two more times.
+
+The conversation read gives the messages that no saved reply has read in `waiting`. Each one has its `id`, and its words and files in `blocks`, as the page may read them. The page shows them with the pending messages, also after a reload or on another device. `waiting` is empty when no message waits. It is not set when you set `inbox`.
 
 The inbox is named as follows:
 

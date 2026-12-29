@@ -46,6 +46,11 @@ export interface PersonMessage extends InboxItem<'person_message'> {
   userParts?: UserPart[];
   /** The person's answers to a card of questions, typed (`StageInject.answers`). */
   answers?: AskResponse;
+  /**
+   * How many replies had been handed each message that waited when this one arrived, by id. Theorem's
+   * own inbox sets it, so a new message lets the ones ahead of it be tried again.
+   */
+  triedBefore?: ReadonlyMap<string, number>;
 }
 
 /** What Theorem's own inbox holds: ended background calls and the person's messages. */
@@ -225,14 +230,15 @@ export function ownKey(sessionId: string, name: string): string {
   return `${sessionId}\u0000${name}`;
 }
 
-/** Replies that may hand one message back before only a reply to a new message reads it. */
+/** Replies that may hand one message back, since the newest one arrived, before only a reply to a new message reads it. */
 const HANDOVERS_PER_MESSAGE_COUNT = 2;
 
 /**
  * The rule for what a reply takes: the first waiting message, one at each moment, and the
  * decider's choice among the late results. A wake or a follow-up takes no message once two
- * replies have handed the first one back: a reply that never reads it would be run for it again
- * without end. The messages behind it wait too, so the model reads them in the order they were sent.
+ * replies have handed the first one back since the newest arrived: a reply that never reads it
+ * would be run for it again without end. The messages behind it wait too, so the model reads them
+ * in the order they were sent. Each new message allows two more tries.
  */
 export function ownPolicy(options: {
   decider?: LateResultsDecider;
@@ -240,11 +246,12 @@ export function ownPolicy(options: {
 }): InboxPolicy<OwnItem> {
   const { decider } = options;
   return async (items, moment) => {
-    const first = items.find(isPersonMessage);
+    const messages = items.filter(isPersonMessage);
+    const first = messages.at(0);
+    const before = (first && messages.at(-1)?.triedBefore?.get(first.id)) ?? 0;
+    const tries = (first?.handovers.length ?? 0) - before;
     const message =
-      moment.opening === 'message' || (first?.handovers.length ?? 0) < HANDOVERS_PER_MESSAGE_COUNT
-        ? first
-        : undefined;
+      moment.opening === 'message' || tries < HANDOVERS_PER_MESSAGE_COUNT ? first : undefined;
     const late = items.filter((item): item is LateResultItem => item.kind === 'late_result');
     const choice = decider
       ? await decider.policy(late, { ...moment, host: await options.host() })

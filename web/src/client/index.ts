@@ -388,6 +388,7 @@ export {
   type TheoremWakeRequest,
   type TurnEventSink,
   type UnsupportedEvent,
+  type WaitingMessage,
   type WireLines,
 } from './transport.ts';
 export {

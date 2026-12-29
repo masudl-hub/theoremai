@@ -201,6 +201,19 @@ Deno.test('a message two replies handed back is read by the reply to a new messa
   assertEquals(await told([back('steer-1', 2), said('steer-2')], 'message'), ['steer-1']);
 });
 
+Deno.test('a new message lets the one two replies handed back be tried twice more by a wake', async () => {
+  const handover = { hold: 'hold-1', reply: 'reply-1', stage: 'pre_turn', step: 0, at: 1 } as const;
+  const policy = ownPolicy({ host: () => Promise.resolve(undefined) });
+  const told = async (times: number) => {
+    const first = { ...said('steer-1'), handovers: Array.from({ length: times }, () => handover) };
+    const newest = { ...said('steer-2'), triedBefore: new Map([['steer-1', 2]]) };
+    return (await policy([first, newest], { stage: 'pre_turn', step: 0, opening: 'wake' })).tell;
+  };
+  assertEquals(await told(2), ['steer-1']);
+  assertEquals(await told(3), ['steer-1']);
+  assertEquals(await told(4), []);
+});
+
 Deno.test('a reply that opened with a message and a late result gives each to its own reader', async () => {
   const reads = readsOf([said('steer-1'), ended('op-1')]);
   // The kernel asks for late results before its first step, and runs `pre_turn` at that step.

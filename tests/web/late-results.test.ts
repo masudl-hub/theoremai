@@ -569,13 +569,16 @@ for (const how of ['the app stops', 'the provider fails'] as const) {
       assertEquals(seen.length, before, 'a stopped reply asks the model');
       const view = await transport.conversation({ conversation: ref });
       assertEquals(view.wake, undefined, 'the page is asked to wake for it');
-      assertEquals(view.waiting, ['steer-1']);
+      assertEquals(
+        view.waiting?.map(({ id }) => id),
+        ['steer-1'],
+      );
       stopping = false;
       await say(transport, 'and then?', ref);
       assert(JSON.stringify(seen.slice(before)).includes('go north'), 'the steer is lost');
       assertEquals(
         (await transport.conversation({ conversation: ref })).waiting,
-        undefined,
+        [],
         'a message that was read still waits',
       );
     } finally {

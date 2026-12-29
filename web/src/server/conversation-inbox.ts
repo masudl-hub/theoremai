@@ -157,6 +157,11 @@ export type SessionConversationInboxOptions = {
 export type SessionOwnInbox = ConversationInbox<OwnItem> & {
   /** Marks the messages `ids` told: a saved reply landed them. */
   settle(key: string, ids: readonly string[]): Promise<void>;
+  /**
+   * The person's messages that no saved reply told, in the order they arrived: those that wait, and
+   * those a reply that still runs was handed.
+   */
+  untold(key: string): Promise<PersonMessage[]>;
 };
 
 /**
@@ -170,10 +175,20 @@ export async function arrivePersonMessage(
 ): Promise<void> {
   const scoped = ownKey(options.sessionId, key);
   const kept = options.shelf.get(scoped) ?? new Map<string, PersonMessage>();
-  kept.set(message.id, message);
   options.shelf.set(scoped, kept);
   await options.sessions.mutate(options.sessionId, (state) => {
     state.inbox ??= { version: 0, conversations: {} };
+    const { conversations } = state.inbox;
+    const entries = Object.hasOwn(conversations, key) ? conversations[key].entries : {};
+    const triedBefore = new Map<string, number>();
+    for (const id of kept.keys()) {
+      const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
+      // why: a reply that has the message now was handed it before this one came
+      if (entry) triedBefore.set(id, entry.handovers.length + (entry.handed ? 1 : 0));
+    }
+    // invariant: the message is on the shelf before the version moves, so a hold that reads the new version finds it
+    kept.set(message.id, { ...message, triedBefore });
+    options.shelf.set(scoped, kept);
     state.inbox.version += 1;
   });
 }
@@ -253,14 +268,16 @@ export function sessionConversationInbox(
     handovers: [...(entry?.handovers ?? [])],
   });
   const shelfKey = (key: string) => ownKey(sessionId, key);
-  /** The person's messages that wait: not told, not given up, and no live hold has them. */
+  /** The person's messages that no saved reply told and none gave up, whether or not a live hold has them. */
+  const untoldMessages = (inbox: SessionConversationInbox, key: string): PersonMessage[] =>
+    [...(options.shelf.get(shelfKey(key))?.values() ?? [])].filter(
+      ({ id }) => !(Object.hasOwn(inbox.entries, id) && inbox.entries[id].givenUp),
+    );
+  /** The person's messages that wait: untold, and no live hold has them. */
   const waitingMessages = (inbox: SessionConversationInbox, key: string): PersonMessage[] =>
-    [...(options.shelf.get(shelfKey(key))?.values() ?? [])].filter((message) => {
-      const entry = Object.hasOwn(inbox.entries, message.id)
-        ? inbox.entries[message.id]
-        : undefined;
-      return !entry?.givenUp && !(entry && heldLive(inbox, entry));
-    });
+    untoldMessages(inbox, key).filter(
+      ({ id }) => !(Object.hasOwn(inbox.entries, id) && heldLive(inbox, inbox.entries[id])),
+    );
   /** The call's end; undefined while it runs. */
   const endOf = (state: TheoremSessionState, call: DetachedCall) =>
     detachedEnd(call, operationOf(state, call.operationId), options.labels);
@@ -413,6 +430,13 @@ export function sessionConversationInbox(
       await change(key, (inbox) => {
         for (const id of ids) delete inbox.entries[id];
       });
+    },
+    async untold(key) {
+      const state = await sessions.read(sessionId);
+      return untoldMessages(
+        state.inbox?.conversations[key] ?? { leasedUntil: 0, entries: {} },
+        key,
+      );
     },
     giveUp(key, hold, ids) {
       return actOnWaiting(key, hold, ids, (entry) => {

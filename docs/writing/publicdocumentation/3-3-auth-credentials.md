@@ -97,7 +97,7 @@ The `onUnauthenticated` policy dictates what happens when a credential slot is e
 
 ### A turn that no person waits on
 
-A scheduled turn has no person to sign in, so a gate would stop it with its work not done. Set `signInGate: 'fail'` on that turn. A tool with the `'gate'` policy then fails with `not_authorized`, and the model reads the failure and continues. The tools keep their policy for every other turn.
+A scheduled turn has no person to sign in, so a gate would stop it with its work not done. Set `signInGate: 'fail'` on that turn. A tool with the `'gate'` policy then fails with `not_authorized`, and the model reads the failure and continues. The failure's `details` contain the `slot` and the `service` of the sign-in. The tools keep their policy for every other turn.
 
 ```ts
 const events = runTurn({

@@ -84,8 +84,8 @@ export type SignedInSend = {
 export type UnauthenticatedResult = { auth: 'unauthenticated' } & (
   | { gate: ToolGate }
   | { modelMessage: string }
-  /** Why the call fails, under `onUnauthenticated: 'fail'`. */
-  | { failureMessage: string }
+  /** Why the call fails, and the sign-in it lacks, when the policy is `'fail'`. */
+  | { failureMessage: string; signIn: { slot: string; service: string } }
 );
 
 /**
@@ -139,7 +139,10 @@ function unauthenticatedResult(
     // why: The caller emits the gate through emitGateSettlement, so `pre_tool` runs first.
     return { auth: 'unauthenticated', gate: buildAuthGate(toolName, authConfig, message, extras) };
   }
-  if (policy === 'fail') return { auth: 'unauthenticated', failureMessage: message };
+  if (policy === 'fail') {
+    const { slot, service } = authConfig;
+    return { auth: 'unauthenticated', failureMessage: message, signIn: { slot, service } };
+  }
   return { auth: 'unauthenticated', modelMessage: message };
 }
 
@@ -467,7 +470,12 @@ export function outcomeFromUnauth(authRes: UnauthenticatedResult, sent = false):
     };
   }
   return failureOutcome(
-    { code: 'not_authorized', kind: 'auth', message: authRes.failureMessage },
+    {
+      code: 'not_authorized',
+      kind: 'auth',
+      message: authRes.failureMessage,
+      details: authRes.signIn,
+    },
     !sent,
   );
 }

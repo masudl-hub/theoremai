@@ -16,6 +16,8 @@ import { geminiModels } from '../fixtures/models.ts';
 const PROFILE = 'scheduled';
 const TOOL = 'read_agenda';
 const AUTH: ToolAuthConfig = { slot: 'agenda', service: 'Agenda', type: 'oauth2' };
+/** What the failure names: the sign-in that is missing. */
+const SIGN_IN = { slot: AUTH.slot, service: AUTH.service };
 const TOKEN = 'agenda-token-sentinel';
 
 const profile = defineProfile({
@@ -124,8 +126,8 @@ Deno.test("under signInGate 'fail' the call fails and the turn goes on to its an
     assertEquals(toolEventsOf(events, 'gate').length, 0);
     const failure = failureOf(lastTool(events, TOOL));
     assertEquals(
-      { code: failure?.code, kind: failure?.kind },
-      { code: 'not_authorized', kind: 'auth' },
+      { code: failure?.code, kind: failure?.kind, details: failure?.details },
+      { code: 'not_authorized', kind: 'auth', details: SIGN_IN },
     );
     assertEquals(finalStop(events)?.kind === 'gate', false);
     assertEquals(steps, 2);
@@ -156,6 +158,7 @@ Deno.test("under signInGate 'fail' an expired token fails its call before anythi
   );
   assertEquals(toolEventsOf(events, 'gate').length, 0);
   assertEquals(settlement.failure?.code, 'not_authorized');
+  assertEquals(settlement.failure?.details, SIGN_IN);
   assertEquals(settlement.callNotStarted, true);
   assertEquals(sent, 0);
 });
@@ -167,6 +170,7 @@ Deno.test("under signInGate 'fail' a refused key fails as a call that started", 
   );
   assertEquals(toolEventsOf(events, 'gate').length, 0);
   assertEquals(settlement.failure?.code, 'not_authorized');
+  assertEquals(settlement.failure?.details, SIGN_IN);
   assertEquals(settlement.callNotStarted, undefined);
   assertEquals(sent, 1);
   assertEquals(JSON.stringify({ events, settlement }).includes(TOKEN), false);

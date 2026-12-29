@@ -253,7 +253,8 @@ private let prose =
     #expect(heard == ["retry m1", "edit m1"])
     #expect(full.says("No network"))
     let bare = stage([row])
-    #expect(bare.element(words(.transcriptRetry)) == nil)
+    #expect(bare.element(words(.transcriptRetry)) != nil)
+    #expect(!bare.press(words(.transcriptRetry)))
     #expect(bare.element(words(.transcriptEdit)) == nil)
     let fixed = stage(
       [

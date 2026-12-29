@@ -31,6 +31,7 @@ public struct TheoremEmbedding: View {
   private let defaultText: String
   private let defaultDocuments: [Document]
   private let defaultQuery: String
+  private let hasColumns: Bool
   private let isTraceOpen: Binding<Bool>?
   @Environment(\.theoremTheme) private var theme
 
@@ -39,10 +40,11 @@ public struct TheoremEmbedding: View {
   ///   - defaultText: the text that the documents start with.
   ///   - defaultDocuments: documents that are there at the start, after the text's.
   ///   - defaultQuery: what the search starts with.
+  ///   - hasColumns: puts the request beside what comes back, where both fit.
   ///   - isTraceOpen: whether the trace is open, for an app with a control of its own.
   public init(
     _ search: EmbeddingController, index: EmbeddingIndexController, defaultText: String = "",
-    defaultDocuments: [Document] = [], defaultQuery: String = "",
+    defaultDocuments: [Document] = [], defaultQuery: String = "", hasColumns: Bool = false,
     isTraceOpen: Binding<Bool>? = nil
   ) {
     self.search = search
@@ -50,6 +52,7 @@ public struct TheoremEmbedding: View {
     self.defaultText = defaultText
     self.defaultDocuments = defaultDocuments
     self.defaultQuery = defaultQuery
+    self.hasColumns = hasColumns
     self.isTraceOpen = isTraceOpen
   }
 
@@ -57,7 +60,7 @@ public struct TheoremEmbedding: View {
     Described(iface: search.state.iface, failure: search.state.describeFailure) { iface in
       EmbeddingConsole(
         search: search, index: index, iface: iface, text: defaultText,
-        added: defaultDocuments, query: defaultQuery
+        added: defaultDocuments, query: defaultQuery, hasColumns: hasColumns
       )
       .id([ObjectIdentifier(search), ObjectIdentifier(index)])
       .theoremTrace(
@@ -74,6 +77,7 @@ private struct EmbeddingConsole: View {
   let search: EmbeddingController
   let index: EmbeddingIndexController
   let iface: Client.EmbeddingInterface
+  let hasColumns: Bool
   @State private var documents: EmbeddingDocumentsForm
   @State private var query: EmbeddingQueryForm
   /// The documents as they were embedded.
@@ -91,11 +95,12 @@ private struct EmbeddingConsole: View {
 
   init(
     search: EmbeddingController, index: EmbeddingIndexController, iface: Client.EmbeddingInterface,
-    text: String, added: [TheoremEmbedding.Document], query: String
+    text: String, added: [TheoremEmbedding.Document], query: String, hasColumns: Bool
   ) {
     self.search = search
     self.index = index
     self.iface = iface
+    self.hasColumns = hasColumns
     _documents = State(
       wrappedValue: EmbeddingDocumentsForm(
         text: text, documents: added.map { ($0.input, $0.from) }, rules: iface.inputs))
@@ -104,7 +109,7 @@ private struct EmbeddingConsole: View {
 
   var body: some View {
     ConsolePage(
-      requestLabel: words(.embeddingDocuments), hasResponse: hasResponse,
+      requestLabel: words(.embeddingDocuments), hasResponse: hasResponse, hasColumns: hasColumns,
       request: {
         EmbeddingDocumentsCard(
           form: documents, isRunning: isIndexing, onRun: embed, onStop: { index.cancel() })

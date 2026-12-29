@@ -75,6 +75,15 @@ extension TheoremTheme {
     public var borderControl = ThemeDefaults.colorBorderControl
     public var skeleton = ThemeDefaults.colorSkeleton
     public var track = ThemeDefaults.colorTrack
+    /// The fills of coloured tags, each with the colour of the text on it.
+    public var tagRed = ThemeDefaults.colorTagRed
+    public var tagRedText = ThemeDefaults.colorTagRedText
+    public var tagOrange = ThemeDefaults.colorTagOrange
+    public var tagOrangeText = ThemeDefaults.colorTagOrangeText
+    public var tagYellow = ThemeDefaults.colorTagYellow
+    public var tagYellowText = ThemeDefaults.colorTagYellowText
+    public var tagBlue = ThemeDefaults.colorTagBlue
+    public var tagBlueText = ThemeDefaults.colorTagBlueText
 
     public init() {}
   }

@@ -59,7 +59,7 @@ struct FileDrop: View {
         return true
       }
     }
-    .modifier(FilePickers(opens: $opens, kinds: kinds, most: hasMany ? 100 : 1, onFiles: take))
+    .modifier(FilePickers(opens: $opens, kinds: kinds, most: hasMany ? nil : 1, onFiles: take))
   }
 
   private var face: some View {

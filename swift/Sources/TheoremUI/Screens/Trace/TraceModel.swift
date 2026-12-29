@@ -69,9 +69,12 @@ import TheoremWire
   func pick(_ id: String?) {
     pickedId = id
     close()
-    filters = []
     matches = nil
-    if id != nil { ask(.turns) }
+    if id == nil {
+      filters = []
+    } else {
+      ask(filters.isEmpty ? .turns : [.turns, .matches])
+    }
   }
 
   func open(_ id: String) {

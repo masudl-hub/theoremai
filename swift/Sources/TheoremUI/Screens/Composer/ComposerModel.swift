@@ -100,6 +100,9 @@ import TheoremWire
   /// Whether the app's own recorder covers the composer.
   var isCovered: Bool { notes.isRecording && options.voice != nil }
 
+  /// Whether the field shows, so that files can go to it.
+  var takesDrops: Bool { inputs.attachments != nil && !isCovered && card == nil }
+
   var placeholder: String {
     if notes.isRecording, !isCovered { return words(.composerListening) }
     return options.placeholder
@@ -114,7 +117,8 @@ import TheoremWire
       asks.asked = asked
       return asks
     }
-    let made = AskModel(asked)
+    let made = AskModel(asked, draft: options.questionsDraft)
+    made.onChange = { [weak self] in self?.options.onQuestionsDraftChange?($0) }
     made.accept = content.profile.inputs.attachments?.accept ?? []
     made.onAnswer = { [weak self] send in await self?.actions.answer(send) ?? [] }
     asks = made
@@ -221,7 +225,10 @@ import TheoremWire
         fileCount: Double(content.files.count), maxFiles: inputs.maxFiles.map { Int($0) })
     }
     guard hasRoom else {
-      refused = [Client.AttachmentValidationIssue(code: .tooManyFiles)]
+      refused = [
+        Client.AttachmentValidationIssue(
+          code: .tooManyFiles, params: .init(maxFiles: inputs.maxFiles.map { Int($0) }))
+      ]
       return
     }
     if !content.voice.isEmpty { actions.voice([]) }
@@ -259,7 +266,7 @@ import TheoremWire
     guard let anotherDevice else { return }
     switch anotherDevice.view {
     case nil, .ended, .failed: anotherDevice.start()
-    default: break
+    case .starting, .showing, .asking, .connected, .refused, .unknown: break
     }
     showsOtherDevice = true
   }
@@ -281,7 +288,7 @@ extension Client.ComposerShortcut {
     case .steer: .steer
     case .stash: .stash
     case .sendNow: .sendNow
-    default: nil
+    case .unknown: nil
     }
   }
 }

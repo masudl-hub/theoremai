@@ -183,10 +183,7 @@ struct DayField: View {
     return calendar
   }
 
-  static func iso(_ date: Date) -> String {
-    let parts = calendar.dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-  }
+  static func iso(_ date: Date) -> String { Formats.wire(date, in: calendar) }
 
   /// Nil for text that is no day, such as `2026-02-30`.
   static func date(_ iso: String) -> Date? {
@@ -223,12 +220,9 @@ struct DayField: View {
     return Array(names[first...] + names[..<first])
   }
 
-  private static var style: Date.FormatStyle {
-    Date.FormatStyle(locale: Formats.locale, calendar: calendar)
+  static func monthName(_ date: Date) -> String { Formats.month(date, in: calendar) }
+  static func number(_ date: Date) -> String {
+    Formats.plain(Double(calendar.component(.day, from: date)))
   }
-  static func monthName(_ date: Date) -> String { date.formatted(style.month(.wide).year()) }
-  static func number(_ date: Date) -> String { date.formatted(style.day()) }
-  static func fullName(_ date: Date) -> String {
-    date.formatted(style.weekday(.wide).day().month(.wide).year())
-  }
+  static func fullName(_ date: Date) -> String { Formats.fullDay(date, in: calendar) }
 }

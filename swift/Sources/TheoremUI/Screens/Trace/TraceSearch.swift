@@ -183,7 +183,9 @@ struct TraceFilterDraft {
     case .milliseconds: words(.panelTraceUnitMilliseconds)
     case .seconds: words(.panelTraceUnitSeconds)
     case .usd: words(.panelTraceUnitUsd)
-    default: nil
+    case .number, .boolean, .object, .id, .text, .parts, .tokens, .list, .content, .json, .messages,
+      .time, .unknown, nil:
+      nil
     }
   }
 

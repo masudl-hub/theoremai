@@ -67,11 +67,33 @@ struct PickedFiles: Sendable {
   var files: [ClientFile] = []
   /// The names of those that could not be read, such as one that is still in iCloud.
   var unread: [String] = []
+  /// Why some of those that were read were not taken.
+  var refusals: [String] = []
 
-  /// Says which could not be read, or `nil`.
+  /// Says which could not be read or taken, or `nil`.
   @MainActor var trouble: String? {
-    unread.isEmpty
-      ? nil : words(.embeddingUnreadable, ["name": .string(unread.joined(separator: ", "))])
+    var said = refusals
+    if !unread.isEmpty {
+      said.insert(
+        words(.embeddingUnreadable, ["name": .string(unread.joined(separator: ", "))]), at: 0)
+    }
+    return said.isEmpty ? nil : said.joined(separator: " ")
+  }
+
+  /// Those of a kind that is asked for, up to `most`, with a word on the others.
+  @MainActor func taken(_ kinds: FileKinds, most: Int) -> PickedFiles {
+    var taken = self
+    taken.files = files.filter { file in
+      if kinds.takes(file.type) { return true }
+      taken.refusals.append(
+        words(.astryxFileInputErrorInvalidType, ["fileName": .string(file.name)]))
+      return false
+    }
+    if taken.files.count > most {
+      taken.files = Array(taken.files.prefix(most))
+      taken.refusals.append(words(.astryxFileInputErrorMaxFiles, ["maxFiles": .int(most)]))
+    }
+    return taken
   }
 
   func readable(_ kinds: FileKinds) -> PickedFiles {

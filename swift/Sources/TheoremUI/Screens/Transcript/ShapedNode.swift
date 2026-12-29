@@ -121,28 +121,15 @@ struct ShownListRow: Identifiable {
     switch try Client.plainReading(value, unit: unit) {
     case .none, .unknown: return .none
     case .boolean(let read): return .boolean(read.value)
-    case .number(let read): return .text(try Client.withUnit(number(read.value), unit: read.unit))
+    case .number(let read): return .text(try Client.withUnit(Formats.plain(read.value), unit: read.unit))
     case .link(let read): return .link(read.href)
     case .date(let read):
-      var style = Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Formats.locale)
-      // why: A bare date is a calendar day at midnight UTC: read elsewhere it slips a day.
-      style.timeZone = .gmt
-      return .text(read.date.formatted(style))
+      return .text(Formats.day(read.date))
     case .dateTime(let read):
-      return .text(
-        read.date.formatted(
-          Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Formats.locale)))
+      return .text(Formats.dayAndTime(read.date))
     case .text(let read):
       return try Client.isProse(.string(read.text)) ? .prose(read.text) : .text(read.text)
     }
-  }
-
-  /// A number with no grouping, so that ids and years read as written.
-  private static func number(_ value: Double) -> String {
-    let style = FloatingPointFormatStyle<Double>.number.grouping(.never).locale(Formats.locale)
-    return value == value.rounded()
-      ? value.formatted(style.precision(.fractionLength(0)))
-      : value.formatted(style.precision(.significantDigits(1...6)))
   }
 
   private static func token(_ item: JSONValue) -> String {

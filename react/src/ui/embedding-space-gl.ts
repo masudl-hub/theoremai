@@ -31,6 +31,8 @@ export type SpaceRenderer = {
   /** Shows a new index: its clusters grow in, one after another. */
   setSpace(space: EmbeddingSpace): void;
   setFocus(focus: SpaceFocus): void;
+  /** Which ground the space stands on. The lines and dots deepen on a light one. */
+  setGround(ground: 'light' | 'dark'): void;
   /** The document nearest a point in CSS pixels from the canvas's corner, if one is close and facing. */
   pick(x: number, y: number): number | null;
   /** Turns the sphere as a drag moves, in CSS pixels. */
@@ -151,7 +153,17 @@ void main() {
   vAlpha = min(alpha * shown * min(sa.r, sb.r) * (1.0 + hover), 1.0) * (frame ? frameFade(p) : facingFade(p)) * min(full, 1.0);
 }`;
 
+/** The shared colours are for a dark ground. On a light one, white turns to ink, and the rest deepen. */
+const GROUND_GLSL = `
+uniform float light;
+vec3 onGround(vec3 c) {
+  float spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float strength = min(spread / 0.12, 1.0);
+  return mix(c, mix(vec3(0.1), c * 0.72, strength), light);
+}`;
+
 const SEGMENT_FRAGMENT = `${PREAMBLE}
+${GROUND_GLSL}
 in vec3 vColour;
 in float vAlpha;
 in float vAcross;
@@ -163,7 +175,7 @@ void main() {
   float clear = clamp(vAlong - vEnds.y + 0.5, 0.0, 1.0) * clamp(vEnds.x - vAlong - vEnds.z + 0.5, 0.0, 1.0);
   float a = vAlpha * clear * clamp(vHalf + 0.5 - abs(vAcross), 0.0, 1.0);
   if (a < 0.002) discard;
-  outColour = vec4(vColour * a, a);
+  outColour = vec4(onGround(vColour) * a, a);
 }`;
 
 const DOT_VERTEX = `${PREAMBLE}
@@ -201,6 +213,7 @@ void main() {
 }`;
 
 const DOT_FRAGMENT = `${PREAMBLE}
+${GROUND_GLSL}
 in vec3 vColour;
 in float vAlpha;
 in vec2 vAt;
@@ -211,7 +224,7 @@ void main() {
   float a = vAlpha * clamp(vRadius + 0.5 - d, 0.0, 1.0);
   // invariant: only what a dot covers writes depth, so the lines behind it and nothing else are hidden.
   if (a < 0.002) discard;
-  outColour = vec4(vColour * a, a);
+  outColour = vec4(onGround(vColour) * a, a);
 }`;
 
 /** Why the space could not be drawn here. */
@@ -440,6 +453,7 @@ export function createSpaceRenderer(
   let frame = 0;
   let visible = true;
   let destroyed = false;
+  let isLight = false;
 
   function aimAt(point: SpacePoint) {
     const turned = turnPoint(quatMatrix(turn), point);
@@ -581,6 +595,7 @@ export function createSpaceRenderer(
     gl.uniform1f(uniform(program, 'ratio'), view.ratio);
     gl.uniform1f(uniform(program, 'reveal'), reveal);
     gl.uniform1i(uniform(program, 'states'), 0);
+    gl.uniform1f(uniform(program, 'light'), isLight ? 1 : 0);
     gl.bindVertexArray(part.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, part.count);
   }
@@ -658,6 +673,10 @@ export function createSpaceRenderer(
   }
 
   return {
+    setGround(ground) {
+      isLight = ground === 'light';
+      wake();
+    },
     setSpace(next) {
       space = next;
       const now = performance.now();

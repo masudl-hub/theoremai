@@ -210,6 +210,41 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     }
   }
 
+  @Test func aPartsOwnValueCountsBeforeItsChildren() {
+    func child(_ id: String, _ value: Double) -> SunburstPart {
+      SunburstPart(id: id, name: id, value: value)
+    }
+    let half = SunburstPart(id: "a", name: "a", value: 10, children: [child("b", 5)])
+    #expect(half.total == 10)
+    #expect(SunburstPart(id: "s", name: "s", children: [child("b", 5), child("c", 2)]).total == 7)
+    let arcs = SunburstArc.arcs(of: [half, child("z", 10)])
+    #expect(arcs.map(\.start) == [0, 0, 0.5] && arcs.map(\.end) == [0.5, 0.25, 1])
+    // Children that add up to more than their parent stay inside it.
+    let over = SunburstPart(
+      id: "a", name: "a", value: 10, children: [child("b", 15), child("c", 15)])
+    let crowded = SunburstArc.arcs(of: [over, child("z", 10)])
+    #expect(crowded.map(\.end) == [0.5, 0.25, 0.5, 1])
+  }
+
+  @Test func aTipReadsTheMomentThatIsNearest() {
+    func date(_ at: Double) -> Date { Date(timeIntervalSince1970: at) }
+    let series = [
+      ChartSeries(id: "a", name: "A", points: [.init(date: date(0), value: 1), .init(date: date(10), value: 2)]),
+      ChartSeries(id: "b", name: "B", points: [.init(date: date(0), value: 3), .init(date: date(10), value: nil)]),
+    ]
+    let late = series.readings(nearest: date(9))
+    #expect(late.0 == date(10) && late.1.map(\.0.id) == ["a"])
+    #expect(series.readings(nearest: date(1)).1.map(\.0.id) == ["a", "b"])
+  }
+
+  @Test func aColumnsTipNamesItsPartsOrSumsThemUp() {
+    let parts = ["In", "Out", "None"].map { ChartPart(id: $0, name: $0, fill: .clear) }
+    let column = ChartColumn(id: "1", name: "1", values: [4, 2, 0], detail: "gemini")
+    #expect(column.lines(parts, number) == ["gemini", "In  4", "Out  2"])
+    let summed = ChartColumn(id: "1", name: "1", values: [4], summary: "4 in all")
+    #expect(summed.lines(parts, number) == ["4 in all"])
+  }
+
   @Test func sunburstArcsFillTheRing() {
     let arcs = SunburstArc.arcs(of: Self.parts)
     var filled = 0.0

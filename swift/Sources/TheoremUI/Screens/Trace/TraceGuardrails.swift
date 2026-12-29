@@ -61,13 +61,13 @@ private struct ActionTag: View {
 
   private var tag: WordTag {
     switch check.mark {
-    case .blocked: WordTag(check.actionLabel, tone: .error, icon: .guardBlocked)
-    case .redacted: WordTag(check.actionLabel, tone: .warning, icon: .guardRedacted)
+    case .blocked: WordTag(check.actionLabel, tone: .red, icon: .guardBlocked)
+    case .redacted: WordTag(check.actionLabel, tone: .orange, icon: .guardRedacted)
     case .steered:
-      WordTag(words(.panelTraceGuardrailsSteered), tone: .warning, icon: .guardTainted)
+      WordTag(words(.panelTraceGuardrailsSteered), tone: .yellow, icon: .guardTainted)
     case .tainted:
-      WordTag(words(.panelTraceGuardrailsTainted), tone: .warning, icon: .guardTainted)
-    case .noted, .unknown: WordTag(check.actionLabel, tone: .info, icon: .guardNoted)
+      WordTag(words(.panelTraceGuardrailsTainted), tone: .yellow, icon: .guardTainted)
+    case .noted, .unknown: WordTag(check.actionLabel, tone: .blue, icon: .guardNoted)
     }
   }
 }

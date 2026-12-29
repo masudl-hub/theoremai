@@ -27,9 +27,29 @@ struct RealServer: Sendable {
       .first { FileManager.default.isExecutableFile(atPath: $0.path) }
   }()
 
-  /// The Swift package can be apart from the repo, and then it has no host to run.
+  /// The Swift package can be apart from the repo, and then it has no host to run. In the repo, a
+  /// machine without Deno fails these tests: a run that leaves them out must not look like a pass.
   static var isHere: Bool {
-    deno != nil && FileManager.default.fileExists(atPath: folder.appending(path: "run.ts").path)
+    FileManager.default.fileExists(atPath: folder.appending(path: "run.ts").path)
+  }
+
+  /// Runs a script of the repo to its end, and gives its exit status and what it said.
+  static func run(_ arguments: [String]) async throws -> (status: Int32, said: String) {
+    guard let deno else { throw Late(what: "Deno, which this test needs") }
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = deno
+    process.currentDirectoryURL = root
+    process.arguments = arguments
+    process.standardError = output
+    // The script starts Deno too, and an app such as Xcode has a PATH that leaves it out.
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH", default: ""] += ":\(deno.deletingLastPathComponent().path)"
+    process.environment = environment
+    try process.run()
+    let said = try output.fileHandleForReading.readToEnd() ?? Data()
+    process.waitUntilExit()
+    return (process.terminationStatus, String(decoding: said, as: UTF8.self))
   }
 
   static func cases() throws -> [RealCase] {
@@ -39,9 +59,10 @@ struct RealServer: Sendable {
   }
 
   private init() async throws {
+    guard let deno = Self.deno else { throw Late(what: "Deno, which these tests need") }
     let process = Process()
     let (input, output) = (Pipe(), Pipe())
-    process.executableURL = Self.deno
+    process.executableURL = deno
     process.currentDirectoryURL = Self.root
     process.arguments = [
       "run", "--allow-read", "--allow-env", "--allow-sys", "--allow-net=127.0.0.1",

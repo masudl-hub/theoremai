@@ -12,6 +12,7 @@ import { Citation } from '@astryxdesign/core/Citation';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { HStack } from '@astryxdesign/core/HStack';
+import { useClipboard } from '@astryxdesign/core/hooks';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { useLocale } from '@astryxdesign/core/i18n';
@@ -346,7 +347,10 @@ function AnchoredTip({
 
 function CopyButton({ text }: { text: string }) {
   const t = useLabels();
-  const [copied, setCopied] = useState(false);
+  const { copy, isCopied: copied } = useClipboard({
+    announce: t('@theorem.transcript.copied'),
+    resetAfterMs: 1500,
+  });
   const button = useRef<HTMLButtonElement>(null);
   if (!text.trim()) return null;
   const label = t(copied ? '@theorem.transcript.copied' : '@theorem.transcript.copy');
@@ -358,12 +362,7 @@ function CopyButton({ text }: { text: string }) {
         size="sm"
         variant="ghost"
         icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
-        onClick={() => {
-          void navigator.clipboard.writeText(text).then(() => {
-            setCopied(true);
-            globalThis.setTimeout(() => setCopied(false), 1500);
-          });
-        }}
+        onClick={() => void copy(text)}
       />
       <ShownTip anchor={button} content={label} />
     </>

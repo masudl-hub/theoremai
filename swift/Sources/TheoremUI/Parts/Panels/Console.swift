@@ -1,25 +1,28 @@
 import SwiftUI
 
-/// A request and what came back: side by side where both fit, else one above the other.
+/// A request and what came back, one above the other. With `hasColumns` they stand side by side where
+/// both fit.
 public struct ConsoleFrame<Request: View, Response: View>: View {
   private let resizeLabel: String
+  private let hasColumns: Bool
   private let request: Request
   private let response: Response
   @State private var width: CGFloat?
   @Environment(\.theoremTheme) private var theme
 
   public init(
-    resizeLabel: String, @ViewBuilder request: () -> Request,
+    resizeLabel: String, hasColumns: Bool = false, @ViewBuilder request: () -> Request,
     @ViewBuilder response: () -> Response
   ) {
     self.resizeLabel = resizeLabel
+    self.hasColumns = hasColumns
     self.request = request()
     self.response = response()
   }
 
   public var body: some View {
     GeometryReader { room in
-      if Response.self != EmptyView.self, room.size.width >= 768 {
+      if hasColumns, Response.self != EmptyView.self, room.size.width >= 768 {
         SplitPair(
           edge: .leading, room: room.size.width, isOpen: true, label: resizeLabel, share: 0.4,
           least: 280, most: 0.7, width: $width
@@ -248,8 +251,8 @@ public struct RunBar: View {
   private let onStop: (() -> Void)?
   @Environment(\.theoremTheme) private var theme
 
-  /// The note is an error unless `isReady`. ⌘↩ runs too, unless `hasShortcuts` is off, as for all
-  /// but one of the bars on a screen.
+  /// The note is an error unless `isReady`. ⌘↩ runs too, unless `hasShortcuts` is off. Of the bars
+  /// on a screen, only one can have it on.
   public init(
     note: String? = nil, isReady: Bool, isRunning: Bool, runLabel: String, runningLabel: String,
     stopLabel: String, hasShortcuts: Bool = true, onRun: @escaping () -> Void,

@@ -1,3 +1,4 @@
+import { useChatStreamScroll } from '@astryxdesign/core/Chat';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { StackItem } from '@astryxdesign/core/Stack';
@@ -8,7 +9,7 @@ import {
   liveCaptionStreaming,
   liveCaptionTranscript,
 } from '@theoremjs/web/client';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { ChatComposerBar } from './ChatComposerBar.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
 import { Icons } from './icons.ts';
@@ -97,19 +98,36 @@ function LiveCaptionsBody({
       {leading}
       <StackItem size="fill">
         {blocks.length > 0 ? (
-          <PanelScroll label={t('@theorem.panel.captions.name')}>
+          <Following label={t('@theorem.panel.captions.name')}>
             <ChatTranscript
               blocks={blocks}
               dividers={dividers}
               handle={agentName}
               streaming={liveCaptionStreaming(captions)}
             />
-          </PanelScroll>
+          </Following>
         ) : (
           empty
         )}
       </StackItem>
       {composer}
     </VStack>
+  );
+}
+
+/** The captions' scroller: it stays at the newest words until the person scrolls up. */
+function Following({ label, children }: { label: string; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const { scrollIfLocked } = useChatStreamScroll({ scrollRef: scroller });
+  useEffect(() => {
+    const grown = new ResizeObserver(scrollIfLocked);
+    if (words.current) grown.observe(words.current);
+    return () => grown.disconnect();
+  }, [scrollIfLocked]);
+  return (
+    <PanelScroll label={label} scrollerRef={scroller}>
+      <div ref={words}>{children}</div>
+    </PanelScroll>
   );
 }

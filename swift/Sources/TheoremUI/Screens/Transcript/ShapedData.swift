@@ -57,7 +57,7 @@ struct ShapedData<Lead: View>: View {
         caption(title)
         Spacer(minLength: 0)
         if canSwitch {
-          IconButton(showsJson ? .viewCode : .viewRendered, label: words(.dataJson)) {
+          IconButton(showsJson ? .viewSource : .viewRendered, label: words(.dataJson)) {
             showsJson.toggle()
           }
           .accessibilityAddTraits(showsJson ? .isSelected : [])
@@ -84,12 +84,7 @@ extension ShapedData where Lead == EmptyView {
   /// JSON past this many characters is not laid out in full.
   static let most = 200_000
   static var mostSize: String {
-    Measurement(value: Double(most / 1000), unit: UnitInformationStorage.kilobytes)
-      .formatted(
-        .measurement(
-          width: .abbreviated, usage: .asProvided,
-          numberFormatStyle: .number.precision(.fractionLength(0))
-        ).locale(Formats.locale))
+    Formats.kilobytes(Double(most / 1000))
   }
 
   let isStructured: Bool
@@ -138,7 +133,9 @@ struct JsonText: View {
     self.text = isLong ? "\(text.prefix(ShapedPayload.most))\n…" : text
   }
 
-  var body: some View { CodeBlock(text, language: "json", labels: .screens, size: .small) }
+  var body: some View {
+    CodeBlock(text, language: "json", labels: .screens, size: .small, showsLanguage: false)
+  }
 }
 
 private struct NodeView: View {
@@ -162,7 +159,7 @@ private struct NodeView: View {
   private var arrivesWhole: Bool {
     switch node.shape {
     case .list, .rows, .fields: false
-    default: true
+    case .json, .none, .plain, .tokens, .table, .parts: true
     }
   }
 

@@ -46,6 +46,44 @@ import TheoremWire
     #expect(world.reports.all.isEmpty)
   }
 
+  /// What a pixel has of red, green and blue, counted from the top left.
+  private static func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
+    var bytes = [UInt8](repeating: 0, count: 4)
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let canvas = try #require(
+      CGContext(
+        data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    canvas.draw(
+      image,
+      in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+    return bytes.prefix(3).map(Int.init)
+  }
+
+  @Test func aMarkedBoxIsOutlinedAndTheRestIsShaded() throws {
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let canvas = try #require(
+      CGContext(
+        data: nil, width: 100, height: 50, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    canvas.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    canvas.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+    let white = try #require(canvas.makeImage())
+    let box = Client.DecisionBox(top: 0.2, bottom: 0.4, left: 0.1, right: 0.5)
+    let rect = try Client.boxRect(box, width: 100, height: 50)
+    let png = try #require(
+      MarkedBox.png(
+        white, rect, outline: CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1),
+        shade: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)))
+    let marked = try #require(Picture(data: png)).frames[0]
+    #expect((marked.width, marked.height) == (100, 50))
+    // The box is 10 to 50 across and 10 to 20 down.
+    #expect(try Self.pixel(marked, 30, 15) == [255, 255, 255])
+    #expect(try Self.pixel(marked, 10, 15) == [255, 0, 0])
+    let shaded = try Self.pixel(marked, 30, 35)
+    #expect(shaded.allSatisfy { abs($0 - 140) <= 2 }, "\(shaded)")
+  }
+
   @Test func aStateThatCannotGoKeepsTheButtonOff() async throws {
     let world = try await ConsoleWorld(Self.described)
     let decision = DecisionController(world.connection)

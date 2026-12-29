@@ -130,8 +130,7 @@ private struct ResultPicture: View {
 /// A number of a chart: two decimals at most, with its unit.
 @MainActor enum ChartNumber {
   static func text(_ value: Double, unit: String? = nil) -> String {
-    let number = value.formatted(
-      .number.precision(.fractionLength(0...2)).locale(Formats.locale))
+    let number = Formats.decimal(value)
     return shared(number) { try Client.withUnit(number, unit: unit) }
   }
 }
@@ -188,7 +187,7 @@ private struct TimeCard: View {
     let dates = texts.map { text -> Date? in
       switch shared(.none, { try Client.plainReading(.string(text)) }) {
       case .date(let read), .dateTime(let read): read.date
-      default: nil
+      case .none, .boolean, .number, .link, .text, .unknown: nil
       }
     }
     let values = chart.series.map { series in chart.rows.map { $0[series.key]?.number } }

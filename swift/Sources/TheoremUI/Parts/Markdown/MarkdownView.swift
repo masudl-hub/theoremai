@@ -210,7 +210,8 @@ private struct MarkdownBlockView: View {
     switch block {
     case .paragraph(let text): InlineText(text, type: bodyType, color: ink, fade: fade)
     case .heading(let level, let text): heading(level + style.headingLevelStart - 1, text)
-    case .code(let language, let text): CodeBlock(text, language: language, labels: labels.code)
+    case .code(let language, let text): 
+      CodeBlock(text, language: language, labels: labels.code, wraps: true, folds: true)
     case .quote(let blocks):
       MarkdownBlocks(
         blocks: blocks, style: style, labels: labels, depth: depth, isQuiet: true, fade: fade

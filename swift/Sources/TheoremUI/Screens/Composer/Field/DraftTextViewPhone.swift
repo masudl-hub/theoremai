@@ -114,7 +114,7 @@
       {
         return
       }
-      if let onFiles = editor?.onFiles, !board.hasStrings {
+      if let onFiles = editor?.onFiles {
         let files = board.itemProviders.filter(ComposerFiles.isFile)
         if !files.isEmpty { return onFiles(files) }
       }

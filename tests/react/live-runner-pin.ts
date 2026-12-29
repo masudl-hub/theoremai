@@ -55,19 +55,24 @@ function where(host: HTMLElement): Where {
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 
 /** Draws a started call with `pin`, then with the captions closed. */
-async function stage(pin: unknown) {
+async function stage(pin: unknown, camera?: HTMLVideoElement) {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   let call: Call | undefined;
   function Page() {
     // why: A connection that never opens keeps the call on its stage without a relay.
     call = useLiveCall({ iface, connection: () => new Promise(() => {}) });
-    return createElement(LiveRunner, { call, slots: pin === undefined ? {} : { pin } });
+    return createElement(LiveRunner, {
+      call: camera ? { ...call, videoPreview: camera, videoFacingMode: 'user' } : call,
+      slots: pin === undefined ? {} : { pin },
+    });
   }
   await act(() => root.render(createElement(Page)));
   await act(() => call?.startCall({ video: false }));
   await settle();
   const open = where(host);
+  const isShown = () => camera !== undefined && host.contains(camera);
+  const cameras = [isShown()];
   const toggle = host.querySelector('button[aria-controls]');
   if (!(toggle instanceof HTMLElement)) throw new Error('the call screen drew no captions toggle');
   const expanded = toggle.getAttribute('aria-expanded');
@@ -75,14 +80,19 @@ async function stage(pin: unknown) {
   await settle();
   const toggled = toggle.getAttribute('aria-expanded') !== expanded;
   const closed = where(host);
+  cameras.push(isShown());
   await act(() => root.unmount());
   host.remove();
-  return { open, closed, toggled };
+  return { open, closed, toggled, ...(camera ? { cameras } : {}) };
 }
+
+/** Whether the camera shows with the captions open, then closed. */
+const cameras = (await stage(undefined, document.createElement('video'))).cameras;
 
 const given: string[] = [];
 console.log(
   JSON.stringify({
+    cameras,
     none: await stage(undefined),
     node: await stage(createElement('aside', { 'data-pin': '' }, 'A link')),
     render: await stage((call: Call) => {

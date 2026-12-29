@@ -16,6 +16,7 @@ public struct TheoremDecision: View {
   private let defaultState: String
   private let defaultImages: [String: Client.DecisionAsset]
   private let questionText: [String: String]
+  private let hasColumns: Bool
   private let isTraceOpen: Binding<Bool>?
   private let onQuestion: ((String) -> Void)?
   @Environment(\.theoremTheme) private var theme
@@ -26,17 +27,20 @@ public struct TheoremDecision: View {
   ///     them. The person can add more, and they go with each decision.
   ///   - questionText: the text of each question by its id, which shows with its answer. The host
   ///     does not send a question's instructions, so only what is given here shows.
+  ///   - hasColumns: puts the request beside what comes back, where both fit.
   ///   - isTraceOpen: whether the trace is open, for an app with a control of its own.
   ///   - onQuestion: opens a question where it is set up. Each answer then has a button for it.
   public init(
     _ decision: DecisionController, defaultState: String = "{}",
     defaultImages: [String: Client.DecisionAsset] = [:], questionText: [String: String] = [:],
-    isTraceOpen: Binding<Bool>? = nil, onQuestion: ((String) -> Void)? = nil
+    hasColumns: Bool = false, isTraceOpen: Binding<Bool>? = nil,
+    onQuestion: ((String) -> Void)? = nil
   ) {
     self.decision = decision
     self.defaultState = defaultState
     self.defaultImages = defaultImages
     self.questionText = questionText
+    self.hasColumns = hasColumns
     self.isTraceOpen = isTraceOpen
     self.onQuestion = onQuestion
   }
@@ -45,7 +49,7 @@ public struct TheoremDecision: View {
     Described(iface: decision.state.iface, failure: decision.state.describeFailure) { iface in
       DecisionConsole(
         decision: decision, iface: iface, defaultState: defaultState, defaultImages: defaultImages,
-        questionText: questionText, onQuestion: onQuestion
+        questionText: questionText, hasColumns: hasColumns, onQuestion: onQuestion
       )
       .id(ObjectIdentifier(decision))
       .theoremTrace(
@@ -62,6 +66,7 @@ private struct DecisionConsole: View {
   let decision: DecisionController
   let iface: Client.DecisionInterface
   let questionText: [String: String]
+  let hasColumns: Bool
   let onQuestion: ((String) -> Void)?
   @State private var text: String
   @State private var form: RequestForm
@@ -73,11 +78,12 @@ private struct DecisionConsole: View {
   init(
     decision: DecisionController, iface: Client.DecisionInterface, defaultState: String,
     defaultImages: [String: Client.DecisionAsset], questionText: [String: String],
-    onQuestion: ((String) -> Void)?
+    hasColumns: Bool, onQuestion: ((String) -> Void)?
   ) {
     self.decision = decision
     self.iface = iface
     self.questionText = questionText
+    self.hasColumns = hasColumns
     self.onQuestion = onQuestion
     _text = State(initialValue: defaultState)
     _form = State(initialValue: JSONValue(json: defaultState) == nil ? .json : .fields)
@@ -92,7 +98,7 @@ private struct DecisionConsole: View {
     let check = StateCheck(text, most: iface.maxStateBytes)
     let missing = missing
     ConsolePage(
-      requestLabel: words(.decisionState), hasResponse: hasResponse,
+      requestLabel: words(.decisionState), hasResponse: hasResponse, hasColumns: hasColumns,
       request: { request(check, missing: missing) }, response: { response })
   }
 

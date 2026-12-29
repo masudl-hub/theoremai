@@ -98,6 +98,32 @@ Deno.test('a frozen wave stops asking for frames once its bars settle, and a tha
   });
 });
 
+Deno.test('with motion reduced, the bars follow the voice slowly', async () => {
+  const moved = async (matches: boolean) => {
+    Object.assign(globalThis, { matchMedia: () => ({ matches }) });
+    const host = document.createElement('div') as unknown as HTMLElement;
+    document.body.appendChild(host as unknown as Node);
+    const root = createRoot(host);
+    await act(() => {
+      root.render(h(InkWaveform, { status: 'speaking', variant: 'pill', getOutputLevel: () => 1 }));
+    });
+    const bars = paintable(host);
+    clock = 0;
+    stepFrames(1);
+    const first = bars.map((bar) => bar.value);
+    stepFrames(1);
+    const by = bars.reduce((sum, bar, at) => sum + Math.abs(bar.value - (first[at] ?? 0)), 0);
+    await act(() => {
+      root.unmount();
+    });
+    return by;
+  };
+  const [calm, usual] = [await moved(true), await moved(false)];
+  Reflect.deleteProperty(globalThis, 'matchMedia');
+  assert(calm > 0, 'the bars still move');
+  assert(calm < usual / 2, `${String(calm)} is much less than ${String(usual)}`);
+});
+
 Deno.test('a stretched wave keeps its line weight and its bars inside the box, at any size', async () => {
   for (const [variant, stretches] of [
     ['hero', true],

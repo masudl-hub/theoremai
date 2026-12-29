@@ -69,7 +69,7 @@ struct PillRow: View {
       if isWorking { WorkingPill(model: model) }
       ForEach(model.content.backgroundJobs, id: \.callId) { job in
         let label = toolWords(
-          job.label, unlabelled: job.unlabelledTool, labelCase: model.options.toolLabelCase)
+          job.label, unlabelled: job.unlabelledTool, labelCase: model.options.labelCase)
         Pill(icon: .composerBackgroundJob) {
           PillText(words: .background(label, tool: job.tool), draw: model.options.pillWords)
         }
@@ -208,7 +208,7 @@ private struct WorkingPill: View {
 
   private func said(at now: Date) -> some View {
     let options = model.options
-    let working = ComposerWorking(model.content, at: now, labelCase: options.toolLabelCase)
+    let working = ComposerWorking(model.content, at: now, labelCase: options.labelCase)
     return PillText(
       words: .working(working), draw: options.pillWords, width: options.workingWidth)
   }

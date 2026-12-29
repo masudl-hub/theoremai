@@ -5,6 +5,7 @@ public struct RadialBars: View {
   private let rows: [ChartRow]
   private let limit: Double?
   private let format: (Double) -> String
+  @State private var picked: ChartRow?
   @Environment(\.theoremTheme) private var theme
   @Environment(\.colorScheme) private var scheme
 
@@ -23,8 +24,45 @@ public struct RadialBars: View {
           id: row.id, name: row.name, value: format(row.value), style: style(index))
       }
     ) {
-      Canvas { context, size in draw(in: &context, size: size) }
+      GeometryReader { proxy in
+        Canvas { context, size in draw(in: &context, size: size) }
+          .contentShape(Circle())
+          .onTapGesture { point in
+            picked = rows.indices.first { ring($0, size: proxy.size).contains(point) }
+              .map { rows[$0] }
+          }
+          .popover(item: $picked, attachmentAnchor: .rect(anchor(in: proxy.size))) {
+            ChartTip(title: $0.name, lines: [format($0.value)] + ($0.detail.map { [$0] } ?? []))
+          }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityChildren {
+        ForEach(rows) { row in
+          Text(verbatim: row.name).accessibilityValue(
+            [format(row.value), row.detail].compactMap { $0 }.joined(separator: ", "))
+        }
+      }
     }
+  }
+
+  private func anchor(in size: CGSize) -> Anchor<CGRect>.Source {
+    guard let picked, let index = rows.firstIndex(where: { $0.id == picked.id }) else {
+      return .bounds
+    }
+    let ring = ring(index, size: size)
+    return .rect(
+      CGRect(
+        x: ring.center.x - 1, y: ring.center.y - (ring.inner + ring.outer) / 2, width: 2, height: 2))
+  }
+
+  /// The whole ring of a row, on which its bar lies.
+  private func ring(_ index: Int, size: CGSize) -> RingPart {
+    let outer = min(size.width, size.height) / 2
+    let step = outer * (1 - 0.22) / CGFloat(max(1, rows.count))
+    return RingPart(
+      center: CGPoint(x: size.width / 2, y: size.height / 2),
+      inner: outer - step * CGFloat(index + 1) + min(3, step * 0.25),
+      outer: outer - step * CGFloat(index), start: 0, end: 1)
   }
 
   private func style(_ index: Int) -> AnyShapeStyle {
@@ -34,15 +72,8 @@ public struct RadialBars: View {
   private func draw(in context: inout GraphicsContext, size: CGSize) {
     guard !rows.isEmpty else { return }
     let top = max(limit ?? rows.map(\.length).max() ?? 0, .leastNonzeroMagnitude)
-    let outer = min(size.width, size.height) / 2
-    let inner = outer * 0.22
-    let step = (outer - inner) / CGFloat(rows.count)
-    let gap = min(3, step * 0.25)
-    let center = CGPoint(x: size.width / 2, y: size.height / 2)
     for (index, row) in rows.enumerated() {
-      let ring = RingPart(
-        center: center, inner: outer - step * CGFloat(index + 1) + gap,
-        outer: outer - step * CGFloat(index), start: 0, end: 1)
+      let ring = ring(index, size: size)
       context.fill(ring.path, with: .color(theme.colors.neutral.color(in: scheme)))
       let share = min(1, row.length / top)
       guard share > 0 else { continue }
@@ -57,7 +88,7 @@ public struct RadialBars: View {
 public struct SunburstPart: Identifiable, Sendable, Hashable {
   public let id: String
   public var name: String
-  /// How much the part is. One with children is the sum of theirs.
+  /// How much the part is. Without it, a part is the sum of its children.
   public var value: Double?
   /// Nil takes the fill of the part it is in, or the chart's own order.
   public var fill: ChartFill?
@@ -77,9 +108,8 @@ public struct SunburstPart: Identifiable, Sendable, Hashable {
   }
 
   var total: Double {
-    if !children.isEmpty { return children.reduce(0) { $0 + $1.total } }
-    guard let value, value.isFinite else { return 0 }
-    return max(0, value)
+    if let value, value.isFinite { return max(0, value) }
+    return children.reduce(0) { $0 + $1.total }
   }
 
   var depth: Int { 1 + (children.map(\.depth).max() ?? 0) }
@@ -181,26 +211,31 @@ struct SunburstArc: Identifiable, Hashable {
     guard total > 0 else { return [] }
     var arcs: [SunburstArc] = []
     func add(
-      _ part: SunburstPart, path: String, root: String, fill: ChartFill, level: Int, from: Double
+      _ part: SunburstPart, path: String, root: String, fill: ChartFill, level: Int,
+      from: Double, scale: Double
     ) -> Double {
-      let share = part.total / total
+      let share = part.total * scale
       guard share > 0 else { return from }
       arcs.append(
         SunburstArc(
           id: path, root: root, name: part.name, detail: part.detail, value: part.total,
           fill: fill, level: level, start: from, end: min(1, from + share)))
+      // Parts that add up to more than the part they are in share its room.
+      let inside = part.children.reduce(0) { $0 + $1.total }
+      let scale = inside > part.total ? share / inside : scale
       var start = from
       for child in part.children {
         start = add(
           child, path: "\(path)/\(child.id)", root: root, fill: child.fill ?? fill,
-          level: level + 1, from: start)
+          level: level + 1, from: start, scale: scale)
       }
       return from + share
     }
     var start = 0.0
     for (index, part) in parts.enumerated() {
       start = add(
-        part, path: part.id, root: part.id, fill: fill(of: part, at: index), level: 0, from: start)
+        part, path: part.id, root: part.id, fill: fill(of: part, at: index), level: 0, from: start,
+        scale: 1 / total)
     }
     return arcs
   }

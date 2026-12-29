@@ -126,8 +126,7 @@
 
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string, Self.parts] }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
-      [Self.parts] + (editor?.onFiles == nil ? [] : [.fileURL]) + [.string]
-        + (editor?.onFiles == nil ? [] : [.png, .tiff])
+      [Self.parts] + (editor?.onFiles == nil ? [] : Self.files) + [.string]
     }
     override func writeSelection(
       to board: NSPasteboard, type: NSPasteboard.PasteboardType

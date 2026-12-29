@@ -14,7 +14,7 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { type ReactNode, type RefObject, useCallback, useId, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useCallback, useId, useState } from 'react';
 
 /**
  * `useResizable` sizing for side panels: a third of the layout (pass the
@@ -196,14 +196,22 @@ export function PanelBody({
 export function PanelScroll({
   label,
   padding,
+  scrollerRef,
   children,
 }: {
   label: string;
   padding?: 4;
+  scrollerRef?: Ref<HTMLDivElement>;
   children?: ReactNode;
 }) {
   return (
-    <ScrollableArea className="theorem-panel-scroll" label={label} height="100%" padding={padding}>
+    <ScrollableArea
+      ref={scrollerRef}
+      className="theorem-panel-scroll"
+      label={label}
+      height="100%"
+      padding={padding}
+    >
       {children}
     </ScrollableArea>
   );

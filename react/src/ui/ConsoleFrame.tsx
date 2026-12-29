@@ -348,9 +348,13 @@ export function ResponseColumn({
   );
 }
 
-/** ⌘/Ctrl+Enter runs the console's request. */
-function runShortcut(run: () => void): (event: KeyboardEvent) => void {
+/** ⌘/Ctrl+Enter runs the console's request, and Escape stops it while it runs. */
+function runShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent) => void {
   return (event) => {
+    if (event.key === 'Escape' && stop && !event.defaultPrevented) {
+      event.preventDefault();
+      stop();
+    }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       run();
@@ -364,6 +368,8 @@ export type RequestCardProps = {
   title: string;
   /** Runs on ⌘/Ctrl+Enter anywhere in the card. */
   onRun: () => void;
+  /** Runs on Escape anywhere in the card. Give it only while the request runs. */
+  onStop?: (() => void) | undefined;
   children: ReactNode;
 } & (
   | {
@@ -383,11 +389,11 @@ export type RequestCardProps = {
 );
 
 /** The request's card: its heading with the Fields/JSON switch, then the request and its run bar. */
-export function RequestCard({ title, onRun, children, ...heading }: RequestCardProps) {
+export function RequestCard({ title, onRun, onStop, children, ...heading }: RequestCardProps) {
   const t = useLabels();
   const framed = use(ConsoleChrome);
   const body = (
-    <VStack gap={3} padding={framed ? undefined : 4} onKeyDown={runShortcut(onRun)}>
+    <VStack gap={3} padding={framed ? undefined : 4} onKeyDown={runShortcut(onRun, onStop)}>
       <HStack gap={2} hAlign="between" vAlign="center">
         <Text type="supporting" color="secondary" as="h3">
           {title}

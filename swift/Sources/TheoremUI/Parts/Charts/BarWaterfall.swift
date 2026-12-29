@@ -115,7 +115,6 @@ public struct BarWaterfall: View {
       WaterfallAxis(range: shown, format: format).padding(.leading, names)
     }
     .padding(.trailing, theme.space(2))
-    .onChange(of: total) { zoom = nil }
   }
 
   /// Faint where a search passed the bar over. The whole is half as strong as its steps.

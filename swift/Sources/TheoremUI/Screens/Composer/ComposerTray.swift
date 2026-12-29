@@ -70,7 +70,7 @@ private struct TrayItems: View {
             if let own = model.options.voice {
               own(.waiting(note, remove: model.removeVoice))
             } else {
-              VoiceNote(url: previews[note], mimeType: note.type, labels: .shown) {
+              VoiceNote(url: previews[note], mimeType: note.type, labels: .shown(note.type)) {
                 model.removeVoice()
               }
               .padding(.top, 6)
@@ -97,9 +97,15 @@ private struct TrayItems: View {
 }
 
 extension VoiceNoteLabels {
-  @MainActor static var shown: VoiceNoteLabels {
-    VoiceNoteLabels(
-      play: words(.voiceNotePlay), pause: words(.voiceNotePause), remove: words(.voiceNoteRemove))
+  /// The words of a note, which name it by its format.
+  @MainActor static func shown(_ mimeType: String?) -> VoiceNoteLabels {
+    let name: JSONValue = .string(
+      shared("") {
+        try Client.voiceNoteName(mimeType.flatMap { try Client.voiceFormatFromMime($0) })
+      })
+    return VoiceNoteLabels(
+      play: words(.voiceNotePlay, ["name": name]), pause: words(.voiceNotePause, ["name": name]),
+      remove: words(.voiceNoteRemove, ["name": name]))
   }
 }
 
@@ -192,7 +198,7 @@ private struct PendingRow: View {
     return switch message.kind {
     case .steer: (.steer, .composerPendingSteer, .composerPendingSteerDescription)
     case .stash: (.stash, .composerPendingStash, .composerPendingStashDescription)
-    default: (.queue, .composerPendingQueue, .composerPendingQueueDescription)
+    case .queue, .unknown: (.queue, .composerPendingQueue, .composerPendingQueueDescription)
     }
   }
 

@@ -90,11 +90,8 @@ struct AskAnswersList: View {
 /// A day with no clock, such as `2026-03-14`, as people read one.
 enum CalendarDay {
   @MainActor static func text(_ day: String) -> String {
-    let utc = TimeZone.gmt
     guard let date = try? Date(day, strategy: .iso8601.year().month().day()) else { return day }
-    var style = Date.FormatStyle(locale: Formats.locale, timeZone: utc)
-    style.calendar.timeZone = utc
-    return date.formatted(style.weekday(.abbreviated).day().month(.abbreviated).year())
+    return Formats.weekday(date)
   }
 }
 

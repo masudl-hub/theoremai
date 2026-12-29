@@ -221,7 +221,7 @@ private struct VectorRow: View {
   }
 
   private var values: String {
-    let first = vector.prefix(Self.mostValues).map { String(format: "%.4f", $0) }
+    let first = vector.prefix(Self.mostValues).map(Formats.fixed)
     return "[\(first.joined(separator: ", "))\(vector.count > Self.mostValues ? ", …" : "")]"
   }
 }

@@ -132,7 +132,7 @@ struct TraceTurnCharts: View {
       time: turn.time.map {
         ChartRow(
           id: $0.key.rawValue, name: $0.key.name, value: $0.ms, fill: $0.key.fill,
-          detail: TimeWords.value($0))
+          detail: TimeWords.value($0), isDrawn: $0.isDrawn)
       },
       timeTotal: time.total, timeNote: time.note,
       calls: turn.calls.enumerated().map { index, call in
@@ -203,7 +203,7 @@ struct TraceConversationCharts: View {
       times: reading.turns.enumerated().map { index, turn in
         ChartColumn(
           id: turn.id, name: String(index + 1),
-          values: reading.time.map { turn.split.value(of: $0.key) }, detail: titles[index])
+          values: reading.time.map { turn.split.value(of: $0.key) }, title: titles[index])
       },
       tokens: reading.turns.enumerated().map { index, turn in
         TokensChart.column(
@@ -241,8 +241,14 @@ private struct TokensChart: View {
   ) -> ChartColumn {
     ChartColumn(
       id: id, name: String(index + 1), values: sums.parts.map { tokens.value(of: $0.key) },
-      detail: TraceWording.joined([
-        title, Formats.duration(durationMs), tokens.cost.map(Formats.usd),
-      ]))
+      title: title,
+      detail: TraceWording.joined([Formats.duration(durationMs), tokens.cost.map(Formats.usd)]),
+      summary: words(
+        .panelTraceChartsTokens,
+        [
+          "cached": .string(Formats.number(tokens.cached)),
+          "fresh": .string(Formats.number(tokens.fresh)),
+          "output": .string(Formats.number(tokens.output)),
+        ]))
   }
 }

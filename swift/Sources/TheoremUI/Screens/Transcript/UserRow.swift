@@ -32,7 +32,10 @@ struct UserRow: View {
             case .userFile(let file):
               UserFileView(file: file)
               after(sent.block)
-            default: EmptyView()
+            case .thought, .text, .tool, .toolEnd, .clientRenderable, .structured, .media,
+              .grounding, .citation, .evidence, .guardrail, .lateResults, .resumed, .error,
+              .turnDone, .unknown:
+              EmptyView()
             }
           case .unknown: EmptyView()
           }

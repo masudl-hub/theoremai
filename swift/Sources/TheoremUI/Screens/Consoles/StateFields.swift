@@ -147,7 +147,8 @@ private struct HeldNumber: View {
       } set: { next in
         typed = next
         if let next, next != number { onChange(next) }
-      }
+      },
+      whenEmpty: number
     )
     .onChange(of: number) { if typed != number { typed = number } }
   }

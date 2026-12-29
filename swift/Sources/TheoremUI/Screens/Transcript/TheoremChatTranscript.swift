@@ -120,6 +120,47 @@ struct EarlierPager {
   var top: (first: String?, earlier: Client.ChatEarlier) = (nil, .none_)
 }
 
+/// What the end of a transcript has to tell a person who cannot see it change.
+struct TranscriptNews: Equatable {
+  private(set) var key: String?
+  /// A reply that still grows is heard once, when it is whole.
+  private(set) var isWriting = false
+  private(set) var words = ""
+
+  @MainActor init(_ rows: [Client.ChatRow]) {
+    guard let last = rows.last else { return }
+    key = last.key
+    switch last {
+    case .assistant(let row):
+      isWriting = row.streaming
+      if !isWriting { words = Self.joined([row.copyText, Self.words(of: row.notice)]) }
+    case .user(let row):
+      let notSent = row.notSent.map {
+        Self.joined([TheoremUI.words(.transcriptNotSent), $0.reason])
+      }
+      words = Self.joined([notSent, Self.words(of: row.notice)])
+    case .divider(let row): words = row.label
+    case .unknown: break
+    }
+  }
+
+  /// What to say, or nil when nothing new is there. Another conversation is not news.
+  func said(after old: TranscriptNews, in rows: [Client.ChatRow]) -> String? {
+    guard !isWriting, !words.isEmpty, words != old.words || key != old.key else { return nil }
+    let goesOn = old.isWriting || rows.contains { $0.key == old.key }
+    return old.key != nil && goesOn ? words : nil
+  }
+
+  @MainActor private static func words(of notice: Client.TurnNotice?) -> String? {
+    notice.map { $0.kind == .failed ? joined([TheoremUI.words(.transcriptFailed), $0.text]) : $0.text }
+  }
+
+  private static func joined(_ parts: [String?]) -> String {
+    parts.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+}
+
 /// A transcript in a scroll view of its own.
 struct ScrollingTranscript: View {
   let rows: [Client.ChatRow]
@@ -128,6 +169,8 @@ struct ScrollingTranscript: View {
   let loadEarlier: @MainActor () -> Void
   @State private var track = ScrollTrack()
   @State private var isAway = false
+  /// A message came at the end while the person read further up.
+  @State private var hasNew = false
   @State private var held: String?
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -160,6 +203,12 @@ struct ScrollingTranscript: View {
             checkTop()
             sayFailure()
           }
+          .onChange(of: TranscriptNews(rows)) { old, new in
+            guard let said = new.said(after: old, in: rows) else { return }
+            AccessibilityNotification.Announcement(said).post()
+          }
+          .onChange(of: rows.last?.key) { if isAway { hasNew = true } }
+          .onChange(of: isAway) { if !isAway { hasNew = false } }
           .overlay(alignment: .bottom) {
             if isAway { jump(reader) }
           }
@@ -233,7 +282,9 @@ struct ScrollingTranscript: View {
   }
 
   private func jump(_ reader: ScrollViewProxy) -> some View {
-    IconButton(.chevronDown, label: words(.astryxChatLayoutScrollButtonScrollToBottom), size: 16) {
+    let label = words(
+      hasNew ? .astryxChatLayoutNewMessages : .astryxChatLayoutScrollButtonScrollToBottom)
+    return Button {
       track.follower.goToEnd()
       withAnimation(theme.motion.ease(theme.motion.fast, reduced: reducesMotion)) { isAway = false }
       withAnimation(reducesMotion ? nil : .easeOut(duration: 0.41)) {
@@ -242,9 +293,18 @@ struct ScrollingTranscript: View {
         // why: Rows are measured as they come into view, so the end can lie further than it seemed.
         if track.follower.isFollowing { reader.scrollTo(Self.end, anchor: .bottom) }
       }
+    } label: {
+      HStack(spacing: theme.space(1)) {
+        IconView(.chevronDown, size: 16)
+        if hasNew { Text(verbatim: label).typeStyle(theme.type.label) }
+      }
+      .padding(.horizontal, hasNew ? theme.space(3) : 0)
     }
-    .background(theme.colors.popover, in: Circle())
-    .overlay(Circle().strokeBorder(theme.colors.border).allowsHitTesting(false))
+    .buttonStyle(IconButtonStyle())
+    .accessibilityLabel(label)
+    .help(label)
+    .background(theme.colors.popover, in: Capsule())
+    .overlay(Capsule().strokeBorder(theme.colors.border).allowsHitTesting(false))
     .themeShadow(theme.shadows.medium)
     .padding(.bottom, theme.space(3))
     .transition(.opacity)

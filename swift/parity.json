@@ -1406,7 +1406,7 @@
     ],
     "ActionCardProps": ["actions", "children", "icon", "tag", "title"],
     "ApprovalCardProps": ["agent", "decided", "gate", "input", "onDecision", "toolName"],
-    "AuthChallengeCardProps": ["gate", "onAuthenticated", "submitted", "toolName"],
+    "AuthChallengeCardProps": ["gate", "onAuthenticated", "onDecline", "submitted", "toolName"],
     "TheoremThemeProviderProps": ["children", "mode", "theme"],
     "LiveCaptionLogState": ["captions", "pastCalls"],
     "ChatViewState": [

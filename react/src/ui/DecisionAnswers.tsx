@@ -260,13 +260,14 @@ const BOX_FRAME_HEIGHT = 72;
 const CROP_HEIGHT = 168;
 
 /** An image's natural size, once the page has loaded it. */
-function useImageSize(src: string): { width: number; height: number } | null {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+function useImageSize(src: string): { width: number; height: number } | 'failed' | null {
+  const [size, setSize] = useState<{ width: number; height: number } | 'failed' | null>(null);
   useEffect(() => {
     const image = new Image();
     image.onload = () => {
       setSize({ width: image.naturalWidth, height: image.naturalHeight });
     };
+    image.onerror = () => setSize('failed');
     image.src = src;
   }, [src]);
   return size;
@@ -279,6 +280,34 @@ function themeColor(element: HTMLElement, token: string): string {
   const color = getComputedStyle(element).color;
   element.style.color = shown;
   return color;
+}
+
+/** The box in a frame that stands for its whole image. Its sides are the image's own, whichever way the page reads. */
+function BoxFrame({ box: { top, bottom, left, right } }: { box: DecisionBox }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: 'relative',
+        height: BOX_FRAME_HEIGHT,
+        borderRadius: TRACE_RADIUS,
+        border: '1px solid var(--color-border)',
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          left: `${String(left * 100)}%`,
+          top: `${String(top * 100)}%`,
+          width: `${String((right - left) * 100)}%`,
+          height: `${String((bottom - top) * 100)}%`,
+          borderRadius: 2,
+          background: answerFill(true),
+          transition: `all ${EASE}`,
+        }}
+      />
+    </div>
+  );
 }
 
 /** The part of the image the box covers, cut out at its own proportions. It opens the whole image with the box outlined. */
@@ -298,7 +327,8 @@ function BoxCrop({
   const viewer = useMediaViewer([
     { type: 'image', src: marked ?? src, alt: t('@theorem.decision.box_marked'), caption },
   ]);
-  if (!size) return null;
+  if (size === null) return null;
+  if (size === 'failed') return <BoxFrame box={box} />;
   const crop = cropOf(box);
   const ratio = (size.width * (box.right - box.left)) / (size.height * (box.bottom - box.top));
   const open = t('@theorem.decision.open_box');
@@ -370,6 +400,7 @@ function BoxAnswer({
   const source = asked && boxSource(asked.images, asked.state, image);
   const n = useNumbers();
   const { top, bottom, left, right } = answer.box;
+  const hasArea = right > left && bottom > top;
   const edges = t('@theorem.decision.box_edges', {
     left: n.percent.format(left),
     top: n.percent.format(top),
@@ -384,31 +415,10 @@ function BoxAnswer({
       value={edges}
       note={t('@theorem.decision.confidence', { percent: n.percent.format(answer.confidence) })}
     >
-      {source ? (
+      {source && hasArea ? (
         <BoxCrop source={source} box={answer.box} caption={`${title}: ${edges}`} />
       ) : (
-        <div
-          aria-hidden
-          style={{
-            position: 'relative',
-            height: BOX_FRAME_HEIGHT,
-            borderRadius: TRACE_RADIUS,
-            border: '1px solid var(--color-border)',
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              insetInlineStart: `${String(left * 100)}%`,
-              insetBlockStart: `${String(top * 100)}%`,
-              width: `${String((right - left) * 100)}%`,
-              height: `${String((bottom - top) * 100)}%`,
-              borderRadius: 2,
-              background: answerFill(true),
-              transition: `all ${EASE}`,
-            }}
-          />
-        </div>
+        <BoxFrame box={answer.box} />
       )}
     </ChartCard>
   );

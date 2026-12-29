@@ -173,6 +173,7 @@ export function EmbeddingQuery({
       hasFields={form.fields !== null}
       onView={form.setView}
       onRun={run}
+      onStop={isRunning ? onStop : undefined}
     >
       {form.shown === 'fields' && form.fields !== null ? (
         <QueryFields fields={form.fields} rules={rules} onChange={form.setFields} />

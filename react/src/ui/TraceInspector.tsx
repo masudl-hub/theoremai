@@ -126,6 +126,8 @@ function SectionTitle({ title, children }: { title: string; children?: ReactNode
 /** The turn open, or none for the whole conversation; a trace of one turn opens it. */
 function useOpenTurn(count: number) {
   const [picked, setPicked] = useState<number | null>(null);
+  // why: A trace's only turn is open; the turn after it must not close it under the reader.
+  if (count === 1 && picked === null) setPicked(0);
   const index = count === 1 ? 0 : picked !== null && picked < count ? picked : null;
   return { index, pick: setPicked };
 }
@@ -297,6 +299,9 @@ function TurnOverview({
           resultCount={matches?.size}
           size="sm"
         />
+        {matches?.size === 0 ? (
+          <Text color="secondary">{t('@theorem.panel.trace.no_match')}</Text>
+        ) : null}
         <TraceWaterfall
           key={root.id}
           root={root}

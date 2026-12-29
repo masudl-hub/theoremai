@@ -65,7 +65,7 @@ public struct TheoremChat<EmptyState: View>: View {
         message: words(.chatLiveUnsupportedDescription))
     case .error:
       PaneFailure(title: chat.state.describeFailure?.error ?? "")
-    default: PaneLoading(label: words(.chatLoading))
+    case .loading, .unknown: PaneLoading(label: words(.chatLoading))
     }
   }
 }

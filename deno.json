@@ -109,6 +109,7 @@
     "swift-theme": "deno run --allow-read --allow-write scripts/gen-swift-theme.ts",
     "swift:build": "deno run -A scripts/swift-bundle.ts",
     "swift:core": "deno run -A scripts/swift-core.ts",
+    "swift-screens": "deno run --allow-read --allow-write --allow-env --allow-sys --allow-run scripts/swift-screens.ts",
     "swift-parity": "deno run --allow-read --allow-env --allow-sys scripts/swift-parity.ts",
     "verify:publish": "deno run --allow-read scripts/verify-publish-bundle.ts",
     "lint": "node --run lint",

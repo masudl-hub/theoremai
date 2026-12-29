@@ -36,7 +36,8 @@ struct TracePane<End: View>: View {
   var body: some View {
     if let reading = model.reading, !reading.turns.isEmpty {
       PaneLayout(
-        isWide: isWide, label: words(.panelTraceName), detailLabel: words(.panelTraceDetails),
+        isWide: isWide, label: words(.panelTraceName), 
+        detailLabel: model.openSpan?.mark.label ?? words(.panelTraceDetails),
         hasDetail: model.openSpan != nil
       ) {
         if let turn = model.turn {

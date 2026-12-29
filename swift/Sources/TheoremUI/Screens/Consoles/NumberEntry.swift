@@ -38,8 +38,7 @@ struct NumberReader {
 
   /// A number as it is first shown for editing: whole, and without grouping.
   func text(_ number: Double) -> String {
-    number.formatted(
-      .number.grouping(.never).precision(.fractionLength(0...15)).locale(locale))
+    Formats.typed(number, locale: locale)
   }
 
   private func isGrouped(_ text: String, by separator: String) -> Bool {
@@ -47,6 +46,28 @@ struct NumberReader {
     let groups = text.trimmingPrefix("-").components(separatedBy: separator)
     return groups.count > 1 && (1...3).contains(groups[0].count)
       && groups.dropFirst().allSatisfy { $0.count == 3 }
+  }
+}
+
+/// The numbers a field takes.
+struct NumberRange: Equatable {
+  var isInteger = false
+  var minimum: Double?
+  var maximum: Double?
+
+  /// The number itself, or nil where the field takes no such number.
+  func accepted(_ number: Double?) -> Double? {
+    number.flatMap { nearest(to: $0) == $0 ? $0 : nil }
+  }
+
+  /// The number, moved to the nearest end when it lies outside. Nil for a fraction where only whole
+  /// numbers go, and where no number fits.
+  func nearest(to number: Double) -> Double? {
+    if isInteger, number != number.rounded() { return nil }
+    let low = isInteger ? minimum?.rounded(.up) : minimum
+    let high = isInteger ? maximum?.rounded(.down) : maximum
+    if let low, let high, low > high { return nil }
+    return min(max(number, low ?? number), high ?? number)
   }
 }
 
@@ -122,7 +143,9 @@ struct EntryField: View {
   }
 }
 
-/// A field for a number. What is typed stays as it was typed.
+/// A field for a number. What is typed stays as it was typed until the person leaves the field. A
+/// number outside the range counts as the nearest end of it from the start, since a button can use
+/// it while the field is still open.
 struct NumberEntry: View {
   let label: String
   @Binding var number: Double?
@@ -132,23 +155,36 @@ struct NumberEntry: View {
   var placeholder = ""
   var suffix: String?
   var hint = ""
+  /// The number that an empty field goes back to.
+  var whenEmpty: Double?
   @State private var typed: String?
+  /// The number that `typed` gave. Another one from outside replaces the text.
+  @State private var given: Double?
+  @FocusState private var isTyping: Bool
 
   var body: some View {
     let reader = NumberReader(locale: Formats.locale)
+    let range = NumberRange(isInteger: isInteger, minimum: minimum, maximum: maximum)
     let shown = text(reader)
     EntryField(
       label: label,
       text: Binding {
         shown
       } set: { next in
+        guard next != shown else { return }
         typed = next
-        number = accepted(reader.number(next))
+        given =
+          next.allSatisfy(\.isWhitespace)
+          ? nil : reader.number(next).flatMap(range.nearest) ?? number
+        if given != number { number = given }
       },
       placeholder: placeholder,
-      isInvalid: !shown.isEmpty && accepted(reader.number(shown)) == nil,
+      isInvalid: !shown.isEmpty && range.accepted(reader.number(shown)) == nil,
       suffix: suffix, hint: hint
     )
+    .focused($isTyping)
+    .onSubmit(settle)
+    .onChange(of: isTyping) { if !isTyping { settle() } }
     .autocorrectionDisabled()
     #if os(iOS)
       .keyboardType(keyboard)
@@ -157,16 +193,14 @@ struct NumberEntry: View {
 
   // why: The typed text holds while it means the number outside, so "1." and "1,50" can be typed.
   private func text(_ reader: NumberReader) -> String {
-    if let typed, accepted(reader.number(typed)) == number { return typed }
+    if let typed, given == number { return typed }
     return number.map(reader.text) ?? ""
   }
 
-  private func accepted(_ number: Double?) -> Double? {
-    guard let number else { return nil }
-    if isInteger, number != number.rounded() { return nil }
-    if let minimum, number < minimum { return nil }
-    if let maximum, number > maximum { return nil }
-    return number
+  /// Shows the number that counts in place of what was typed.
+  private func settle() {
+    typed = nil
+    if number == nil, let whenEmpty { number = whenEmpty }
   }
 
   #if os(iOS)

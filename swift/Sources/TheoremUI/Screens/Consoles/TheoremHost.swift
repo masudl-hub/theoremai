@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import Theorem
 import TheoremWire
@@ -15,24 +16,28 @@ import TheoremWire
 public struct TheoremHost: View {
   private let host: HostController
   private let media: ToolMediaAddresses?
+  private let hasColumns: Bool
   private let isTraceOpen: Binding<Bool>?
   @Environment(\.theoremTheme) private var theme
 
   /// - Parameters:
   ///   - media: gives the address of a file that a tool returned as a reference. Without it the
   ///     reference shows as a named file.
+  ///   - hasColumns: puts the request beside what comes back, where both fit.
   ///   - isTraceOpen: whether the trace is open, for an app with a control of its own.
   public init(
-    _ host: HostController, media: ToolMediaAddresses? = nil, isTraceOpen: Binding<Bool>? = nil
+    _ host: HostController, media: ToolMediaAddresses? = nil, hasColumns: Bool = false,
+    isTraceOpen: Binding<Bool>? = nil
   ) {
     self.host = host
     self.media = media
+    self.hasColumns = hasColumns
     self.isTraceOpen = isTraceOpen
   }
 
   public var body: some View {
     Described(iface: host.state.iface, failure: host.state.describeFailure) { iface in
-      HostConsoleView(host: host, iface: iface)
+      HostConsoleView(host: host, iface: iface, hasColumns: hasColumns)
         .id(ObjectIdentifier(host))
         .theoremTrace(
           [host.traces], isRecorded: iface.observability?.record == true, isOpen: isTraceOpen,
@@ -50,14 +55,16 @@ private let mostEarlier = 8
 private struct HostConsoleView: View {
   let host: HostController
   let iface: Client.HostInterface
+  let hasColumns: Bool
   @State private var picked: String?
   @State private var drafts: [String: String] = [:]
   @State private var shownId: String?
   @State private var form = RequestForm.fields
 
-  init(host: HostController, iface: Client.HostInterface) {
+  init(host: HostController, iface: Client.HostInterface, hasColumns: Bool) {
     self.host = host
     self.iface = iface
+    self.hasColumns = hasColumns
     _picked = State(initialValue: iface.tools.first?.name)
   }
 
@@ -68,6 +75,7 @@ private struct HostConsoleView: View {
     let earlier = (desk?.earlier ?? []).prefix(mostEarlier).compactMap { calls[$0.id] }
     ConsolePage(
       requestLabel: words(.hostRequest), hasResponse: shown != nil || !earlier.isEmpty,
+      hasColumns: hasColumns,
       request: {
         if let desk, let tool = desk.tool {
           request(tool, text: desk.text, shown: shown)
@@ -146,12 +154,12 @@ private struct HostConsoleView: View {
     }
   }
 
+  /// Nil where there is no keyboard to press it on.
   private var shortcut: String? {
-    #if os(macOS)
-      words(.hostShortcut)
-    #else
-      nil
+    #if os(iOS)
+      guard GCKeyboard.coalesced != nil else { return nil }
     #endif
+    return words(.hostShortcut)
   }
 
   private func run(_ tool: Client.HostToolView, _ input: JSONObject) {
@@ -374,8 +382,7 @@ private struct EarlierCall: View {
 
   var body: some View {
     let (status, color) = standing
-    let time = Date(timeIntervalSince1970: call.startedAt / 1_000)
-      .formatted(.dateTime.hour().minute().second().locale(Formats.locale))
+    let time = Formats.time(Date(timeIntervalSince1970: call.startedAt / 1_000))
     Button(action: onPick) {
       HStack(spacing: theme.space(2)) {
         CallDot(color: color, isPulsing: call.isRunning)

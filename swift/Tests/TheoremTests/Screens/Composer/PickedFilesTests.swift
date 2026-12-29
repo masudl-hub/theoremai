@@ -33,4 +33,15 @@ import Theorem
     #expect(picked.files.isEmpty)
     #expect(picked.unread == ["photo"])
   }
+
+  @Test @MainActor func filesThatAreNotTakenAreNamed() {
+    let files = [("a.png", "image/png"), ("b.pdf", "application/pdf"), ("c.png", "image/png")].map {
+      ClientFile(data: Data(), name: $0.0, type: $0.1)
+    }
+    let kinds = FileKinds(accept: ["image/*"])
+    let taken = PickedFiles(files: files).taken(kinds, most: 1)
+    #expect(taken.files.map(\.name) == ["a.png"])
+    #expect(taken.refusals.count == 2 && taken.trouble?.contains("b.pdf") == true)
+    #expect(PickedFiles(files: [files[0]]).taken(kinds, most: 1).trouble == nil)
+  }
 }

@@ -46,6 +46,14 @@ const COLORS: Record<string, string> = {
   borderControl: 'border-control',
   skeleton: 'skeleton',
   track: 'track',
+  tagRed: 'background-red',
+  tagRedText: 'text-red',
+  tagOrange: 'background-orange',
+  tagOrangeText: 'text-orange',
+  tagYellow: 'background-yellow',
+  tagYellowText: 'text-yellow',
+  tagBlue: 'background-blue',
+  tagBlueText: 'text-blue',
 };
 /** Colours with no web token of their own, and why. */
 const OWN_COLORS: Record<string, string> = {

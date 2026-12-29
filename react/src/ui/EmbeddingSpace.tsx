@@ -1,4 +1,5 @@
 import { Text } from '@astryxdesign/core/Text';
+import { useTheme } from '@astryxdesign/core/theme';
 import type { EmbeddingSpace, QueryMatch, SpacePoint } from '@theoremjs/web/client';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { createSpaceRenderer, type SpaceRenderer } from './embedding-space-gl.ts';
@@ -66,6 +67,11 @@ function SpaceCanvas({
       rendererRef.current = null;
     };
   }, []);
+
+  const { mode } = useTheme();
+  useEffect(() => {
+    rendererRef.current?.setGround(mode);
+  }, [mode]);
 
   useEffect(() => {
     rendererRef.current?.setSpace(space);

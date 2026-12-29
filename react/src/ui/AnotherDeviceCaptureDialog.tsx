@@ -12,6 +12,7 @@ import {
   type AnotherDeviceCaptureView,
   startAnotherDeviceCapture,
 } from '../client/another-device-capture.ts';
+import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { anotherDeviceStatusWords } from './another-device-status.ts';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -326,7 +327,9 @@ export function AnotherDeviceCaptureDialog({
 }: AnotherDeviceCaptureDialogProps) {
   const t = useLabels();
   const view = capture.view ?? { phase: 'starting' };
-  const words = anotherDeviceStatusWords(t, view, Date.now());
+  // why: The time the code still lasts goes down while the dialog shows it.
+  const now = useSecondTicker(isOpen && (view.phase === 'showing' || view.phase === 'refused'));
+  const words = anotherDeviceStatusWords(t, view, now);
   const close = () => {
     if (!isAnotherDeviceConnected(capture.view)) capture.stop();
     onClose();
@@ -350,7 +353,7 @@ export function AnotherDeviceCaptureDialog({
         {/* why: The words keep room for their longest phase, two lines and one under, so a phase
             that wraps differently leaves the dialog's height alone. */}
         <VStack gap={1} hAlign="center">
-          <Text justify="center" style={WORDS_ROOM.line}>
+          <Text justify="center" style={WORDS_ROOM.line} aria-live="polite">
             {words.line}
           </Text>
           <Text justify="center" color="secondary" size="sm" style={WORDS_ROOM.under}>

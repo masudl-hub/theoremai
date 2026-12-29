@@ -517,6 +517,7 @@ export function EmbeddingDocuments({
       hasFields
       onView={form.setView}
       onRun={onRun}
+      onStop={isRunning ? onStop : undefined}
     >
       {form.view === 'fields' ? (
         <DocumentFields form={form} rules={rules} />

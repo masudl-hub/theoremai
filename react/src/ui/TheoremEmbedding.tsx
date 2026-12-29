@@ -1,5 +1,5 @@
 import { VStack } from '@astryxdesign/core/VStack';
-import type { EmbeddingInput } from '@theoremjs/agents';
+import type { EmbeddingInput, EmbeddingPart } from '@theoremjs/agents';
 import {
   createEmbeddingTransport,
   type EmbeddingInterface,
@@ -50,9 +50,25 @@ type BodyProps = Omit<
   search: ReturnType<typeof useTheoremEmbedding>;
 };
 
-/** The same documents: the same texts, and the very same files. */
+function samePart(a: EmbeddingPart, b: EmbeddingPart | undefined): boolean {
+  if (a.type === 'text') return b?.type === 'text' && a.text === b.text;
+  if (b === undefined || b.type === 'text' || a.mimeType !== b.mimeType) return false;
+  return a.type === 'media'
+    ? b.type === 'media' && a.data === b.data
+    : b.type === 'media-ref' && a.uri === b.uri;
+}
+
+function sameInput(a: EmbeddingInput, b: EmbeddingInput | undefined): boolean {
+  if (typeof a === 'string' || typeof b === 'string' || b === undefined) return a === b;
+  return (
+    a === b ||
+    (a.parts.length === b.parts.length && a.parts.every((part, at) => samePart(part, b.parts[at])))
+  );
+}
+
+/** The same documents: the same texts and the same files, in the same order. */
 function sameInputs(a: readonly EmbeddingInput[], b: readonly EmbeddingInput[]): boolean {
-  return a.length === b.length && a.every((input, at) => input === b[at]);
+  return a.length === b.length && a.every((input, at) => sameInput(input, b[at]));
 }
 
 /** Where the documents stand for the last query: embedded, changed since, or embedded by another model. */

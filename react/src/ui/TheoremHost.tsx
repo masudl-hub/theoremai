@@ -381,6 +381,7 @@ function ToolRequest({
       hasFields={fieldsInput !== undefined}
       onView={onView}
       onRun={onRun}
+      onStop={shown?.isRunning ? () => onStop(shown.id) : undefined}
     >
       <VStack gap={2}>
         <Selector

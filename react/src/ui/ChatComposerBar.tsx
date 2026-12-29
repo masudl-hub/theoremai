@@ -1528,8 +1528,8 @@ function RowComposerBar({
           />
         )
       }
-      status={card ? card.status : parts.status}
-      dismissStatus={card ? undefined : parts.dismissStatus}
+      status={card?.status ?? parts.status}
+      dismissStatus={card?.status ? undefined : parts.dismissStatus}
       renderStatus={props.renderStatus}
     />
   );
@@ -1546,8 +1546,9 @@ function StackedComposerBar({
   card: AskCard;
 }) {
   const isStopShown = parts.primary === 'stop';
-  const status = card ? card.status : parts.status;
-  const hostStatus = status && props.renderStatus?.(status, card ? undefined : parts.dismissStatus);
+  const status = card?.status ?? parts.status;
+  const hostStatus =
+    status && props.renderStatus?.(status, card?.status ? undefined : parts.dismissStatus);
   const composer = (
     <ChatComposer
       // why: No keyboard focus ring on the composer (product choice): zero Astryx's

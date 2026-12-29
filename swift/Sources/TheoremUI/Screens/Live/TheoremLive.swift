@@ -97,7 +97,7 @@ public struct TheoremLive: View {
           name: words(.panelCaptionsName), show: words(.panelCaptionsShow),
           hide: words(.panelCaptionsHide), resize: words(.panelCaptionsResize))
       ) {
-        stage(showsCamera: !isWide, captions: isOpen)
+        stage(showsCamera: !isWide || !isOpen.wrappedValue, captions: isOpen)
           .overlay { if isWide || !isOpen.wrappedValue { gate } }
       } panel: {
         slots.captions.fill(call) {

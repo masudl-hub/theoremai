@@ -61,7 +61,7 @@ extension Client.SchemaField {
     case .number, .switch, .date: true
     case .choice(let choice): choice.isMenu || choice.options.joined().count <= 18
     case .text(let text): !text.isLong
-    default: false
+    case .range, .choices, .words, .rows, .group, .branches, .json, .unknown: false
     }
   }
 
@@ -123,7 +123,7 @@ private struct SchemaInput: View {
           label: field.label, branches: choice.branches, isMenu: choice.isMenu, value: value,
           onChange: onChange)
       }
-    default:
+    case .choice, .range, .number, .switch, .date, .text, .choices, .words, .json, .unknown:
       VStack(alignment: .leading, spacing: theme.space(1)) {
         input
         if let detail = field.description, !detail.isEmpty { FieldDetail(text: detail) }
@@ -205,7 +205,7 @@ private struct SchemaInput: View {
           onChange(.array(next.map { Self.entry($0, areNumbers: held.first?.number != nil) }))
         }
       }
-    default:
+    case .rows, .group, .branches, .json, .unknown:
       JsonInput(field: field, value: value, onChange: onChange)
     }
   }
@@ -216,7 +216,9 @@ private struct SchemaInput: View {
 
   /// A list of numbers stays one.
   private static func entry(_ word: String, areNumbers: Bool) -> JSONValue {
-    guard areNumbers, let number = Double(word) ?? NumberReader(locale: Formats.locale).number(word)
+    guard areNumbers,
+      let number = Double(word).flatMap({ $0.isFinite ? $0 : nil })
+        ?? NumberReader(locale: Formats.locale).number(word)
     else { return .string(word) }
     return JSONValue(number: number)
   }
@@ -328,10 +330,7 @@ private struct DateInput: View {
     return date
   }
 
-  static func text(_ date: Date) -> String {
-    let parts = calendar.dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-  }
+  static func text(_ date: Date) -> String { Formats.wire(date, in: calendar) }
 }
 
 private struct TextKeyboard: ViewModifier {
@@ -435,10 +434,14 @@ private struct BranchFields: View {
   let isMenu: Bool
   let value: JSONValue?
   let onChange: (JSONValue?) -> Void
+  /// The shape whose only field the person emptied. An empty object cannot say which it is in.
+  @State private var emptied: String?
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let chosen = shared(nil) { try Client.chosenBranch(branches, value: value ?? .null) }
+    let chosen =
+      shared(nil) { try Client.chosenBranch(branches, value: value ?? .null) }
+      ?? (value == .object([:]) ? branches.first { $0.label == emptied } : nil)
     VStack(alignment: .leading, spacing: theme.space(3)) {
       ChoiceInput(
         label: label, options: branches.map(\.label), isMenu: isMenu, picked: chosen?.label
@@ -449,7 +452,11 @@ private struct BranchFields: View {
         onChange(.object(shared([:]) { try Client.branchSample(next) }))
       }
       if let chosen {
-        BranchBody(branch: chosen, value: value, onChange: onChange).id(chosen.label)
+        BranchBody(branch: chosen, value: value) { next in
+          emptied = chosen.label
+          onChange(next)
+        }
+        .id(chosen.label)
       }
     }
   }
@@ -473,7 +480,10 @@ private struct BranchBody: View {
           edit(.object($0))
         }
       } else {
-        SchemaFieldView(field: field, value: current) { edit($0 ?? .null) }
+        SchemaFieldView(field: field, value: current) { next in
+          // why: A null would be sent as an answer. A field that is left out was not given.
+          if let next { edit(next) } else { onChange(.object([:])) }
+        }
       }
     }
   }

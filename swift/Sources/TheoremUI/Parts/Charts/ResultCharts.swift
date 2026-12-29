@@ -151,10 +151,7 @@ public struct TimeChart: View {
   }
 
   private func rule(at date: Date) -> some ChartContent {
-    let readings = series.compactMap { one -> (ChartSeries, ChartSeries.Point)? in
-      one.nearest(to: date).map { (one, $0) }
-    }
-    let at = readings.first?.1.date ?? date
+    let (at, readings) = series.readings(nearest: date)
     return RuleMark(x: .value(title, at))
       .lineStyle(StrokeStyle(lineWidth: 1))
       .foregroundStyle(theme.colors.borderStrong)
@@ -179,10 +176,16 @@ public struct TimeChart: View {
   }
 }
 
-extension ChartSeries {
-  func nearest(to date: Date) -> Point? {
-    points.filter { $0.value?.isFinite == true }
-      .min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+extension [ChartSeries] {
+  /// The nearest time that has a reading, and what each line read at that time.
+  func readings(nearest date: Date) -> (Date, [(ChartSeries, ChartSeries.Point)]) {
+    let known = flatMap { one in
+      one.points.filter { $0.value?.isFinite == true }.map { (one, $0) }
+    }
+    let at = known.map(\.1.date).min {
+      abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date))
+    }
+    return (at ?? date, known.filter { $0.1.date == at })
   }
 }
 

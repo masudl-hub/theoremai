@@ -21,6 +21,7 @@ import {
   type AskAnswer,
   type AskAnswerOf,
   type AskDates,
+  type AskIssue,
   type AskOption,
   type AskQuestion,
   type AskQuestionKind,
@@ -61,6 +62,7 @@ import {
 } from 'react';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
+import { videoPoster } from './video-poster.ts';
 
 /** The parts of the question card a host can style, each by its Astryx component's `xstyle`. */
 export type AskPart =
@@ -155,8 +157,11 @@ export type AskComposerOptions = {
 export type ComposerAsk = AskComposerOptions & {
   /** The card the conversation waits on: `chat.asked`. */
   asked: AwaitingToolContext;
-  /** Sends the person's response, their answers or that they skipped, with the files its uploads name. */
-  onAnswer: (sent: AskSend) => void;
+  /**
+   * Sends the person's response, their answers or that they skipped, with the files its uploads
+   * name. Give back the issues when it was refused: the card goes to the first question they name.
+   */
+  onAnswer: ((sent: AskSend) => void) | ((sent: AskSend) => Promise<readonly AskIssue[]>);
 };
 
 /** A choice's number, in the plain filled square a single choice's rows carry: its digit key. */
@@ -375,8 +380,11 @@ function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select
 /** A select that takes `multiple`: check rows, each toggled by its digit key. */
 function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select'>) {
   const picked = answer?.mode === 'answered' ? answer.value : [];
+  // why: The answer reads in the card's order, whichever option the person picked first.
   const toggle = (id: string) => {
-    const value = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
+    const value = question.options
+      .map((option) => option.id)
+      .filter((option) => picked.includes(option) !== (option === id));
     onAnswer(
       value.length ? { questionId: question.id, kind: 'select', mode: 'answered', value } : null,
     );
@@ -425,6 +433,10 @@ function WordsField({ question, answer, onAnswer, invalid }: AskFieldProps<'text
 function ScaleField({ question, answer, onAnswer, xstyle }: AskFieldProps<'scale'>) {
   const value = answer?.mode === 'answered' ? answer.value : undefined;
   const stops = Array.from({ length: ASK_SCALE_STOPS }, (_, at) => at + 1);
+  const ends = new Map([
+    [1, question.minLabel],
+    [ASK_SCALE_STOPS, question.maxLabel],
+  ]);
   return (
     <VStack gap={2} xstyle={xstyle.field}>
       <HStack justify="between" gap={4}>
@@ -439,14 +451,17 @@ function ScaleField({ question, answer, onAnswer, xstyle }: AskFieldProps<'scale
         {stops.map((stop) => (
           <Button
             key={stop}
-            label={String(stop)}
+            label={[stop, ends.get(stop)].filter(Boolean).join(', ')}
+            aria-pressed={stop === value}
             variant={stop === value ? 'primary' : 'secondary'}
             width="100%"
             onClick={() =>
               onAnswer({ questionId: question.id, kind: 'scale', mode: 'answered', value: stop })
             }
             xstyle={xstyle.option}
-          />
+          >
+            {String(stop)}
+          </Button>
         ))}
       </Grid>
     </VStack>
@@ -771,17 +786,25 @@ function ConstraintField({ question, answer, onAnswer, xstyle }: AskFieldProps<'
   );
 }
 
-/** A preview of each picked file that is a photo, made once per file and let go with it. */
-function usePhotoPreviews(files: readonly File[]): ReadonlyMap<File, string> {
+/** A preview of each picked photo, and of each video by its first frame, made once per file and let go with it. */
+function useFilePreviews(files: readonly File[]): ReadonlyMap<File, string> {
   const [previews, setPreviews] = useState<ReadonlyMap<File, string>>(new Map());
   useEffect(() => {
-    const made = new Map(
-      files.flatMap((file) =>
-        file.type.startsWith('image/') ? [[file, URL.createObjectURL(file)] as const] : [],
-      ),
-    );
-    setPreviews(made);
+    const made = new Map<File, string>();
+    let isOver = false;
+    for (const file of files) {
+      if (file.type.startsWith('image/')) made.set(file, URL.createObjectURL(file));
+      if (!file.type.startsWith('video/')) continue;
+      void videoPoster(file).then((poster) => {
+        if (poster === null) return;
+        if (isOver) return URL.revokeObjectURL(poster);
+        made.set(file, poster);
+        setPreviews(new Map(made));
+      });
+    }
+    setPreviews(new Map(made));
     return () => {
+      isOver = true;
       for (const url of made.values()) URL.revokeObjectURL(url);
     };
   }, [files]);
@@ -799,7 +822,7 @@ function MediaField({
   xstyle,
 }: AskFieldProps<'media_upload'>) {
   const t = useLabels();
-  const previews = usePhotoPreviews(files);
+  const previews = useFilePreviews(files);
   const places = question.slots ?? [{ id: '', label: question.label }];
   const uploads = answer?.mode === 'answered' ? answer.value : [];
   const canAdd = accept.length > 0;
@@ -898,6 +921,10 @@ function QuestionField(props: AskFieldProps & { fields: AskFields | undefined })
 /** The card's draft, and the questions the person tried to leave unanswered, for one card. */
 type AskCardState = { callId: string; draft: AskDraft; invalid: ReadonlySet<string> };
 
+function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  return new Set([...ids].filter((one) => one !== id));
+}
+
 function askCardStart(ask: ComposerAsk): AskCardState {
   return {
     callId: ask.asked.callId,
@@ -993,8 +1020,19 @@ function askCardParts({
   const answerWith = (next: AskAnswer | null) =>
     update((now) => ({
       draft: next ? askDraftAnswer(now.draft, next) : askDraftClear(now.draft, question.id),
-      invalid: new Set([...now.invalid].filter((id) => id !== question.id)),
+      invalid: without(now.invalid, question.id),
     }));
+  /** Goes to the first question with an issue, and marks each; `false` when no question has one. */
+  const showIssues = (issues: readonly AskIssue[]): boolean => {
+    const wrong = new Set(issues.flatMap((issue) => issue.questionId ?? []));
+    const first = asked.card.questions.findIndex((q) => wrong.has(q.id));
+    if (first < 0) return false;
+    update((now) => ({ draft: askDraftGo(asked, now.draft, first), invalid: wrong }));
+    return true;
+  };
+  const send = async (sent: AskSend) => {
+    showIssues((await onAnswer(sent)) ?? []);
+  };
   const onPrimary = () => {
     if (action === 'agent_decides')
       return update((now) => ({ draft: askDraftDecide(asked, now.draft) }));
@@ -1004,10 +1042,7 @@ function askCardParts({
       }
       return update((now) => ({ draft: askDraftGo(asked, now.draft, now.draft.step + 1) }));
     }
-    const wrong = askDraftIssues(asked, draft).flatMap((issue) => issue.questionId ?? []);
-    if (wrong.length === 0) return onAnswer(askDraftSend(asked, draft));
-    const first = asked.card.questions.findIndex((q) => wrong.includes(q.id));
-    update((now) => ({ draft: askDraftGo(asked, now.draft, first), invalid: new Set(wrong) }));
+    if (!showIssues(askDraftIssues(asked, draft))) void send(askDraftSend(asked, draft));
   };
   const slot: AskSlotProps = {
     asked,
@@ -1018,7 +1053,7 @@ function askCardParts({
     ownWords: askOwnWords(answer),
     ownWordsLabel: ask.somethingElseLabel ?? false,
     onOwnWords: (text) => answerWith(askWithOwnWords(question, answer, text)),
-    onSkip: () => onAnswer(askSkipped(asked)),
+    onSkip: () => void send(askSkipped(asked)),
     onBack: () => update((now) => ({ draft: askDraftGo(asked, now.draft, now.draft.step - 1) })),
     onPrimary,
     xstyle,
@@ -1046,7 +1081,10 @@ function askCardParts({
             files={draft.files}
             onUpload={(picked, slotId) =>
               question.kind === 'media_upload' &&
-              update((now) => ({ draft: askDraftUpload(now.draft, question, picked, slotId) }))
+              update((now) => ({
+                draft: askDraftUpload(now.draft, question, picked, slotId),
+                invalid: without(now.invalid, question.id),
+              }))
             }
             accept={accept}
             xstyle={xstyle}

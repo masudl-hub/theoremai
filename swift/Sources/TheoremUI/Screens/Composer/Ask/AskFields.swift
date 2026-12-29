@@ -319,6 +319,7 @@ private struct NumberField: View {
   let question: Wire.QuestionNumber
   let field: AskField
   @State private var text: String
+  @FocusState private var isTyping: Bool
   @Environment(\.theoremTheme) private var theme
   @Environment(\.drawsStill) private var isStill
 
@@ -333,8 +334,7 @@ private struct NumberField: View {
   }
 
   private static func typed(_ value: Double) -> String {
-    value.formatted(
-      .number.grouping(.never).precision(.fractionLength(0...10)).locale(Formats.locale))
+    NumberReader(locale: Formats.locale).text(value)
   }
 
   var body: some View {
@@ -346,18 +346,18 @@ private struct NumberField: View {
     let value = Self.value(field)
     VStack(spacing: theme.space(2)) {
       HStack(spacing: theme.space(6)) {
-        StepButton(isMore: false, isOff: (value ?? start) <= question.min) { move(-1, from: start) }
+        StepButton(isMore: false, isOff: next(-1, from: start) < question.min) { move(-1, from: start) }
         figure(start).frame(width: 128)
-        StepButton(isMore: true, isOff: (value ?? start) >= question.max) { move(1, from: start) }
+        StepButton(isMore: true, isOff: next(1, from: start) > question.max) { move(1, from: start) }
       }
       AskNote(
         text: words(.askRange, ["min": .double(question.min), "max": .double(question.max)]),
-        isWrong: field.isInvalid && value != nil)
+        isWrong: field.isInvalid)
     }
     .frame(maxWidth: .infinity)
     // The answer can change from outside, as when the person writes their own words in its place.
     .onChange(of: value) { _, value in
-      if value != read(text) { text = value.map(Self.typed) ?? "" }
+      if value != counted(text) { text = value.map(Self.typed) ?? "" }
     }
   }
 
@@ -378,9 +378,14 @@ private struct NumberField: View {
           }
           .foregroundStyle(theme.colors.text)
           .modifier(NumberKeys())
-          .onSubmit(field.goOn)
+          .focused($isTyping)
+          .onSubmit {
+            settle()
+            field.goOn()
+          }
+          .onChange(of: isTyping) { if !isTyping { settle() } }
           .onChange(of: text) { _, text in
-            let value = read(text)
+            let value = counted(text)
             if value != Self.value(field) { give(value) }
           }
       }
@@ -398,23 +403,27 @@ private struct NumberField: View {
     }
   }
 
-  private func read(_ text: String) -> Double? {
-    let text = text.trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty else { return nil }
-    let style = FloatingPointFormatStyle<Double>.number.locale(Formats.locale)
-    return (try? style.parseStrategy.parse(text)) ?? Double(text)
+  /// The number that the text counts as: the nearest end where it lies outside the range.
+  private func counted(_ text: String) -> Double? {
+    NumberReader(locale: Formats.locale).number(text)
+      .flatMap(NumberRange(minimum: question.min, maximum: question.max).nearest)
   }
+
+  /// Shows the number that counts in place of what was typed.
+  private func settle() { text = Self.value(field).map(Self.typed) ?? "" }
 
   private func give(_ value: Double?) {
     field.give(value.map { .number(.init(questionId: question.id, mode: .answered, value: $0)) })
   }
 
-  private func move(_ way: Double, from start: Double) {
+  /// One step on. It can lie outside the range, where a step that is cut short would not be one.
+  private func next(_ way: Double, from start: Double) -> Double {
     let from = Self.value(field) ?? start
     // Steps of 0.1 add up to 0.30000000000000004.
-    let next = ((from + way * question.step) * 1e10).rounded() / 1e10
-    give(min(question.max, max(question.min, next)))
+    return ((from + way * question.step) * 1e10).rounded() / 1e10
   }
+
+  private func move(_ way: Double, from start: Double) { give(next(way, from: start)) }
 }
 
 private struct NumberKeys: ViewModifier {

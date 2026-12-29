@@ -111,9 +111,8 @@ struct NotSentLine: View {
         }
         .foregroundStyle(theme.colors.error)
         .frame(minHeight: 24)
-        if transcript.canRetry {
-          TranscriptLink(.transcriptRetry) { transcript.calls.actions.retry?(notice.id) }
-        }
+        TranscriptLink(.transcriptRetry) { transcript.calls.actions.retry?(notice.id) }
+          .disabled(!transcript.canRetry)
         if notice.isEditable, transcript.canEdit {
           TranscriptLink(.transcriptEdit) { transcript.calls.actions.edit?(notice.id) }
         }
@@ -160,8 +159,7 @@ struct MessageTime: View {
   var body: some View {
     let date = Date(timeIntervalSince1970: at / 1000)
     let ago = Self.words(from: date, to: now)
-    let full = date.formatted(
-      Date.FormatStyle(date: .long, time: .shortened, locale: Formats.locale))
+    let full = Formats.moment(date)
     Text(verbatim: ago).typeStyle(theme.type.supporting, tabular: true)
       .foregroundStyle(theme.colors.textSecondary)
       .lineLimit(1)
@@ -182,7 +180,7 @@ struct MessageTime: View {
   }
 
   static func words(from date: Date, to now: Date) -> String {
-    let age = now.timeIntervalSince(date)
+    let age = now.timeIntervalSince(date).rounded()
     guard age >= 60 else { return TheoremUI.words(.transcriptNow) }
     let count: (Double) -> Int = { -Int(min(age / $0, 1e6)) }
     let parts =
@@ -193,11 +191,7 @@ struct MessageTime: View {
       case ..<31_536_000: DateComponents(month: count(2_592_000))
       default: DateComponents(year: count(31_536_000))
       }
-    let writer = RelativeDateTimeFormatter()
-    writer.locale = Formats.locale
-    writer.unitsStyle = .abbreviated
-    writer.dateTimeStyle = .numeric
-    return writer.localizedString(from: parts)
+    return Formats.ago(parts)
   }
 }
 

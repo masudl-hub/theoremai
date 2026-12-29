@@ -399,8 +399,9 @@ export function TheoremChatComposer({
           ? {
               ...ask,
               asked,
-              onAnswer: ({ response, files }) => {
-                void handleAnswer(response, files);
+              onAnswer: async ({ response, files }) => {
+                const sent = await handleAnswer(response, files);
+                return sent && 'issues' in sent ? sent.issues : [];
               },
             }
           : undefined

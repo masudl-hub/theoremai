@@ -78,7 +78,7 @@ struct MenuRow: View {
       switch icons[icon] {
       case .symbol(let name): Image(systemName: name)
       case .image(let image): image
-      case .mcp, .none: EmptyView()
+      case .mcp, .spinner, .none: EmptyView()
       }
       Text(
         verbatim: [title, shortcut.flatMap(ShortcutKeys.shown)].compactMap { $0 }.joined(
@@ -164,7 +164,7 @@ struct SendMenu: View {
         isGated ? .composerMenuSendNowGatedDescription : .composerMenuSendNowDescription, .sendNow,
         keys?.send_now
       )
-    default: return nil
+    case .unknown: return nil
     }
   }
 }

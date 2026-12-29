@@ -204,7 +204,7 @@ function LiveRunnerBody({
                       {renderLiveSlot(
                         slots.captions,
                         call,
-                        <LiveCaptions call={call} video={video} />,
+                        <LiveCaptions call={call} video={video} hasCamera={captions.open} />,
                       )}
                     </SidePanel>
                   ) : undefined
@@ -217,6 +217,8 @@ function LiveRunnerBody({
                         captionsToggle={captionsToggle}
                         onMinimize={onMinimize}
                         slots={slots}
+                        video={video}
+                        hasCamera={!hasCaptions || !captions.open}
                       />
                     </VStack>
                   </LayoutContent>
@@ -282,11 +284,15 @@ function LiveStage({
   captionsToggle,
   onMinimize,
   slots,
+  video,
+  hasCamera,
 }: {
   call: LiveCall;
   captionsToggle: ReactNode;
   onMinimize: (() => void) | undefined;
   slots: LiveRunnerSlots;
+  video: LiveVideoPreviewOptions | undefined;
+  hasCamera: boolean;
 }) {
   const t = useLabels();
   const labelCase = useToolLabelCase();
@@ -308,6 +314,7 @@ function LiveStage({
           </VStack>,
         )}
         {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
+        {hasCamera ? <CallCamera call={call} video={video} /> : null}
         <StackItem size="fill">
           <VStack height="100%" vAlign="end">
             {renderLiveSlot(
@@ -498,9 +505,11 @@ function LiveCallButton({ call }: { call: LiveCall }) {
 function LiveCaptions({
   call,
   video,
+  hasCamera,
 }: {
   call: LiveCall;
   video: LiveVideoPreviewOptions | undefined;
+  hasCamera: boolean;
 }) {
   return (
     <LiveCaptionsPanel
@@ -512,15 +521,25 @@ function LiveCaptions({
       onSubmit={call.handleSendText}
       isDisabled={!call.sessionActive}
       showComposer={call.textAvailable}
-      leading={
-        call.videoPreview ? (
-          <LiveVideoPreview
-            {...video}
-            video={call.videoPreview}
-            facingMode={call.videoFacingMode}
-          />
-        ) : null
-      }
+      leading={hasCamera ? <CallCamera call={call} video={video} /> : null}
     />
   );
+}
+
+/**
+ * The person's camera while it is on: over the captions, or in the stage while they are closed.
+ *
+ * invariant: Drawn in one of the two at a time. The session has one video element, which can
+ * stand in one place.
+ */
+function CallCamera({
+  call,
+  video,
+}: {
+  call: LiveCall;
+  video: LiveVideoPreviewOptions | undefined;
+}) {
+  return call.videoPreview ? (
+    <LiveVideoPreview {...video} video={call.videoPreview} facingMode={call.videoFacingMode} />
+  ) : null;
 }

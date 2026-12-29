@@ -1,6 +1,8 @@
+import ImageIO
 import SwiftUI
 import Theorem
 import TheoremWire
+import UniformTypeIdentifiers
 
 /// A decision's answers: one card for each question, in the order that the profile asks them, and
 /// one quiet line for the model, the time, the tokens and the cost.
@@ -326,7 +328,7 @@ private struct BoxCrop: View {
       switch state {
       case .loaded(let picture):
         Button {
-          show(src)
+          show(picture)
         } label: {
           crop(picture)
         }
@@ -371,23 +373,60 @@ private struct BoxCrop: View {
     }
   }
 
-  private func show(_ src: String) {
+  private func show(_ picture: Picture) {
     guard !isMarking else { return }
     isMarking = true
-    let marks = Client.BoxMarks(
-      outline: css(theme.colors.accent), shade: css(theme.colors.overlay))
+    let image = picture.frames[0]
+    let rect = shared(nil) {
+      try Client.boxRect(box, width: Double(image.width), height: Double(image.height))
+        as Client.BoxRect?
+    }
+    let (outline, shade) = (color(theme.colors.accent), color(theme.colors.overlay))
     Task {
-      marked = try? await Client.markedBox(src, box: box, marks: marks)
+      let png = await Task.detached {
+        rect.flatMap { MarkedBox.png(image, $0, outline: outline, shade: shade) }
+      }.value
+      marked = png.map { "data:image/png;base64,\($0.base64EncodedString())" }
       isMarking = false
       open = 0
     }
   }
 
-  private func css(_ color: ThemeColor) -> String {
-    let parts = color.color(in: environment.colorScheme).resolve(in: environment)
-    let whole = [parts.red, parts.green, parts.blue].map {
-      String(Int((min(max($0, 0), 1) * 255).rounded()))
-    }
-    return "rgba(\(whole.joined(separator: ", ")), \(parts.opacity))"
+  private func color(_ color: ThemeColor) -> CGColor {
+    color.color(in: environment.colorScheme).resolve(in: environment).cgColor
+  }
+}
+
+/// The whole image with the box outlined and the rest shaded.
+enum MarkedBox {
+  /// How much of the shade's colour lies over the rest of the image.
+  private static let shadeAlpha: CGFloat = 0.45
+
+  static func png(_ image: CGImage, _ rect: Client.BoxRect, outline: CGColor, shade: CGColor)
+    -> Data?
+  {
+    let whole = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let canvas = CGContext(
+        data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    canvas.draw(image, in: whole)
+    // A canvas here counts from the bottom, and a box from the top.
+    let box = CGRect(
+      x: rect.x, y: whole.height - rect.y - rect.height, width: rect.width, height: rect.height)
+    canvas.setFillColor(shade)
+    canvas.setAlpha(shadeAlpha)
+    canvas.addRects([whole, box])
+    canvas.fillPath(using: .evenOdd)
+    canvas.setAlpha(1)
+    canvas.setStrokeColor(outline)
+    canvas.stroke(box, width: rect.line)
+    let data = NSMutableData()
+    guard let drawn = canvas.makeImage(),
+      let file = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(file, drawn, nil)
+    return CGImageDestinationFinalize(file) ? data as Data : nil
   }
 }

@@ -130,7 +130,7 @@ private struct BookView: View {
       stage.settle(0.06)
     }
     #expect(abs(view.contentView.bounds.minY - before) < 2)
-    #expect(stage.press(jump))
+    #expect(stage.press(words(.astryxChatLayoutNewMessages)))
     stage.settle(0.8)
     #expect(abs(toEnd(view)) < 2, "\(toEnd(view)) from the end")
     #expect(stage.element(jump) == nil)
@@ -141,7 +141,24 @@ private struct BookView: View {
     book.rows = said(0..<61)
     stage.settle(0.3)
     #expect(abs(view.contentView.bounds.minY - again) < 2)
+    #expect(stage.press(words(.astryxChatLayoutNewMessages)))
+    stage.settle(0.8)
+    #expect(stage.element(words(.astryxChatLayoutNewMessages)) == nil)
+    scroll(view, to: view.contentView.bounds.minY - 900, stage)
+    stage.settle(0.3)
     #expect(stage.element(jump) != nil)
+  }
+
+  @Test func newsIsSaidOnceWhenItIsWhole() {
+    let asked = Rows.asked("Hello", key: "q1")
+    let writing = [asked, Rows.replied("Hel", key: "r1", streaming: true)]
+    let whole = [asked, Rows.replied("Hello there", key: "r1")]
+    let was = TranscriptNews(writing)
+    #expect(was.said(after: TranscriptNews([asked]), in: writing) == nil)
+    #expect(TranscriptNews(whole).said(after: was, in: whole) == "Hello there")
+    #expect(TranscriptNews(whole).said(after: TranscriptNews(whole), in: whole) == nil)
+    let other = [Rows.replied("Another talk", key: "z")]
+    #expect(TranscriptNews(other).said(after: TranscriptNews(whole), in: other) == nil)
   }
 
   @Test(arguments: EarlierLine.allCases, [1, 1.9])

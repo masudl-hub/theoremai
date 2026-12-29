@@ -42,6 +42,9 @@ export function LiveToolGateDialog({ call }: { call: LiveCall }) {
             onAuthenticated={(secret) => {
               onResolve({ action: 'auth', secret });
             }}
+            onDecline={() => {
+              onResolve({ action: 'deny' });
+            }}
           />
         ) : (
           <ApprovalCard

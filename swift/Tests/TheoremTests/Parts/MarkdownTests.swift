@@ -354,6 +354,19 @@ extension MarkdownBlock {
     #expect(pages.readCount < 200 + 2 * 2_000 / CodePages.size)
   }
 
+  @Test func codeIsTitledByItsLanguage() {
+    let labels = MarkdownLabels.test.code
+    let titles = ["swift", "plaintext", "diff", "diff-tsx", ""].map { CodeName($0).title(labels) }
+    #expect(titles == ["swift", nil, "diff", "tsx diff", nil])
+    #expect(CodeName(nil).title(labels) == nil)
+  }
+
+  @Test func onlyLongCodeFolds() {
+    let lines = Array(repeating: "x", count: 9).joined(separator: "\n")
+    #expect(!CodeBlock.isLong(lines) && !CodeBlock.isLong(lines + "\n"))
+    #expect(CodeBlock.isLong(lines + "\nx") && !CodeBlock.isLong(""))
+  }
+
   @Test func readsDiffs() {
     let name = CodeName("diff-ts")
     #expect(name.isDiff && name.grammar == "ts")

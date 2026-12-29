@@ -69,6 +69,14 @@ const COLOR_TOKENS: [string, string][] = [
   ['borderControl', '--color-border-control'],
   ['skeleton', '--color-skeleton'],
   ['track', '--color-track'],
+  ['tagRed', '--color-background-red'],
+  ['tagRedText', '--color-text-red'],
+  ['tagOrange', '--color-background-orange'],
+  ['tagOrangeText', '--color-text-orange'],
+  ['tagYellow', '--color-background-yellow'],
+  ['tagYellowText', '--color-text-yellow'],
+  ['tagBlue', '--color-background-blue'],
+  ['tagBlueText', '--color-text-blue'],
 ];
 
 /** Code colours: each is `--color-syntax-<name>`. */

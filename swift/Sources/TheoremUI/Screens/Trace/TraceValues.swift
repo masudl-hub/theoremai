@@ -43,7 +43,7 @@ extension Client.TraceReadValue {
   fileprivate var hasControls: Bool {
     switch self {
     case .stored, .groups: true
-    default: false
+    case .option, .text, .time, .flag, .number, .list, .unknown: false
     }
   }
 }
@@ -58,9 +58,7 @@ private struct TraceValue: View {
       plain(option.label).help(option.doc).accessibilityHint(option.doc)
     case .text(let text): plain(text.text).textSelection(.enabled)
     case .time(let time):
-      plain(
-        Date(timeIntervalSince1970: time.ms / 1000).formatted(
-          .dateTime.year().month().day().hour().minute().second().locale(Formats.locale)))
+      plain(Formats.logged(Date(timeIntervalSince1970: time.ms / 1000)))
     case .flag(let flag): plain(words(flag.isOn ? .panelTraceYes : .panelTraceNo))
     case .number(let number): plain(written(number.value, number.unit))
     case .list(let list): plain(Formats.list(list.items)).textSelection(.enabled)
@@ -79,7 +77,7 @@ private struct TraceValue: View {
     switch unit {
     case .usd: Formats.usd(value)
     case .duration: Formats.duration(value)
-    default: Formats.number(value)
+    case .none_, .unknown: Formats.number(value)
     }
   }
 
@@ -107,7 +105,7 @@ private struct StoredText: View {
       .buttonStyle(TheoremButtonStyle(.ghost))
       .padding(.leading, -theme.space(3))
       if isShown {
-        CodeBlock(stored.code, language: stored.language.rawValue, labels: .screens, size: .small)
+        CodeBlock(stored.code, language: stored.language.rawValue, labels: .screens, size: .small, wraps: true)
       }
     }
   }

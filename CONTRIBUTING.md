@@ -51,6 +51,7 @@ The package in `swift/` runs the client code of `web/` and `react/` inside an ap
 | A schema of the wire | `deno task swift-wire` |
 | A type, a helper or a label that Swift uses | `deno task swift-client` |
 | The web theme's tokens, or the Swift theme's defaults | `deno task swift-theme` |
+| A screen in `react/src/ui/` or `swift/Sources/TheoremUI/` | `deno task swift-screens`, and see [Keep the two screens the same](#keep-the-two-screens-the-same) |
 | `swift/core/`, or client code in `web/` or `react/` | `deno task swift:build`, before the Swift tests |
 | A scenario in `tests/scenarios/` | `deno task scenarios`, then `npx biome check --write swift/scenarios` |
 
@@ -58,11 +59,28 @@ Then run the checks:
 
 - `deno task swift:core` plays each shared scenario in Apple's JavaScript engine. It takes about one minute.
 - `cd swift && swift test` runs the Swift tests, which play the same scenarios through the Swift API.
-- `tests/real-server/` has cases that the web client and the Swift package both play against one server, over real connections. `swift test` starts that server. It leaves these cases out on a Mac without Deno.
+- `tests/real-server/` has cases that the web client and the Swift package both play against one server, over real connections. `swift test` starts that server. These cases fail on a Mac without Deno.
 - `deno test -A tests/old-app/` runs the client of each wire version that is still accepted against the server as it is now. When it fails, read [Keep installed apps working](swift/old-app/README.md).
 - `deno task swift-parity` compares `swift/parity.json` with the public names of `web/client` and `react`. It prints each name that the file lacks, and each name that is gone. In the file, write what Swift has for the name, or why it has nothing.
 
-No check compares the layout of a SwiftUI screen with its React screen. If you change a React screen, change the Swift screen in the same commit.
+### Keep the two screens the same
+
+`swift/screens.json` pairs each web file that the shared core does not run with the Swift files that do its work. It also holds a digest of each file, from the last time a person compared the two sides. `deno test -A tests/scripts/swift-screens.test.ts` fails when a file on either side changes after that.
+
+1. Change the screen on both sides, in the same commit.
+2. Run `deno task swift-screens`. It prints each file to compare, and the file to compare it with.
+3. Compare them: what each one shows, when it shows it, and what each control does.
+4. Run `deno task swift-screens --read <file>` with each file that you compared.
+
+The same test also fails in these cases:
+
+- A web file is new, and `swift/screens.json` does not name it.
+- One side shows a line of text or an icon that the other side lacks.
+- A Swift `switch` over a generated type has a `default:`. A case that the web adds would not show.
+- A Swift screen sets the form of a number or a date outside `Words.swift`. [`IntlTests.swift`](swift/Tests/TheoremTests/Client/IntlTests.swift) compares the forms in that file with the browser's `Intl`, in seven languages.
+- The version of `@astryxdesign/core` changes.
+
+The test tells you that a file needs a comparison. It cannot tell you that the two screens look the same.
 
 ## Run the security scans locally
 

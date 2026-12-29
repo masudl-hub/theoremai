@@ -453,7 +453,6 @@ private struct PlayerPage: View {
     .task(id: isShown) {
       guard isShown else { return playback.pause() }
       await playback.open(item.url, mimeType: item.mimeType)
-      playback.play()
     }
     .onDisappear { playback.close() }
   }

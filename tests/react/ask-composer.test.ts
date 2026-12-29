@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from '@std/assert';
 import type { AskCard } from '../../mod.ts';
+import type { AskSend } from '../../web/src/client/ask-draft.ts';
 import { installDom, loadReact } from '../fixtures/react-page.ts';
 
 installDom();
@@ -314,6 +315,68 @@ Deno.test('several choices are checkbox rows, a picked one filled', async () => 
     ),
     ['plain', 'filled', 'plain'],
   );
+  await drawn.close();
+});
+
+Deno.test("several choices are answered in the card's order, whichever was picked first", async () => {
+  const drawn = composer('stacked');
+  const sent: AskSend[] = [];
+  const onAnswer = (send: AskSend) => {
+    sent.push(send);
+  };
+  const plants = {
+    id: 'm',
+    kind: 'select' as const,
+    multiple: true,
+    label: 'Which?',
+    options: PLANTS,
+  };
+  await drawn.render(askOf({ title: 't', questions: [plants] }, { onAnswer }));
+  for (const at of [2, 0]) await press(drawn.host, 'input[type="checkbox"]', at);
+  await press(drawn.host, '[data-ask-primary]');
+  const [answer] = sent[0]?.response.status === 'answered' ? sent[0].response.answers : [];
+  assertEquals(answer?.mode === 'answered' && answer.value, [PLANTS[0]?.id, PLANTS[2]?.id]);
+  await drawn.close();
+});
+
+Deno.test('each end of a scale says its words, and the stop picked says so', async () => {
+  const drawn = composer('stacked');
+  await drawn.render(
+    askOf(oneOf({ id: 's', kind: 'scale', label: 'How sure?', minLabel: 'Not', maxLabel: 'Very' })),
+  );
+  const stops = () => [...drawn.host.querySelectorAll('button[aria-pressed]')];
+  await act(() => (stops()[0] as HTMLElement).click());
+  assertEquals(
+    [stops()[0], stops()[1], stops().at(-1)].map(
+      (stop) => stop?.getAttribute('aria-label') ?? stop?.textContent,
+    ),
+    ['1, Not', '2', `${String(stops().length)}, Very`],
+  );
+  assertEquals(
+    stops().map((stop) => stop.getAttribute('aria-pressed')),
+    stops().map((_, at) => String(at === 0)),
+  );
+  await drawn.close();
+});
+
+Deno.test('an answer the chat refuses brings the card back to its question', async () => {
+  const drawn = composer('stacked');
+  const onAnswer = () => Promise.resolve([{ questionId: 'when', message: 'Pick a season.' }]);
+  await drawn.render(
+    askOf(CARD, {
+      onAnswer,
+      defaultDraft: {
+        step: 1,
+        answers: {
+          when: { questionId: 'when', kind: 'select', mode: 'answered', value: ['spring'] },
+          who: { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
+        },
+      },
+    }),
+  );
+  assert(drawn.host.textContent?.includes('2/2'));
+  await press(drawn.host, '[data-ask-primary]');
+  assert(drawn.host.textContent?.includes('1/2'), 'the card shows the question refused');
   await drawn.close();
 });
 

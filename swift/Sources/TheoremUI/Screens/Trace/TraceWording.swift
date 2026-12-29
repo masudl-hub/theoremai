@@ -55,7 +55,7 @@ extension Client.TraceActor {
 
 /// A short word in a colour of its own, such as how a step ended or whose message it is.
 struct WordTag: View {
-  enum Tone { case neutral, info, warning, error }
+  enum Tone { case neutral, info, warning, error, red, orange, yellow, blue }
 
   private let label: String
   private let tone: Tone
@@ -86,6 +86,10 @@ struct WordTag: View {
     case .info: theme.colors.textInfo
     case .warning: theme.colors.textWarning
     case .error: theme.colors.textError
+    case .red: theme.colors.tagRedText
+    case .orange: theme.colors.tagOrangeText
+    case .yellow: theme.colors.tagYellowText
+    case .blue: theme.colors.tagBlueText
     }
   }
 
@@ -96,6 +100,10 @@ struct WordTag: View {
     case .info: AnyShapeStyle(theme.colors.infoMuted.opacity(0.5))
     case .warning: AnyShapeStyle(theme.colors.warningMuted.opacity(0.5))
     case .error: AnyShapeStyle(theme.colors.errorMuted.opacity(0.5))
+    case .red: AnyShapeStyle(theme.colors.tagRed)
+    case .orange: AnyShapeStyle(theme.colors.tagOrange)
+    case .yellow: AnyShapeStyle(theme.colors.tagYellow)
+    case .blue: AnyShapeStyle(theme.colors.tagBlue)
     }
   }
 }

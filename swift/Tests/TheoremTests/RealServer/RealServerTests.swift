@@ -8,7 +8,7 @@ import TheoremWire
 /// case it must come to what the web client came to, at every step.
 @Suite(
   .serialized,
-  .enabled(if: RealServer.isHere, "needs Deno, and tests/real-server from the Theorem repo"))
+  .enabled(if: RealServer.isHere, "needs tests/real-server from the Theorem repo"))
 struct RealServerTests {
   @Test func theWebClientDoesWhatTheCasesSay() async throws {
     let server = try await RealServer.shared.value

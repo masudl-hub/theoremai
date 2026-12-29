@@ -45,7 +45,7 @@ struct ToolGateCard: View {
     switch answer {
     case .allow: .allow
     case .deny: .deny
-    default: nil
+    case .auth, .unknown, nil: nil
     }
   }
 }

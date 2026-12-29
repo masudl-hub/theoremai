@@ -161,7 +161,9 @@ private struct BodyBlock: View {
     case .structured(let result):
       if let value = result.value { ShapedData(value, title: "") }
     case .media(let media): MediaPart(media: media)
-    default: EmptyView()
+    case .userText, .userFile, .tool, .toolEnd, .clientRenderable, .grounding, .citation, .evidence,
+      .guardrail, .lateResults, .resumed, .error, .turnDone, .unknown:
+      EmptyView()
     }
   }
 }
@@ -230,7 +232,7 @@ private struct GeneratedGallery: View {
           PictureCard(
             item, maxWidth: Self.widest,
             placeholder: file.reference == nil
-              ? .shape(ratio: ratio ?? 1, label: words(.transcriptGeneratedImage)) : .words,
+              ? .shape(ratio: ratio ?? 1, label: words(.transcriptGeneratingImage)) : .words,
             onOpen: show)
         }
       }

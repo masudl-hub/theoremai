@@ -4,7 +4,8 @@
  *   deno task swift:build
  *
  * writes the two scripts the Swift package holds to `swift/Sources/Theorem/Core`: `shims.js`, and
- * `core.js`, which needs those functions while it loads.
+ * `core.js`, which needs those functions while it loads. With `--check` it writes nothing, and fails
+ * when either differs from what the code makes now.
  *
  * @module
  */
@@ -65,7 +66,12 @@ if (import.meta.main) {
     await Promise.all(
       Object.entries(entries).map(async ([name, entry]) => {
         const script = await bundle(at(entry), join(folder, name), true);
-        await Deno.writeTextFile(join(CORE, `${name}.js`), script);
+        const kept = join(CORE, `${name}.js`);
+        if (!Deno.args.includes('--check')) await Deno.writeTextFile(kept, script);
+        else if ((await Deno.readTextFile(kept).catch(() => '')) !== script) {
+          console.error(`${name}.js is not what the code makes now: run \`deno task swift:build\``);
+          Deno.exitCode = 1;
+        }
       }),
     );
   } finally {

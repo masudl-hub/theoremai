@@ -130,7 +130,7 @@ private let approval = ApprovalLabels(
     }
     for (name, width) in [("wide", CGFloat(1000)), ("narrow", 390)] {
       let shot = try Snapshot.draw("panels-console-\(name)", width: width) {
-        ConsoleFrame(resizeLabel: "Resize") {
+        ConsoleFrame(resizeLabel: "Resize", hasColumns: true) {
           request
         } response: {
           ResponseColumn(label: "Response", isCentered: true) { PaneState(title: "Nothing yet") }

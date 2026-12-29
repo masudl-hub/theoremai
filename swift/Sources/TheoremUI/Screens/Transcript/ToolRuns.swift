@@ -179,7 +179,7 @@ private struct ToolDetail: View {
         ShapedData(detail(of: failed.failure), title: words(.transcriptToolError))
       case .complete(let done):
         if let output = done.output { ShapedData(output, title: words(.transcriptToolOutput)) }
-      default: EmptyView()
+      case .running, .gate, .cancel, .background, .unknown, nil: EmptyView()
       }
     }
     .padding(.leading, theme.space(6))

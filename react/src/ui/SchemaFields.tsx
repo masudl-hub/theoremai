@@ -346,7 +346,8 @@ const CONTROLS: { [K in ControlKind]: (props: ControlProps<K>) => ReactNode } = 
       max={control.max}
       isIntegerOnly={control.isInteger}
       isWheelEnabled={false}
-      onChange={(next) => onChange(next ?? undefined)}
+      hasClear={!field.isRequired}
+      onChange={(next: number | null) => onChange(next ?? undefined)}
     />
   ),
   switch: ({ field, value, onChange }) => (
@@ -371,6 +372,7 @@ const CONTROLS: { [K in ControlKind]: (props: ControlProps<K>) => ReactNode } = 
   choices: ({ field, control, value, onChange }) => (
     <CheckboxList
       label={field.label}
+      isRequired={field.isRequired}
       value={
         Array.isArray(value)
           ? value.filter((entry): entry is string => typeof entry === 'string')

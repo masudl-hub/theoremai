@@ -125,11 +125,13 @@ function usePaintedWave(
       heightsRef.current = heights;
     }
     const bars = heights;
+    const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     let frame = 0;
     const tick = (time: number) => {
       const snap = snapRef.current;
       const targets = frameTargets(snap, phases, time);
-      const alpha = snap.frozen ? 0.2 : 0.14;
+      // why: Reduced motion keeps the voice visible, but its bars follow it slowly.
+      const alpha = snap.frozen ? 0.2 : calm?.matches ? 0.04 : 0.14;
       let moved = 0;
       for (let index = 0; index < count; index++) {
         const height = bars[index] + (targets[index] - bars[index]) * alpha;

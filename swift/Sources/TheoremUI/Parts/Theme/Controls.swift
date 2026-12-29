@@ -120,7 +120,7 @@ struct IconButtonStyle: ButtonStyle {
       .foregroundStyle(theme.colors.iconSecondary)
       .frame(minWidth: side, minHeight: side)
       .background(
-        configuration.isPressed ? theme.colors.pressed : ThemeColor(.clear), in: Circle()
+        configuration.isPressed ? theme.colors.pressed : ThemeColor(.clear), in: Capsule()
       )
       .touchTarget(side)
   }
@@ -157,7 +157,7 @@ extension View {
   #endif
 }
 
-/// Copies `text`, then shows for two seconds that it did.
+/// Copies `text`, then shows for a second and a half that it did.
 public struct CopyButton: View {
   private let text: String
   private let label: String
@@ -182,7 +182,7 @@ public struct CopyButton: View {
     }
     .task(id: copies) {
       guard isCopied else { return }
-      try? await Task.sleep(for: .seconds(2))
+      try? await Task.sleep(for: .milliseconds(1500))
       if !Task.isCancelled { isCopied = false }
     }
   }

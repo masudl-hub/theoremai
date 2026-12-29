@@ -2,12 +2,21 @@ import SwiftUI
 import Theorem
 import TheoremWire
 
+/// The cards of the console that run something.
+enum EmbeddingCard { case documents, query }
+
+extension FocusedValues {
+  /// The card that what is typed goes to.
+  @Entry var embeddingCard: EmbeddingCard?
+}
+
 /// The documents of the console, as text and files or as JSON, and a button that embeds them.
 struct EmbeddingDocumentsCard: View {
   let form: EmbeddingDocumentsForm
   let isRunning: Bool
   let onRun: () -> Void
   let onStop: () -> Void
+  @FocusedValue(\.embeddingCard) private var focused
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
@@ -36,8 +45,10 @@ struct EmbeddingDocumentsCard: View {
       RunBar(
         note: form.note, isReady: form.isReady, isRunning: isRunning,
         runLabel: words(.embeddingIndex), runningLabel: words(.embeddingIndexing),
-        stopLabel: words(.embeddingStop), onRun: onRun, onStop: onStop)
+        stopLabel: words(.embeddingStop), hasShortcuts: focused != .query, onRun: onRun,
+        onStop: onStop)
     }
+    .focusedValue(\.embeddingCard, .documents)
   }
 
   @ViewBuilder private var fields: some View {
@@ -264,6 +275,7 @@ struct EmbeddingQueryCard: View {
   let isRunning: Bool
   let onRun: (Client.EmbeddingInput) -> Void
   let onStop: () -> Void
+  @FocusedValue(\.embeddingCard) private var focused
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
@@ -289,15 +301,16 @@ struct EmbeddingQueryCard: View {
           }, label: label,
           isInvalid: form.isInvalid)
       }
-      // why: The documents above have the shortcut, and two buttons cannot share one.
+      // why: Two buttons cannot share a shortcut, so the card that is typed in has it.
       RunBar(
         note: note, isReady: !form.wasTried || (form.issue == nil && index == .fresh),
         isRunning: isRunning, runLabel: words(.embeddingSearch),
         runningLabel: words(.embeddingSearching), stopLabel: words(.embeddingStop),
-        hasShortcuts: false,
+        hasShortcuts: focused == .query,
         onRun: { if let input = form.attempt(), index == .fresh { onRun(input) } },
         onStop: onStop)
     }
+    .focusedValue(\.embeddingCard, .query)
   }
 
   private var note: String? {

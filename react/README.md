@@ -485,6 +485,7 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
 - Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
 - `defaultDraft` opens the card on a draft you kept, and `onDraftChange` tells you of each change, so a half-answered card survives a reload.
 - An upload question (`media_upload`) takes the photos and videos the profile's messages take (`inputs.attachments.accept`); with none, its place for files says so. They go with the answers as the message's own files (`chat.answer(response, files)`), so the model sees them.
+- `onAnswer` sends the answers when you use the card outside `TheoremChat`. When your server refuses them, return the issues. The card then goes to the first question that they name, and marks each one.
 - `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, give `TheoremChatComposer` the same `ask`.
 
 ## Other profile types
@@ -601,7 +602,7 @@ Each request is held to the `inputs` of the profile before it is sent, and each 
 
 For your own UI, use `useTheoremEmbedding` for one request, and `embed(inputs, { task })` to set the task. Use `useEmbeddingIndex` to embed many documents in batches. `splitText`, `embeddingBatches`, and `rankMatches` from `@theoremjs/web/client` split, batch, and rank as the bench does.
 
-**Index** also draws the documents as a space: each a dot in a ball, placed by the three directions their vectors differ most along, and joined to its nearest neighbour when that pair is far more alike than the typical pair. A query is a white dot joined to its matches. Drag to turn it; point at a dot to name its document. For your own UI, `EmbeddingSpaceView` from `@theoremjs/react/ui` draws a space from `layoutSpace(vectors)`, or from `layoutSpaceSoon(vectors, signal)`, which lays it out in slices so the page stays responsive, and places a query with `placeQuery(space, vector)`, all from `@theoremjs/web/client`. Where the browser cannot draw it, the view calls `onUnavailable`, and the bench lists the vectors instead.
+**Index** also draws the documents as a space: each a dot in a ball, placed by the three directions their vectors differ most along, and joined to its nearest neighbour when that pair is far more alike than the typical pair. A query is a white dot joined to its matches. Drag to turn it; point at a dot to name its document. For your own UI, `EmbeddingSpaceView` from `@theoremjs/react/ui` draws a space from `layoutSpace(vectors)`, or from `layoutSpaceSoon(vectors, signal)`, which lays it out in slices so the page stays responsive, and places a query with `placeQuery(space, vector)`, all from `@theoremjs/web/client`. The colours deepen on a light theme, so that the dots stay visible. Where the browser cannot draw it, the view calls `onUnavailable`, and the bench lists the vectors instead.
 
 ### Live
 
@@ -813,7 +814,7 @@ The overlay gets a `LiveVideoView`: the video element, the frame size (`frameWid
 
 To draw the camera preview in your own call view, give `LiveVideoPreview` the call's `videoPreview` element and `videoFacingMode`, with the same `aspectRatio`, `fit`, `mirrorUserCamera`, and `overlay`. Draw it only while `videoPreview` is not `null`.
 
-`LiveCaptionsPanel` takes `composer` and `empty`. Each one replaces the text composer or the empty state. `null` draws nothing.
+The captions stay at the newest words until the person scrolls up. `LiveCaptionsPanel` takes `composer` and `empty`. Each one replaces the text composer or the empty state. `null` draws nothing.
 
 ### Your relay
 
@@ -1185,7 +1186,7 @@ type Said = { writtenAt?: number };
 - The user's message takes the first time its blocks give, and a reply takes the last.
 - Your time replaces Theorem's. A message whose blocks give none keeps Theorem's.
 
-`ActionCard` is the frame of the gate cards: their width, a title with an `icon` before it and a `tag` at its end, the body (`children`), and a row of buttons (`actions`) at the end. `ApprovalCard` and `AuthChallengeCard` are built on it. Build your own cards on it so that they look like the gate cards.
+`ActionCard` is the frame of the gate cards: their width, a title with an `icon` before it and a `tag` at its end, the body (`children`), and a row of buttons (`actions`) at the end. `ApprovalCard` and `AuthChallengeCard` are built on it. Build your own cards on it so that they look like the gate cards. Give `AuthChallengeCard` an `onDecline`, and it draws "Not now".
 
 ## Panes, motion and trace charts
 

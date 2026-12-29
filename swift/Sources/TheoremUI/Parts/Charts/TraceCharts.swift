@@ -18,12 +18,10 @@ public struct ShareChart: View {
   }
 
   public var body: some View {
-    let total = max(rows.reduce(0) { $0 + $1.length }, .leastNonzeroMagnitude)
     ChartCard(title: title, value: value, note: note) {
       VStack(alignment: .leading, spacing: theme.space(3)) {
         WeightedRow(gap: 2) {
-          // A share too thin to see is only in the key.
-          ForEach(rows.filter { $0.length / total >= 0.005 }) { row in
+          ForEach(rows.filter { $0.isDrawn && $0.length > 0 }) { row in
             Rectangle()
               .fill(theme.charts.style(row, or: .clear, in: scheme))
               .layoutValue(key: WeightKey.self, value: row.length)
@@ -79,13 +77,28 @@ public struct ChartColumn: Identifiable, Sendable, Hashable {
   public var name: String
   /// One value for each of the chart's parts, in the same order.
   public var values: [Double]
+  /// The tip's first line. Nil takes the name under the column.
+  public var title: String?
   public var detail: String?
+  /// What the tip says in place of a line for each part.
+  public var summary: String?
 
-  public init(id: String, name: String, values: [Double], detail: String? = nil) {
+  public init(
+    id: String, name: String, values: [Double], title: String? = nil, detail: String? = nil,
+    summary: String? = nil
+  ) {
     self.id = id
     self.name = name
     self.values = values
+    self.title = title
     self.detail = detail
+    self.summary = summary
+  }
+
+  /// What the tip and VoiceOver say under the title.
+  func lines(_ parts: [ChartPart], _ format: (Double) -> String) -> [String] {
+    let each = zip(parts, lengths).filter { $0.1 > 0 }.map { "\($0.name)  \(format($1))" }
+    return [detail].compactMap { $0 } + (summary.map { [$0] } ?? each)
   }
 
   var lengths: [Double] { values.map { $0.isFinite ? max(0, $0) : 0 } }
@@ -210,10 +223,10 @@ private struct ColumnBar: View {
       .frame(minWidth: Self.narrowest, maxWidth: spreads ? .infinity : nil)
     }
     .buttonStyle(PressableRowStyle())
-    .popover(isPresented: $isOpen) { ChartTip(title: column.name, lines: lines) }
-    .help(([column.name] + lines).joined(separator: "\n"))
+    .popover(isPresented: $isOpen) { ChartTip(title: title, lines: lines) }
+    .help(([title] + lines).joined(separator: "\n"))
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(column.name)
+    .accessibilityLabel(title)
     .accessibilityValue(lines.joined(separator: ", "))
     .accessibilityAddTraits(.isButton)
   }
@@ -226,10 +239,8 @@ private struct ColumnBar: View {
     #endif
   }
 
-  private var lines: [String] {
-    zip(parts, column.lengths).filter { $0.1 > 0 }.map { "\($0.name)  \(format($1))" }
-      + (column.detail.map { [$0] } ?? [])
-  }
+  private var title: String { column.title ?? column.name }
+  private var lines: [String] { column.lines(parts, format) }
 
   private var stack: some View {
     let shown = zip(parts, column.lengths).filter { $0.1 > 0 }

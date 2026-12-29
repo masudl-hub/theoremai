@@ -1308,19 +1308,6 @@ extension Client {
     }
   }
 
-  public struct BoxMarks: Codable, Hashable, Sendable {
-    public var outline: String
-    public var shade: String
-
-    public init(
-      outline: String,
-      shade: String
-    ) {
-      self.outline = outline
-      self.shade = shade
-    }
-  }
-
   public struct BoxRect: Codable, Hashable, Sendable {
     public var x: Double
     public var y: Double
@@ -4187,48 +4174,6 @@ extension Client {
       draft: UserTurnDraft
     ) {
       self.draft = draft
-    }
-  }
-
-  public struct IsOAuthCompleteEvent: Codable, Hashable, Sendable {
-    public var data: JSONValue?
-    public var origin: String
-
-    public init(
-      data: JSONValue? = nil,
-      origin: String
-    ) {
-      self.data = data
-      self.origin = origin
-    }
-
-    private enum CodingKeys: String, CodingKey {
-      case data, origin
-    }
-
-    public init(from decoder: any Decoder) throws {
-      let values = try decoder.container(keyedBy: CodingKeys.self)
-      self.data = values.contains(.data) ? try values.decode(JSONValue.self, forKey: .data) : nil
-      self.origin = try values.decode(String.self, forKey: .origin)
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-      var values = encoder.container(keyedBy: CodingKeys.self)
-      try values.encodeIfPresent(data, forKey: .data)
-      try values.encode(origin, forKey: .origin)
-    }
-  }
-
-  public struct IsOAuthCompleteExpected: Codable, Hashable, Sendable {
-    public var slot: String
-    public var origin: String
-
-    public init(
-      slot: String,
-      origin: String
-    ) {
-      self.slot = slot
-      self.origin = origin
     }
   }
 
@@ -14323,11 +14268,6 @@ extension Client {
     try Helpers.call("isEditable", .value(message))
   }
 
-  /// The message on `OAUTH_CHANNEL` is from `origin` (the chat page's own) and says `slot` is signed in.
-  @MainActor public static func isOAuthComplete(_ event: IsOAuthCompleteEvent, expected: IsOAuthCompleteExpected) throws -> Bool {
-    try Helpers.call("isOAuthComplete", .value(event), .value(expected))
-  }
-
   /// A part as the kernel declares one (`InteractionPart`): text, or media carried as base64 `data` or at a `uri`.
   @MainActor public static func isPart(_ value: JSONValue) throws -> Bool {
     try Helpers.call("isPart", .value(value))
@@ -14453,11 +14393,6 @@ extension Client {
     try Helpers.call("liveStepLabel", .filled("words"), .value(state), .value(tool), .value(held), .optional(labelCase))
   }
 
-  /// The whole image with the box outlined and the rest shaded, as a PNG `src`.
-  public static func markedBox(_ src: String, box: DecisionBox, marks: BoxMarks) async throws -> String {
-    try await Helpers.later("markedBox", .value(src), .value(box), .value(marks))
-  }
-
   /// The last segment of a reference, the name it reads as; the whole reference when it has none.
   @MainActor public static func mediaFileName(_ uri: String) throws -> String {
     try Helpers.call("mediaFileName", .value(uri))
@@ -14498,13 +14433,6 @@ extension Client {
   /// The tool to show after `next`: only the running phase carries the activity, so a later phase of that tool keeps it.
   @MainActor public static func nextActiveTool(_ prev: LiveActiveTool?, next: LiveActiveTool) throws -> LiveActiveTool {
     try Helpers.call("nextActiveTool", .value(prev), .value(next))
-  }
-
-  /// Tell the chat that opened this popup that `slot`'s token is saved. Call it on
-  /// the callback page once the credential is in the host's credential store. The
-  /// page must have the chat page's origin.
-  @MainActor public static func notifyOAuthComplete(_ slot: String) throws {
-    try Helpers.call("notifyOAuthComplete", .value(slot))
   }
 
   /// The similarity one must pass to stand out among `similarities`: their

@@ -259,7 +259,8 @@ import TheoremWire
   }
 }
 
-@MainActor struct HelperTests {
+/// One at a time: some of these change the words that the whole app shares.
+@MainActor @Suite(.serialized) struct HelperTests {
   @Test func aHelperAnswersInTheAppsWords() throws {
     #expect(try Client.workDuration(61_000).isEmpty == false)
     #expect(TheoremLabels.shared.text(.astryxChatSendButtonSend).isEmpty == false)

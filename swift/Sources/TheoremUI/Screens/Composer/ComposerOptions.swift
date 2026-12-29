@@ -139,8 +139,11 @@ public enum ComposerVoice {
   public var ref: (@MainActor (_ ref: Wire.PartRef, _ words: String) -> AnyView)?
   /// The app's own pills. The row layout shows them.
   public var pills: [ComposerPill] = []
-  /// How a pill words a tool that runs.
+  /// How a pill words a tool that runs. The app's `TheoremLabels` decide when this is left out.
   public var toolLabelCase: Client.ToolLabelCase?
+  @MainActor var labelCase: Client.ToolLabelCase {
+    toolLabelCase ?? TheoremLabels.shared.toolLabelCase
+  }
   /// Takes the place of send while there is nothing to send, such as a button for a call.
   public var emptyAction: AnyView?
   /// Draws the status. `dismiss` clears it, where it is the composer's to clear.
@@ -165,6 +168,10 @@ public enum ComposerVoice {
   public var showsQuestions = true
   /// What the app draws of the card of questions.
   public var questions = AskSlots()
+  /// The answers that a card of questions opens on, such as those kept from before.
+  public var questionsDraft: Client.AskDraft?
+  /// Told of each change to the answers, to keep them.
+  public var onQuestionsDraftChange: ((Client.AskDraft) -> Void)?
   /// Photos and videos from another device, where the profile allows them.
   public var anotherDevice: ComposerAnotherDevice?
 

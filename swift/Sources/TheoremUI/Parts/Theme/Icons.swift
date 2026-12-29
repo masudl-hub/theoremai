@@ -16,7 +16,7 @@ public enum TheoremIcon: String, Sendable, CaseIterable, Hashable {
   case startCall, stash, steer
   case toolAgent, toolFunction, toolHttp, toolMcp
   case trace
-  case videoOff, videoOn, viewCode, viewRendered, zoomOut
+  case videoOff, videoOn, viewRendered, viewSource, zoomOut
   // Drawn by the parts themselves.
   case chevronForward, chevronDown, check, externalLink, sidePanel, play, pause, volume
   case fileDocument, fileImage, fileVideo, fileAudio, warning, success, error, info
@@ -30,6 +30,8 @@ public enum IconArt: Sendable {
   case image(Image)
   /// The Model Context Protocol mark.
   case mcp
+  /// A ring that turns, or that stands still where motion is reduced.
+  case spinner
   /// Nothing, with no room kept.
   case none
 }
@@ -50,7 +52,7 @@ public struct TheoremIcons: Sendable {
   public static let standard = TheoremIcons()
 
   public subscript(icon: TheoremIcon) -> IconArt {
-    get { replaced[icon] ?? Self.symbols[icon].map(IconArt.symbol) ?? .mcp }
+    get { replaced[icon] ?? Self.drawn[icon] ?? Self.symbols[icon].map(IconArt.symbol) ?? .none }
     set { replaced[icon] = newValue }
   }
 
@@ -62,14 +64,18 @@ public struct TheoremIcons: Sendable {
     return merged
   }
 
-  /// `toolMcp` has no symbol: its mark is drawn.
+  /// The icons that no symbol draws.
+  static let drawn: [TheoremIcon: IconArt] = [
+    .composerBackgroundJob: .spinner, .composerWorking: .spinner, .toolMcp: .mcp,
+  ]
+
   static let symbols: [TheoremIcon: String] = [
     .accessDestructive: "flame", .accessReadOnly: "eye", .accessReadWrite: "pencil",
     .add: "plus", .anotherDevice: "laptopcomputer.and.iphone", .askAddImage: "photo.badge.plus",
     .askLess: "minus", .askMore: "plus", .attach: "paperclip", .attachThisDevice: "folder",
     .back: "chevron.backward", .callMessages: "bubble.left", .camera: "camera",
-    .captions: "captions.bubble", .close: "xmark", .composerBackgroundJob: "circle.dotted",
-    .composerStop: "stop.fill", .composerWorking: "circle.dotted", .copied: "checkmark",
+    .captions: "captions.bubble", .close: "xmark", 
+    .composerStop: "stop.fill", .copied: "checkmark",
     .copy: "doc.on.doc", .download: "arrow.down.to.line", .edit: "square.and.pencil",
     .effort: "brain", .endCall: "phone.down.fill",
     .expandCall: "arrow.up.left.and.arrow.down.right",
@@ -79,18 +85,18 @@ public struct TheoremIcons: Sendable {
     .minimizeCall: "arrow.down.right.and.arrow.up.left", .model: "sparkles",
     .moveDown: "arrow.down", .moveUp: "arrow.up", .next: "chevron.forward",
     .options: "slider.horizontal.3", .paneError: "exclamationmark.triangle",
-    .previous: "chevron.backward", .queue: "list.bullet.indent", .queueStashed: "archivebox",
-    .record: "mic", .recording: "record.circle", .remove: "trash", .search: "magnifyingglass",
-    .send: "arrow.up", .sendNow: "arrow.up.circle", .sendOptions: "chevron.up",
-    .signedIn: "checkmark.seal", .spanError: "exclamationmark.triangle",
+    .previous: "chevron.backward", .queue: "list.bullet.indent", .queueStashed: "arrow.turn.down.left",
+    .record: "mic", .recording: "record.circle", .remove: "xmark", .search: "magnifyingglass",
+    .send: "arrow.up", .sendNow: "arrowshape.forward", .sendOptions: "square.stack",
+    .signedIn: "checkmark", .spanError: "exclamationmark.triangle",
     .spanHost: "server.rack", .spanMessage: "bubble.left", .spanModel: "sparkles",
     .spanTheorem: "bolt", .spanTool: "wrench", .spanUser: "person", .splitCommas: "quote.closing",
     .splitCustom: "scissors", .splitLines: "list.dash", .splitParagraphs: "text.alignleft",
     .splitWhole: "doc.text", .startCall: "phone.fill", .stash: "archivebox",
-    .steer: "arrow.turn.down.right", .toolAgent: "person.crop.square", .toolFunction: "function",
+    .steer: "steeringwheel", .toolAgent: "person.crop.square", .toolFunction: "function",
     .toolHttp: "globe", .trace: "waveform.path.ecg",
     .videoOff: "video.slash.fill", .videoOn: "video.fill",
-    .viewCode: "chevron.left.forwardslash.chevron.right", .viewRendered: "eye",
+    .viewRendered: "eye", .viewSource: "chevron.left.forwardslash.chevron.right",
     .zoomOut: "minus.magnifyingglass", .chevronForward: "chevron.forward",
     .chevronDown: "chevron.down", .check: "checkmark", .externalLink: "arrow.up.forward.square",
     .sidePanel: "sidebar.trailing", .play: "play.fill", .pause: "pause.fill",
@@ -146,7 +152,27 @@ public struct IconView: View {
     case .image(let image):
       image.resizable().scaledToFit().frame(width: side, height: side)
     case .mcp: McpMark().frame(width: side, height: side)
+    case .spinner: SpinnerMark(side: side)
     case .none: EmptyView()
     }
+  }
+}
+
+/// A ring with a gap, turning once a second.
+private struct SpinnerMark: View {
+  let side: CGFloat
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
+  @Environment(\.drawsStill) private var isStill
+
+  var body: some View {
+    TimelineView(.animation(paused: reducesMotion || isStill)) { timeline in
+      let turn = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+      Circle()
+        .trim(from: 0, to: 0.7)
+        .stroke(style: StrokeStyle(lineWidth: max(1.5, side * 0.12), lineCap: .round))
+        .rotationEffect(.degrees(reducesMotion || isStill ? 0 : turn * 360))
+    }
+    .padding(side * 0.12)
+    .frame(width: side, height: side)
   }
 }

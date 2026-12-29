@@ -4,17 +4,20 @@ import SwiftUI
 public struct CodeLabels: Sendable, Hashable {
   public var copy: String
   public var copied: String
-  /// What the block is called where its language is not known.
+  /// What VoiceOver calls a block whose language is not known.
   public var code: String
+  /// The title of a change to code. `{language}` stands for the language.
+  public var diff: String
 
-  public init(copy: String, copied: String, code: String) {
+  public init(copy: String, copied: String, code: String, diff: String = "{language} diff") {
     self.copy = copy
     self.copied = copied
     self.code = code
+    self.diff = diff
   }
 }
 
-/// Code with its language, coloured words and a copy button. Long lines wrap.
+/// Code with its language, coloured words and a copy button.
 public struct CodeBlock: View {
   public enum Size: Sendable, Hashable {
     case regular
@@ -26,28 +29,45 @@ public struct CodeBlock: View {
   private let language: String?
   private let labels: CodeLabels
   private let size: Size
+  private let showsLanguage: Bool
+  private let wraps: Bool
+  private let folds: Bool
   @State private var isOpen = true
   @State private var pages = CodePages()
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
-  /// `language` is a fence's word, such as `swift`, or `diff-ts` for a change to a language.
-  public init(_ code: String, language: String? = nil, labels: CodeLabels, size: Size = .regular) {
+  /// `language` is a fence's word, such as `swift`, or `diff-ts` for a change to a language. It
+  /// colours the code even where `showsLanguage` is off. Long lines scroll sideways, unless they
+  /// wrap. With `folds`, a press on the language folds code of ten lines or more.
+  public init(
+    _ code: String, language: String? = nil, labels: CodeLabels, size: Size = .regular,
+    showsLanguage: Bool = true, wraps: Bool = false, folds: Bool = false
+  ) {
     self.code = code.withPlainNewlines
     self.language = language
     self.labels = labels
     self.size = size
+    self.showsLanguage = showsLanguage
+    self.wraps = wraps
+    self.folds = folds
   }
 
   public var body: some View {
     let name = CodeName(language)
+    let title = showsLanguage ? name.title(labels) : nil
+    let folds = self.folds && title != nil && Self.isLong(code)
     VStack(alignment: .leading, spacing: 0) {
-      header(name)
-      if isOpen {
-        lines(pages.pages(of: code, name: name))
-          .padding(.horizontal, theme.space(4))
-          .padding(.bottom, theme.space(3))
-          .transition(.opacity)
+      if let title {
+        header(title, folds: folds)
+        if isOpen || !folds {
+          content(name).padding(.bottom, theme.space(3)).transition(.opacity)
+        }
+      } else {
+        HStack(alignment: .top, spacing: 0) {
+          content(name).padding(.vertical, theme.space(3))
+          copy.padding(theme.space(1))
+        }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,35 +76,64 @@ public struct CodeBlock: View {
     .overlay(shape.strokeBorder(theme.colors.border))
     .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .contain)
+    .accessibilityLabel(title ?? labels.code)
   }
 
   private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.container) }
 
-  private func header(_ name: CodeName) -> some View {
+  /// Whether there is enough code to fold: ten lines or more.
+  static func isLong(_ code: String) -> Bool {
+    code.utf8.dropLast(code.hasSuffix("\n") ? 1 : 0).lazy.filter { $0 == 0x0a }.prefix(9).count == 9
+  }
+
+  private var copy: some View {
+    CopyButton(text: code, label: labels.copy, copiedLabel: labels.copied)
+  }
+
+  @ViewBuilder private func content(_ name: CodeName) -> some View {
+    let pages = pages.pages(of: code, name: name)
+    if wraps {
+      lines(pages).padding(.horizontal, theme.space(4))
+    } else {
+      Scroller(axes: .horizontal) { lines(pages).padding(.horizontal, theme.space(4)) }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func header(_ title: String, folds: Bool) -> some View {
     HStack(spacing: theme.space(2)) {
-      Button {
-        withAnimation(theme.motion.ease(theme.motion.medium, reduced: reducesMotion)) {
-          isOpen.toggle()
+      if folds {
+        Button {
+          withAnimation(theme.motion.ease(theme.motion.medium, reduced: reducesMotion)) {
+            isOpen.toggle()
+          }
+        } label: {
+          HStack(spacing: theme.space(1.5)) {
+            IconView(.chevronForward, size: 12)
+              .rotationEffect(.degrees(isOpen ? 90 : 0))
+            face(title)
+          }
+          .contentShape(Rectangle())
         }
-      } label: {
-        HStack(spacing: theme.space(1.5)) {
-          IconView(.chevronForward, size: 12)
-            .rotationEffect(.degrees(isOpen ? 90 : 0))
-          Text(verbatim: name.shown ?? labels.code)
-            .typeStyle(codeTitle)
-            .lineLimit(1)
-        }
-        .foregroundStyle(theme.syntax.comment)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
+      } else {
+        face(title)
       }
-      .buttonStyle(.plain)
-      .accessibilityAddTraits(isOpen ? .isSelected : [])
-      CopyButton(text: code, label: labels.copy, copiedLabel: labels.copied)
+      copy
     }
     .padding(.leading, theme.space(4))
     .padding(.trailing, theme.space(2))
     .padding(.vertical, theme.space(0.5))
+  }
+
+  private func face(_ title: String) -> some View {
+    Text(verbatim: title)
+      .typeStyle(codeTitle)
+      .lineLimit(1)
+      .foregroundStyle(theme.syntax.comment)
+      .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
   }
 
   private var codeTitle: TypeStyle {
@@ -119,9 +168,16 @@ struct CodeName: Hashable {
     let word = word?.trimmingCharacters(in: .whitespaces)
     let name = word?.isEmpty == false ? word : nil
     let lower = name?.lowercased() ?? ""
-    isDiff = lower == "diff" || lower == "patch" || lower.hasPrefix("diff-")
+    isDiff = lower == "diff" || lower.hasPrefix("diff-")
     shown = name
     grammar = isDiff ? (lower.hasPrefix("diff-") ? String(lower.dropFirst(5)) : nil) : name
+  }
+
+  /// What stands over the code, or nil where the fence names no language.
+  func title(_ labels: CodeLabels) -> String? {
+    guard let shown, shown.lowercased() != "plaintext" else { return nil }
+    guard isDiff, let grammar, !grammar.isEmpty else { return isDiff ? "diff" : shown }
+    return labels.diff.replacingOccurrences(of: "{language}", with: grammar)
   }
 }
 

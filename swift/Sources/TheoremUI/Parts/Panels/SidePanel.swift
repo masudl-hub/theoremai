@@ -90,8 +90,7 @@ struct SplitPair<Main: View, Side: View>: View {
     .accessibilityElement()
     .accessibilityLabel(label)
     .accessibilityValue(
-      Double(shown / max(room, 1)).formatted(
-        FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0))))
+      Formats.percent(Double(shown / max(room, 1))))
     .accessibilityAdjustableAction { way in
       let by: CGFloat = way == .increment ? 40 : -40
       width = Self.held(shown + by, room: room, least: least, most: most)

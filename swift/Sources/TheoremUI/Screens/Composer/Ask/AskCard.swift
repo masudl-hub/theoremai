@@ -198,7 +198,7 @@ struct AskCardFace<Beside: View>: View {
     switch card.action {
     case .agentDecides: words(.askAgentDecides)
     case .next: words(.askNext)
-    default: card.asked.card.submitLabel ?? words(.askSubmit)
+    case .submit, .unknown: card.asked.card.submitLabel ?? words(.askSubmit)
     }
   }
 
@@ -207,7 +207,7 @@ struct AskCardFace<Beside: View>: View {
     switch question {
     case .select(let one): one.multiple == true ? theme.space(2) : theme.space(10)
     case .date, .ranking: theme.space(2)
-    default: 0
+    case .textarea, .scale, .number, .allocation, .constraintList, .mediaUpload, .unknown: 0
     }
   }
 

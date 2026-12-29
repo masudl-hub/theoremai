@@ -129,7 +129,7 @@ private struct ComposerFrame: View {
       .background {
         shape.fill(theme.colors.popover).themeShadow(theme.shadows.low)
       }
-      .overlay { if isDropping { shape.strokeBorder(theme.colors.accent, lineWidth: 2) } }
+      .overlay { if isDropping, model.takesDrops { shape.strokeBorder(theme.colors.accent, lineWidth: 2) } }
       .overlay(alignment: .topLeading) {
         if card == nil {
           // It stands on the composer's upper edge, over whatever is there.
@@ -214,7 +214,7 @@ private struct TakesDrops: ViewModifier {
       content.whenLive {
         $0.onDrop(of: [.item], isTargeted: $isOver) { items in
           let files = items.filter(ComposerFiles.isFile)
-          guard !files.isEmpty else { return false }
+          guard !files.isEmpty, model.takesDrops else { return false }
           model.take(files)
           return true
         }

@@ -16,16 +16,16 @@ struct UploadField: View {
     let files = uploads.compactMap { file($0) }
     VStack(alignment: .leading, spacing: theme.space(3)) {
       HStack(alignment: .firstTextBaseline) {
+        AskNote(
+          text: words(
+            .askFilesCount,
+            ["count": .int(uploads.count), "max": .int(question.max)]))
+        Spacer(minLength: theme.space(2))
         if question.min > 0 {
           AskNote(
             text: words(.askFilesRequired, ["min": .int(question.min)]),
             isWrong: field.isInvalid)
         }
-        Spacer(minLength: theme.space(2))
-        AskNote(
-          text: words(
-            .askFilesCount,
-            ["count": .int(uploads.count), "max": .int(question.max)]))
       }
       if let slots = question.slots, !slots.isEmpty {
         ForEach(slots, id: \.id) { place($0, uploads) }
@@ -133,9 +133,7 @@ private struct MediaPicker: View {
         guard !files.isEmpty else { return false }
         Task {
           // The picker offers only what the profile takes. A drop can be anything.
-          var read = await ComposerFiles.read(files).readable(kinds)
-          read.files = Array(read.files.filter { kinds.takes($0.type) }.prefix(most))
-          onFiles(read)
+          onFiles(await ComposerFiles.read(files).readable(kinds).taken(kinds, most: most))
         }
         return true
       }

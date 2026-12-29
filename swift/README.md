@@ -296,7 +296,10 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 ## What differs from the web screens
 
 - The composer does not open the keyboard by itself. To open it, set `ComposerOptions.isFocused`.
+- Return adds a line to a message on an iPhone. On the web, Enter sends it.
+- The week of a date question starts on the first day of the region of the locale. On the web, it starts on Sunday.
 - On a phone, the captions of a call are a sheet that starts closed.
+- On a narrow screen, a side panel is a sheet.
 - An SVG picture is drawn once, at a fixed size, by a web view that is not on the screen. Its scripts do not run, and it does not move.
 - A picture in the text of a reply waits for a tap. See [Choose what a reply can load and open](#choose-what-a-reply-can-load-and-open).
 - A reply shows at most 8 quotes inside one another, and 16 levels of quotes and lists. Deeper text joins the last level.
@@ -313,6 +316,7 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 | `deno task swift-client` | Writes the state types and the names of the lines of text |
 | `deno task swift-theme` | Writes the theme values that equal the web theme's tokens today |
 | `deno task swift-parity` | Compares what the web packages offer with `swift/parity.json` |
+| `deno task swift-screens` | Prints each screen that changed since someone last compared it with its web screen |
 | `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
 
 Run `swift test` in the `swift` folder for the tests of the package.
@@ -324,5 +328,7 @@ Two tests in `tests/scripts` check the theme against the web theme:
 - `swift-theme.test.ts` fails when a Swift colour, radius, shadow, duration or desktop text style differs from the web theme.
 
 After you change the web theme, run `deno task swift-theme` from the repo root. The generated file holds only the values that equal the web theme today. The other values stay hand-written in the theme structs.
+
+If you change a screen, read [Keep the two screens the same](../CONTRIBUTING.md#keep-the-two-screens-the-same).
 
 Before you change what the server sends, read [Keep installed apps working](old-app/README.md).

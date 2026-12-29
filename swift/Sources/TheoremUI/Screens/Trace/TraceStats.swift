@@ -122,7 +122,7 @@ struct TraceStats: View {
   }
 
   private func tokens(_ sum: Client.TraceTokenSum?) -> String {
-    sum.map { TraceWording.sum($0, Formats.compact) } ?? "–"
+    sum.map { TraceWording.sum($0, Formats.number) } ?? "–"
   }
 
   // why: `words` is the reading's own words here.

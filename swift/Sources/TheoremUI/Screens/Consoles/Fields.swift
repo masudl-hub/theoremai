@@ -163,16 +163,21 @@ struct TokensField: View {
           .submitLabel(.done)
           .onSubmit(add)
         IconButton(.add, label: line(.decisionAddItem, ["field": .string(label)]), action: add)
-          .disabled(added.isEmpty)
+          .disabled(added.isEmpty || Self.holds(added, in: words))
       }
     }
   }
 
   private var added: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+  /// Whether the list has the word, in any case.
+  static func holds(_ word: String, in words: [String]) -> Bool {
+    words.contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == word.lowercased() }
+  }
+
   private func add() {
     let word = added
-    guard !word.isEmpty else { return }
+    guard !word.isEmpty, !Self.holds(word, in: words) else { return }
     typed = ""
     isTyping = true
     onChange(words + [word])
@@ -352,6 +357,7 @@ extension View {
 struct ConsolePage<Request: View, Response: View>: View {
   let requestLabel: String
   let hasResponse: Bool
+  let hasColumns: Bool
   @ViewBuilder let request: Request
   @ViewBuilder let response: Response
   @State private var isWide = false
@@ -359,8 +365,10 @@ struct ConsolePage<Request: View, Response: View>: View {
   var body: some View {
     Group {
       // why: On a narrow screen one frame serves both, so what is being typed keeps the keyboard.
-      if hasResponse || !isWide {
-        ConsoleFrame(resizeLabel: words(.panelResize, ["name": .string(requestLabel)])) {
+      if hasResponse || !isWide || !hasColumns {
+        ConsoleFrame(
+          resizeLabel: words(.panelResize, ["name": .string(requestLabel)]), hasColumns: hasColumns
+        ) {
           request
         } response: {
           if hasResponse { response }
@@ -395,12 +403,5 @@ extension JSONValue {
   var byteCount: Int {
     let data = try? OrderedJSON.encode(self) { $0.outputFormatting = .withoutEscapingSlashes }
     return data?.count ?? 0
-  }
-}
-
-extension Formats {
-  /// A number with two digits after the point at most.
-  static func decimal(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
   }
 }

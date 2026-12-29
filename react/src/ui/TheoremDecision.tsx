@@ -173,6 +173,7 @@ function DecisionRequest({
       hasFields={check.state !== undefined}
       onView={setView}
       onRun={onRun}
+      onStop={isRunning ? onStop : undefined}
     >
       {built.schema ? (
         <SchemaFields schema={built.schema} value={built.input} onChange={built.setInput} />

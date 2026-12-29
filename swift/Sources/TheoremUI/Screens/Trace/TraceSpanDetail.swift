@@ -184,7 +184,7 @@ private struct FoldedPanel: View {
     switch panel.body {
     case .messages(let body): "\(panel.title) · \(Formats.number(Double(body.messages.count)))"
     case .tools(let body): "\(panel.title) · \(Formats.number(Double(body.tools.count)))"
-    default: panel.title
+    case .prose, .data, .texts, .unknown: panel.title
     }
   }
 }

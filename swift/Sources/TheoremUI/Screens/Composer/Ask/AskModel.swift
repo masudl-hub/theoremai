@@ -121,7 +121,7 @@ public typealias AskQuestionKind = Client.AskTakesSomethingElseKind
         return
       }
       go(to: draft.step + 1)
-    default:
+    case .submit, .unknown:
       let wrong = shared([]) { try Client.askDraftIssues(asked, draft: draft) }
       if show(wrong) { return }
       guard let sent = shared(nil, { try Client.askDraftSend(asked, draft: draft) }) else { return }

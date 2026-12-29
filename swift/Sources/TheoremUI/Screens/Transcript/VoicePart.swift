@@ -26,15 +26,7 @@ struct VoicePart: View {
   }
 
   private var standard: some View {
-    let name: JSONValue = .string(
-      shared("") {
-        try Client.voiceNoteName(mimeType.flatMap { try Client.voiceFormatFromMime($0) })
-      })
-    return VoiceNote(
-      url: url, mimeType: mimeType,
-      labels: VoiceNoteLabels(
-        play: words(.voiceNotePlay, ["name": name]),
-        pause: words(.voiceNotePause, ["name": name])))
+    VoiceNote(url: url, mimeType: mimeType, labels: .shown(mimeType))
   }
 }
 

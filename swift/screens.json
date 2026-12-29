@@ -1,0 +1,764 @@
+{
+  "library": "0.7.28",
+  "files": {
+    "react/src/client/decision-images.ts": {
+      "swift": ["TheoremUI/Screens/Consoles/DecisionAnswers.swift"],
+      "differs": "The core runs all but `markedBox`. `MarkedBox` draws that picture with CoreGraphics."
+    },
+    "react/src/client/live/use-live-caption-log.ts": {
+      "swift": ["Theorem/Client/LiveCallController.swift"]
+    },
+    "react/src/client/voice-recorder.ts": {
+      "swift": ["TheoremUI/Screens/Composer/VoiceRecorder.swift"],
+      "differs": "Swift reads loudness in decibels, from -50 to 0. It writes AAC or WAV, since Apple writes no WebM."
+    },
+    "react/src/components/InkWaveform.tsx": {
+      "swift": ["TheoremUI/Parts/Voice/InkWaveform.swift"]
+    },
+    "react/src/components/live/use-live-call.ts": {
+      "swift": ["Theorem/Client/LiveCallController.swift"]
+    },
+    "react/src/components/use-composer-voice.ts": {
+      "swift": [
+        "TheoremUI/Screens/Composer/VoiceRecorder.swift",
+        "TheoremUI/Screens/Composer/ComposerModel.swift"
+      ]
+    },
+    "react/src/components/use-editor-selection.ts": {
+      "swift": [
+        "TheoremUI/Screens/Composer/Field/DraftEditor.swift",
+        "TheoremUI/Screens/Composer/Field/DraftTextViewPhone.swift",
+        "TheoremUI/Screens/Composer/Field/DraftTextViewMac.swift"
+      ]
+    },
+    "react/src/components/use-voice-playback.ts": {
+      "swift": [
+        "TheoremUI/Parts/Voice/VoiceNote.swift",
+        "TheoremUI/Parts/Media/MediaPlayback.swift"
+      ]
+    },
+    "react/src/hooks/use-controller.ts": {
+      "swift": ["Theorem/Client/ControllerBridge.swift", "Theorem/Client/Stores.swift"]
+    },
+    "react/src/hooks/use-embedding-index.ts": {
+      "swift": ["Theorem/Client/CallControllers.swift"]
+    },
+    "react/src/hooks/use-second-ticker.ts": {
+      "swift": [],
+      "why": "It draws a React view again each second. SwiftUI has `TimelineView` for that."
+    },
+    "react/src/hooks/use-theorem-chat.ts": {
+      "swift": ["Theorem/Client/ChatController.swift"]
+    },
+    "react/src/hooks/use-theorem-decision.ts": {
+      "swift": ["Theorem/Client/CallControllers.swift", "Theorem/Client/HostConnection.swift"]
+    },
+    "react/src/hooks/use-theorem-embedding.ts": {
+      "swift": ["Theorem/Client/CallControllers.swift", "Theorem/Client/HostConnection.swift"]
+    },
+    "react/src/hooks/use-theorem-host.ts": {
+      "swift": ["Theorem/Client/CallControllers.swift", "Theorem/Client/HostConnection.swift"]
+    },
+    "react/src/hooks/use-theorem-interface.ts": {
+      "swift": ["Theorem/Client/CallControllers.swift", "Theorem/Client/HostConnection.swift"]
+    },
+    "react/src/hooks/use-trace-records.ts": {
+      "swift": ["Theorem/Client/TraceFeed.swift"]
+    },
+    "react/src/hooks/use-turn-clock.ts": {
+      "swift": [],
+      "why": "`swift/core/transcript.ts` runs the same clock, and gives its time with each row."
+    },
+    "react/src/index.ts": {
+      "swift": [],
+      "why": "It only lists what the package exports. Each file that it names has a pair of its own."
+    },
+    "react/src/live.ts": {
+      "swift": [],
+      "why": "It only lists what the package exports. Each file that it names has a pair of its own."
+    },
+    "react/src/ui/AnotherDeviceCaptureDialog.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Live/AnotherDeviceCaptureSheet.swift",
+        "TheoremUI/Screens/Live/AnotherDeviceCaptureSession.swift"
+      ],
+      "differs": "\"Attach from this device\" shows a folder, since iOS opens Files."
+    },
+    "react/src/ui/AnotherDeviceCapturePage.tsx": {
+      "swift": [],
+      "why": "It is the page that the other device opens in its browser, from either kind of app."
+    },
+    "react/src/ui/AskAnswers.tsx": {
+      "swift": ["TheoremUI/Screens/Transcript/AskAnswers.swift"]
+    },
+    "react/src/ui/AskComposer.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Composer/Ask/AskCard.swift",
+        "TheoremUI/Screens/Composer/Ask/AskFields.swift",
+        "TheoremUI/Screens/Composer/Ask/AskModel.swift",
+        "TheoremUI/Screens/Composer/Ask/DayField.swift",
+        "TheoremUI/Screens/Composer/Ask/RankingField.swift",
+        "TheoremUI/Screens/Composer/Ask/UploadField.swift"
+      ]
+    },
+    "react/src/ui/CardWall.tsx": {
+      "swift": ["TheoremUI/Parts/Media/CardWall.swift"]
+    },
+    "react/src/ui/ChatComposerBar.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Composer/ChatComposerBar.swift",
+        "TheoremUI/Screens/Composer/ComposerModel.swift",
+        "TheoremUI/Screens/Composer/ComposerOptions.swift",
+        "TheoremUI/Screens/Composer/ComposerTray.swift",
+        "TheoremUI/Screens/Composer/ComposerMenu.swift",
+        "TheoremUI/Screens/Composer/ComposerFiles.swift",
+        "TheoremUI/Screens/Composer/FilePickers.swift",
+        "TheoremUI/Screens/Composer/LiveComposerBar.swift"
+      ],
+      "differs": "In a live call, Send is off while the draft is empty."
+    },
+    "react/src/ui/ChatComposerRow.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Composer/ComposerPills.swift",
+        "TheoremUI/Screens/Composer/ChatComposerBar.swift"
+      ]
+    },
+    "react/src/ui/ChatPicture.tsx": {
+      "swift": ["TheoremUI/Parts/Media/PictureCards.swift", "TheoremUI/Parts/Media/Picture.swift"]
+    },
+    "react/src/ui/ChatTranscript.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Transcript/TheoremChatTranscript.swift",
+        "TheoremUI/Screens/Transcript/ChatTranscript.swift",
+        "TheoremUI/Screens/Transcript/ReplyRow.swift",
+        "TheoremUI/Screens/Transcript/UserRow.swift",
+        "TheoremUI/Screens/Transcript/MessageChrome.swift",
+        "TheoremUI/Screens/Transcript/ToolRuns.swift",
+        "TheoremUI/Screens/Transcript/Kept.swift",
+        "TheoremUI/Screens/Transcript/TranscriptSlots.swift",
+        "TheoremUI/Parts/Markdown/Citations.swift"
+      ]
+    },
+    "react/src/ui/ComposerControls.tsx": {
+      "swift": ["TheoremUI/Screens/Composer/ComposerMenu.swift"]
+    },
+    "react/src/ui/ComposerMorph.tsx": {
+      "swift": ["TheoremUI/Parts/Panels/Motion.swift"]
+    },
+    "react/src/ui/ConsoleFrame.tsx": {
+      "swift": ["TheoremUI/Parts/Panels/Console.swift", "TheoremUI/Screens/Consoles/Fields.swift"]
+    },
+    "react/src/ui/DecisionAnswers.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/DecisionAnswers.swift",
+        "TheoremUI/Screens/Consoles/ConsoleStates.swift"
+      ]
+    },
+    "react/src/ui/DecisionImages.tsx": {
+      "swift": ["TheoremUI/Screens/Consoles/FileDrop.swift"]
+    },
+    "react/src/ui/EmbeddingDocuments.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/EmbeddingForms.swift",
+        "TheoremUI/Screens/Consoles/EmbeddingFields.swift",
+        "TheoremUI/Screens/Consoles/FileDrop.swift"
+      ],
+      "differs": "Changing the request form is a segmented control with words, not an icon that toggles."
+    },
+    "react/src/ui/EmbeddingQuery.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/EmbeddingForms.swift",
+        "TheoremUI/Screens/Consoles/EmbeddingFields.swift",
+        "TheoremUI/Screens/Consoles/FileDrop.swift"
+      ],
+      "differs": "Changing the request form is a segmented control with words, not an icon that toggles."
+    },
+    "react/src/ui/EmbeddingResults.tsx": {
+      "swift": ["TheoremUI/Screens/Consoles/EmbeddingResults.swift"]
+    },
+    "react/src/ui/EmbeddingSpace.tsx": {
+      "swift": ["TheoremUI/Parts/Space/EmbeddingSpaceView.swift"]
+    },
+    "react/src/ui/LiveCallTile.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveCallTile.swift"]
+    },
+    "react/src/ui/LiveCaptionsPanel.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveCaptionsPanel.swift"]
+    },
+    "react/src/ui/LiveMicToggle.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveControls.swift"]
+    },
+    "react/src/ui/LiveNotices.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveNotices.swift"]
+    },
+    "react/src/ui/LiveRunner.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Live/TheoremLive.swift",
+        "TheoremUI/Screens/Live/LiveStage.swift",
+        "TheoremUI/Screens/Live/LiveControls.swift"
+      ]
+    },
+    "react/src/ui/LiveToolGateDialog.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveToolGateDialog.swift"]
+    },
+    "react/src/ui/LiveVideoPreview.tsx": {
+      "swift": ["TheoremUI/Screens/Live/LiveVideoPreview.swift"]
+    },
+    "react/src/ui/PaneState.tsx": {
+      "swift": [
+        "TheoremUI/Parts/Panels/PaneStates.swift",
+        "TheoremUI/Screens/Consoles/ConsoleStates.swift"
+      ]
+    },
+    "react/src/ui/QrCode.tsx": {
+      "swift": ["TheoremUI/Parts/Media/QrCode.swift"]
+    },
+    "react/src/ui/RadialCharts.tsx": {
+      "swift": ["TheoremUI/Parts/Charts/RadialCharts.swift"]
+    },
+    "react/src/ui/RankedBars.tsx": {
+      "swift": ["TheoremUI/Parts/Charts/RankedBars.swift"]
+    },
+    "react/src/ui/SchemaFields.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/SchemaFields.swift",
+        "TheoremUI/Screens/Consoles/Fields.swift",
+        "TheoremUI/Screens/Consoles/NumberEntry.swift",
+        "TheoremUI/Screens/Consoles/Choices.swift"
+      ]
+    },
+    "react/src/ui/ShapedData.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Transcript/ShapedData.swift",
+        "TheoremUI/Screens/Transcript/ShapedNode.swift"
+      ]
+    },
+    "react/src/ui/SidePanel.tsx": {
+      "swift": ["TheoremUI/Parts/Panels/SidePanel.swift"],
+      "differs": "On a narrow iPhone the side panel is a sheet, and a labelled control switches the panes."
+    },
+    "react/src/ui/StateFields.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/StateFields.swift",
+        "TheoremUI/Screens/Consoles/Fields.swift"
+      ]
+    },
+    "react/src/ui/TheoremChat.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Chat/TheoremChat.swift",
+        "TheoremUI/Screens/Composer/TheoremChatComposer.swift",
+        "TheoremUI/Screens/Shared/TheoremSurface.swift"
+      ]
+    },
+    "react/src/ui/TheoremDecision.tsx": {
+      "swift": ["TheoremUI/Screens/Consoles/TheoremDecision.swift"]
+    },
+    "react/src/ui/TheoremEmbedding.tsx": {
+      "swift": ["TheoremUI/Screens/Consoles/TheoremEmbedding.swift"]
+    },
+    "react/src/ui/TheoremHost.tsx": {
+      "swift": ["TheoremUI/Screens/Consoles/TheoremHost.swift"]
+    },
+    "react/src/ui/TheoremSurface.tsx": {
+      "swift": ["TheoremUI/Screens/Shared/TheoremSurface.swift"]
+    },
+    "react/src/ui/ToolGateCard.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Transcript/ToolGateCard.swift",
+        "TheoremUI/Screens/Transcript/SignInSheet.swift",
+        "TheoremUI/Parts/Panels/ActionCards.swift"
+      ]
+    },
+    "react/src/ui/ToolResult.tsx": {
+      "swift": ["TheoremUI/Screens/Transcript/ToolResult.swift"]
+    },
+    "react/src/ui/ToolResultCharts.tsx": {
+      "swift": [
+        "TheoremUI/Parts/Charts/ResultCharts.swift",
+        "TheoremUI/Screens/Transcript/ToolResult.swift"
+      ],
+      "differs": "Swift has four fills for the series of a chart, and the web has three."
+    },
+    "react/src/ui/TraceCharts.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceTurnCharts.swift",
+        "TheoremUI/Parts/Charts/TraceCharts.swift",
+        "TheoremUI/Parts/Charts/ChartParts.swift"
+      ]
+    },
+    "react/src/ui/TraceGuardrails.tsx": {
+      "swift": ["TheoremUI/Screens/Trace/TraceGuardrails.swift"]
+    },
+    "react/src/ui/TraceInspector.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceInspector.swift",
+        "TheoremUI/Screens/Trace/TraceModel.swift",
+        "TheoremUI/Screens/Trace/TraceSearch.swift",
+        "TheoremUI/Screens/Trace/TraceOverview.swift"
+      ]
+    },
+    "react/src/ui/TraceInspectorPanel.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TracePanel.swift",
+        "TheoremUI/Screens/Trace/TraceGuardrails.swift",
+        "TheoremUI/Parts/Panels/SidePanel.swift"
+      ],
+      "differs": "On a narrow iPhone the panel is a sheet, not a column."
+    },
+    "react/src/ui/TraceOverview.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceStats.swift",
+        "TheoremUI/Screens/Trace/TraceOverview.swift"
+      ]
+    },
+    "react/src/ui/TraceSpanDetail.tsx": {
+      "swift": ["TheoremUI/Screens/Trace/TraceSpanDetail.swift"]
+    },
+    "react/src/ui/TraceStory.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceStory.swift",
+        "TheoremUI/Screens/Trace/TraceWording.swift"
+      ]
+    },
+    "react/src/ui/TraceValues.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceValues.swift",
+        "TheoremUI/Screens/Trace/TraceWording.swift",
+        "TheoremUI/Screens/Shared/Words.swift"
+      ]
+    },
+    "react/src/ui/TraceWaterfall.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Trace/TraceTimeline.swift",
+        "TheoremUI/Parts/Charts/BarWaterfall.swift"
+      ]
+    },
+    "react/src/ui/VoiceNote.tsx": {
+      "swift": ["TheoremUI/Parts/Voice/VoiceNote.swift"]
+    },
+    "react/src/ui/VoicePart.tsx": {
+      "swift": ["TheoremUI/Screens/Transcript/VoicePart.swift"]
+    },
+    "react/src/ui/arrive.tsx": {
+      "swift": ["TheoremUI/Parts/Panels/Motion.swift"]
+    },
+    "react/src/ui/built/theme.css": {
+      "swift": [
+        "TheoremUI/Parts/Theme/ThemeDefaults.swift",
+        "TheoremUI/Parts/Theme/TheoremTheme.swift",
+        "TheoremUI/Parts/Theme/ThemeColor.swift",
+        "TheoremUI/Parts/Theme/TypeScale.swift",
+        "TheoremUI/Parts/Theme/Layouts.swift",
+        "TheoremUI/Parts/Theme/Controls.swift"
+      ],
+      "differs": "`scripts/gen-swift-theme.ts` makes the values. The iPhone text sizes are set by hand."
+    },
+    "react/src/ui/code-language.ts": {
+      "swift": [
+        "TheoremUI/Parts/Markdown/CodeBlock.swift",
+        "TheoremUI/Parts/Markdown/CodeGrammar.swift",
+        "TheoremUI/Screens/Transcript/ReplyRow.swift"
+      ]
+    },
+    "react/src/ui/composer-refs.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Composer/Field/ComposerDraft.swift",
+        "TheoremUI/Screens/Composer/Field/DraftEditor.swift",
+        "TheoremUI/Screens/Composer/Field/DraftField.swift",
+        "TheoremUI/Screens/Composer/Field/DraftInk.swift",
+        "TheoremUI/Screens/Composer/Field/DraftTextViewMac.swift",
+        "TheoremUI/Screens/Composer/Field/DraftTextViewPhone.swift",
+        "TheoremUI/Screens/Composer/Field/TriggerMenu.swift"
+      ]
+    },
+    "react/src/ui/disclosure-motion.ts": {
+      "swift": [],
+      "why": "It eases a browser panel that opens or shuts. SwiftUI animates layout itself."
+    },
+    "react/src/ui/earlier-pages.ts": {
+      "swift": ["TheoremUI/Screens/Transcript/TheoremChatTranscript.swift"],
+      "differs": "Swift asks for earlier messages one screen before the top. The web waits for the top unless the app sets a distance."
+    },
+    "react/src/ui/embedding-space-gl.ts": {
+      "swift": ["TheoremUI/Parts/Space/SpaceScene.swift"]
+    },
+    "react/src/ui/embedding-space-view.ts": {
+      "swift": [],
+      "why": "It only loads the drawing code later on the web. Swift ships in one piece."
+    },
+    "react/src/ui/far-rows.ts": {
+      "swift": [],
+      "why": "It leaves out rows far from the view. `LazyVStack` does that in SwiftUI."
+    },
+    "react/src/ui/glide.ts": {
+      "swift": [],
+      "why": "It moves a browser element from one place to another. SwiftUI animates layout itself."
+    },
+    "react/src/ui/icons.ts": {
+      "swift": ["TheoremUI/Parts/Theme/Icons.swift"],
+      "differs": "The icons are SF Symbols. A few have another shape, such as Send's arrow."
+    },
+    "react/src/ui/index.ts": {
+      "swift": [],
+      "why": "It only lists what the package exports. Each file that it names has a pair of its own."
+    },
+    "react/src/ui/labels-provider.tsx": {
+      "swift": ["TheoremUI/Screens/Shared/Words.swift", "Theorem/Client/TheoremLabels.swift"]
+    },
+    "react/src/ui/live-slots.ts": {
+      "swift": ["TheoremUI/Screens/Live/LiveSlots.swift"]
+    },
+    "react/src/ui/markdown-plugins.tsx": {
+      "swift": [
+        "TheoremUI/Parts/Markdown/MarkdownDocument.swift",
+        "TheoremUI/Parts/Markdown/MarkdownBlocks.swift",
+        "TheoremUI/Parts/Markdown/CodeBlock.swift",
+        "TheoremUI/Parts/Markdown/CodeGrammar.swift",
+        "TheoremUI/Screens/Transcript/ReplyRow.swift"
+      ]
+    },
+    "react/src/ui/mcp-icon.tsx": {
+      "swift": ["TheoremUI/Parts/Theme/McpMark.swift"]
+    },
+    "react/src/ui/media-viewer.tsx": {
+      "swift": ["TheoremUI/Parts/Media/MediaViewer.swift"]
+    },
+    "react/src/ui/sent-files.ts": {
+      "swift": [
+        "TheoremUI/Screens/Transcript/UserRow.swift",
+        "TheoremUI/Screens/Transcript/ToolMediaViews.swift"
+      ]
+    },
+    "react/src/ui/stable.ts": {
+      "swift": [],
+      "why": "It gives React the same object while a value reads the same. SwiftUI compares values itself."
+    },
+    "react/src/ui/theme.tsx": {
+      "swift": ["TheoremUI/Parts/Theme/TheoremTheme.swift"]
+    },
+    "react/src/ui/theorem-theme.ts": {
+      "swift": [
+        "TheoremUI/Parts/Theme/ThemeDefaults.swift",
+        "TheoremUI/Parts/Theme/TheoremTheme.swift",
+        "TheoremUI/Parts/Theme/ThemeColor.swift",
+        "TheoremUI/Parts/Theme/TypeScale.swift"
+      ]
+    },
+    "react/src/ui/tool-media.tsx": {
+      "swift": [
+        "TheoremUI/Screens/Shared/ToolMedia.swift",
+        "TheoremUI/Screens/Transcript/ToolMediaViews.swift"
+      ]
+    },
+    "react/src/ui/trace-patterns.tsx": {
+      "swift": ["TheoremUI/Parts/Theme/ChartFill.swift", "TheoremUI/Parts/Charts/ChartParts.swift"]
+    },
+    "react/src/ui/use-keyed-rows.ts": {
+      "swift": [
+        "TheoremUI/Screens/Consoles/SchemaFields.swift",
+        "TheoremUI/Screens/Consoles/StateFields.swift"
+      ]
+    },
+    "react/src/ui/video-poster.ts": {
+      "swift": ["TheoremUI/Parts/Media/MediaPlayback.swift"]
+    },
+    "web/src/client/live-client.ts": {
+      "swift": [
+        "Theorem/Sound/DeviceAudio.swift",
+        "Theorem/Sound/EngineHardware.swift",
+        "Theorem/Sound/Mixer.swift",
+        "Theorem/Sound/Resampler.swift",
+        "Theorem/Sound/AudioHardware.swift"
+      ],
+      "differs": "The core runs it over `swift/core/sound.ts`, which hands the sound to these files."
+    },
+    "web/src/client/live/live-video.ts": {
+      "swift": [
+        "Theorem/Camera/SessionCamera.swift",
+        "Theorem/Camera/DeviceCameras.swift",
+        "Theorem/Camera/PictureEncoder.swift",
+        "Theorem/Camera/CameraHardware.swift",
+        "Theorem/Camera/CameraPreview.swift"
+      ],
+      "differs": "The core uses `swift/core/camera.ts` in its place. Frames are scaled down where a camera has no small format."
+    },
+    "web/src/client/oauth-popup.ts": {
+      "swift": ["TheoremUI/Screens/Transcript/SignInSheet.swift"],
+      "differs": "A page signs in within the system's sheet, and tells the app by its callback address, not by a channel."
+    }
+  },
+  "swiftOnly": {
+    "TheoremUI/Parts/Markdown/MarkdownTable.swift": "The web draws a table with the control library's own component.",
+    "TheoremUI/Parts/Markdown/MarkdownText.swift": "The web draws Markdown with the control library's own component.",
+    "TheoremUI/Parts/Markdown/MarkdownView.swift": "The web draws Markdown with the control library's own component.",
+    "TheoremUI/Parts/Markdown/RefText.swift": "The web draws words with chips with the control library's own tokens.",
+    "TheoremUI/Parts/Markdown/ReplyTrust.swift": "It holds which hosts a reply can load pictures from, for the pictures that Swift fetches.",
+    "TheoremUI/Parts/Media/FileTiles.swift": "The web draws a file with the control library's own tile.",
+    "TheoremUI/Parts/Media/MediaItem.swift": "The media that Swift's viewer and cards show, as one type.",
+    "TheoremUI/Parts/Media/VectorPicture.swift": "It draws an SVG. A browser does that itself.",
+    "TheoremUI/Screens/Shared/ProfileHandle.swift": "It reads a profile's own words from the labels, which each web screen does in place.",
+    "TheoremUI/Screens/Shared/ReadingColumn.swift": "It centres the chat's column. The web does that with a style.",
+    "TheoremUI/TheoremUI.swift": "It exports Theorem with TheoremUI, so an app imports one module."
+  },
+  "webLabels": {
+    "@theorem.capture_page.asking": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.end": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.ended": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.failed": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.never_sign_in": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.not_accepted": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.opening": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.sending": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.sent": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.title": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.too_fast": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.too_large": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.too_long": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.too_many": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.too_many_tries": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.used": "Only the page that the other device opens in its browser says it.",
+    "@theorem.capture_page.video": "Only the page that the other device opens in its browser says it.",
+    "@theorem.embedding.space_off": "A browser can have WebGL turned off. Swift draws the space with SwiftUI."
+  },
+  "swiftLabels": {
+    "@theorem.tool.name": "The web shows it too, through a helper in `labels.ts`.",
+    "@theorem.voice_note.name": "The web shows it too, through a helper in `labels.ts`."
+  },
+  "read": {
+    "react/src/client/decision-images.ts": "0f50e4b8301abe0d",
+    "react/src/client/live/use-live-caption-log.ts": "2369516290c47eff",
+    "react/src/client/voice-recorder.ts": "c8fa56e57d461a77",
+    "react/src/components/InkWaveform.tsx": "903f9e065cc13c77",
+    "react/src/components/live/use-live-call.ts": "d0b968e0603359f2",
+    "react/src/components/use-composer-voice.ts": "4a216b02d719e026",
+    "react/src/components/use-editor-selection.ts": "a300fa43d1b3aa77",
+    "react/src/components/use-voice-playback.ts": "b1ed9cd91a598ea5",
+    "react/src/hooks/use-controller.ts": "e81f2242ea2c5a57",
+    "react/src/hooks/use-embedding-index.ts": "2dc3c80db3d1d452",
+    "react/src/hooks/use-second-ticker.ts": "be6c9d64bdab20ed",
+    "react/src/hooks/use-theorem-chat.ts": "c9d19eec89720fbf",
+    "react/src/hooks/use-theorem-decision.ts": "c37a68d28a60a067",
+    "react/src/hooks/use-theorem-embedding.ts": "35fcbcc1aeb69dfb",
+    "react/src/hooks/use-theorem-host.ts": "9a7b83186efe72c4",
+    "react/src/hooks/use-theorem-interface.ts": "d310969818d02081",
+    "react/src/hooks/use-trace-records.ts": "a80e7adbfe4ed728",
+    "react/src/hooks/use-turn-clock.ts": "c40918702f24346e",
+    "react/src/index.ts": "691462fd95bc3ad7",
+    "react/src/live.ts": "8311e5fe597be746",
+    "react/src/ui/AnotherDeviceCaptureDialog.tsx": "9929a8c1c6461a07",
+    "react/src/ui/AnotherDeviceCapturePage.tsx": "6e14e3574e64ca9b",
+    "react/src/ui/AskAnswers.tsx": "e1042517122a9b57",
+    "react/src/ui/AskComposer.tsx": "b03704278a943c0a",
+    "react/src/ui/CardWall.tsx": "23e105a50545ae42",
+    "react/src/ui/ChatComposerBar.tsx": "6f000735bd04a892",
+    "react/src/ui/ChatComposerRow.tsx": "86eaf14a7b064a23",
+    "react/src/ui/ChatPicture.tsx": "46fa0067083d3a06",
+    "react/src/ui/ChatTranscript.tsx": "f5daa1f47d633ccf",
+    "react/src/ui/ComposerControls.tsx": "eed8e8085c9ee59e",
+    "react/src/ui/ComposerMorph.tsx": "6f666807b23d2fa8",
+    "react/src/ui/ConsoleFrame.tsx": "1c7a919299ab3629",
+    "react/src/ui/DecisionAnswers.tsx": "28e73177c08cab65",
+    "react/src/ui/DecisionImages.tsx": "d4dad4ad90fef681",
+    "react/src/ui/EmbeddingDocuments.tsx": "27c8e0406fed99b2",
+    "react/src/ui/EmbeddingQuery.tsx": "ac40a821c4bdd67a",
+    "react/src/ui/EmbeddingResults.tsx": "1facbcda69cc67bf",
+    "react/src/ui/EmbeddingSpace.tsx": "5b6e34742567cd12",
+    "react/src/ui/LiveCallTile.tsx": "76960e7475cb9220",
+    "react/src/ui/LiveCaptionsPanel.tsx": "b5e956fb9ec69e7c",
+    "react/src/ui/LiveMicToggle.tsx": "22c5baefa2b03a4f",
+    "react/src/ui/LiveNotices.tsx": "cb92b51d3c7224b4",
+    "react/src/ui/LiveRunner.tsx": "6046f6bec8a09f04",
+    "react/src/ui/LiveToolGateDialog.tsx": "56a91edb91283c74",
+    "react/src/ui/LiveVideoPreview.tsx": "a456a5cfcbe883dc",
+    "react/src/ui/PaneState.tsx": "3ea0c599ef507765",
+    "react/src/ui/QrCode.tsx": "09c59fa7a757fc93",
+    "react/src/ui/RadialCharts.tsx": "dceda41d2f1a1692",
+    "react/src/ui/RankedBars.tsx": "411bad374e4ff272",
+    "react/src/ui/SchemaFields.tsx": "106c4fdce2a1f44c",
+    "react/src/ui/ShapedData.tsx": "0c91f4e2a89b3535",
+    "react/src/ui/SidePanel.tsx": "acdbe798e1717978",
+    "react/src/ui/StateFields.tsx": "0ec58a92b9412181",
+    "react/src/ui/TheoremChat.tsx": "ea7a238ba1f142b4",
+    "react/src/ui/TheoremDecision.tsx": "321418e799e3490d",
+    "react/src/ui/TheoremEmbedding.tsx": "c738d3897bee9c82",
+    "react/src/ui/TheoremHost.tsx": "276591625c32aa63",
+    "react/src/ui/TheoremSurface.tsx": "2002bd82d67755eb",
+    "react/src/ui/ToolGateCard.tsx": "de8807900f3c9591",
+    "react/src/ui/ToolResult.tsx": "ca864e2882298538",
+    "react/src/ui/ToolResultCharts.tsx": "5dffa4ef7a889edc",
+    "react/src/ui/TraceCharts.tsx": "4e790b3c320facc1",
+    "react/src/ui/TraceGuardrails.tsx": "a76a0a53ed70fefb",
+    "react/src/ui/TraceInspector.tsx": "3bf197e46b7c0ee2",
+    "react/src/ui/TraceInspectorPanel.tsx": "4b5690ae650aeb3c",
+    "react/src/ui/TraceOverview.tsx": "fdffb9f1f2f47033",
+    "react/src/ui/TraceSpanDetail.tsx": "99ee99c44f76d381",
+    "react/src/ui/TraceStory.tsx": "672cf282af7b3596",
+    "react/src/ui/TraceValues.tsx": "6bdb022611b676d1",
+    "react/src/ui/TraceWaterfall.tsx": "4bd87a1e0b4d89c0",
+    "react/src/ui/VoiceNote.tsx": "d291d466b2d66fe0",
+    "react/src/ui/VoicePart.tsx": "526e3ed03e4b04d0",
+    "react/src/ui/arrive.tsx": "92ef9a17c66f8080",
+    "react/src/ui/built/theme.css": "b0c2132108d48c6b",
+    "react/src/ui/code-language.ts": "f53027ee2880181d",
+    "react/src/ui/composer-refs.tsx": "b08250f8bd678dc6",
+    "react/src/ui/disclosure-motion.ts": "00f4c824ff146ed5",
+    "react/src/ui/earlier-pages.ts": "028d5dae0882a513",
+    "react/src/ui/embedding-space-gl.ts": "b66627666d056c9f",
+    "react/src/ui/embedding-space-view.ts": "96b32fa45a722039",
+    "react/src/ui/far-rows.ts": "8e1c8ac59eb3e21d",
+    "react/src/ui/glide.ts": "1b15d2ff827a420a",
+    "react/src/ui/icons.ts": "3edd68519de1805d",
+    "react/src/ui/index.ts": "e9f84994556427a0",
+    "react/src/ui/labels-provider.tsx": "6ab08d88f46d0ec1",
+    "react/src/ui/live-slots.ts": "5353b2172cd78963",
+    "react/src/ui/markdown-plugins.tsx": "f81891e790394fec",
+    "react/src/ui/mcp-icon.tsx": "7a9aefa51bf7d404",
+    "react/src/ui/media-viewer.tsx": "5bce254a9e0d6992",
+    "react/src/ui/sent-files.ts": "375517d69c77ae97",
+    "react/src/ui/stable.ts": "88ab09ca1815a368",
+    "react/src/ui/theme.tsx": "6ba162521d0d97cb",
+    "react/src/ui/theorem-theme.ts": "b50ba0449a2f5e14",
+    "react/src/ui/tool-media.tsx": "5bea3f0d3fc40c91",
+    "react/src/ui/trace-patterns.tsx": "6616c241841bd07a",
+    "react/src/ui/use-keyed-rows.ts": "20eebbb3253fe587",
+    "react/src/ui/video-poster.ts": "ebf581daccdb64fe",
+    "swift/Sources/Theorem/Camera/CameraHardware.swift": "145c75e27d4ed70a",
+    "swift/Sources/Theorem/Camera/CameraPreview.swift": "e3f188bd4c818f57",
+    "swift/Sources/Theorem/Camera/DeviceCameras.swift": "0c50878f2194f25f",
+    "swift/Sources/Theorem/Camera/PictureEncoder.swift": "1612c6d718ec63f1",
+    "swift/Sources/Theorem/Camera/SessionCamera.swift": "aa0e11df217724c4",
+    "swift/Sources/Theorem/Client/CallControllers.swift": "b4cef9352f24fc10",
+    "swift/Sources/Theorem/Client/ChatController.swift": "8fc7e6908b8252af",
+    "swift/Sources/Theorem/Client/ControllerBridge.swift": "c19d963b11583d05",
+    "swift/Sources/Theorem/Client/HostConnection.swift": "6f9f3055b88f4b2c",
+    "swift/Sources/Theorem/Client/LiveCallController.swift": "e40fc3f7cccbf0f7",
+    "swift/Sources/Theorem/Client/Stores.swift": "98ee696a25720242",
+    "swift/Sources/Theorem/Client/TheoremLabels.swift": "cd698ca5946ea4e1",
+    "swift/Sources/Theorem/Client/TraceFeed.swift": "f67b28f28a0fa265",
+    "swift/Sources/Theorem/Sound/AudioHardware.swift": "4b8d7be4644a25bc",
+    "swift/Sources/Theorem/Sound/DeviceAudio.swift": "8b52385111a1fd7c",
+    "swift/Sources/Theorem/Sound/EngineHardware.swift": "bad0f908134eda0c",
+    "swift/Sources/Theorem/Sound/Mixer.swift": "20eeef3fac98a75a",
+    "swift/Sources/Theorem/Sound/Resampler.swift": "7e1c1c40431f4480",
+    "swift/Sources/TheoremUI/Parts/Charts/BarWaterfall.swift": "852c8688ebd3fa4b",
+    "swift/Sources/TheoremUI/Parts/Charts/ChartParts.swift": "af179ed3405ee716",
+    "swift/Sources/TheoremUI/Parts/Charts/RadialCharts.swift": "ba30a93608073299",
+    "swift/Sources/TheoremUI/Parts/Charts/RankedBars.swift": "05700021cafd7904",
+    "swift/Sources/TheoremUI/Parts/Charts/ResultCharts.swift": "5635b0cd8964f74e",
+    "swift/Sources/TheoremUI/Parts/Charts/TraceCharts.swift": "c8ce68543a55248b",
+    "swift/Sources/TheoremUI/Parts/Markdown/Citations.swift": "57a80710ec7787e6",
+    "swift/Sources/TheoremUI/Parts/Markdown/CodeBlock.swift": "75b67dd0bd18324f",
+    "swift/Sources/TheoremUI/Parts/Markdown/CodeGrammar.swift": "13366c9e04b53fe4",
+    "swift/Sources/TheoremUI/Parts/Markdown/MarkdownBlocks.swift": "11241b26a15370af",
+    "swift/Sources/TheoremUI/Parts/Markdown/MarkdownDocument.swift": "fdd8328f87b74e47",
+    "swift/Sources/TheoremUI/Parts/Media/CardWall.swift": "c08d0610155fce59",
+    "swift/Sources/TheoremUI/Parts/Media/MediaPlayback.swift": "d5c4e5f268ddb641",
+    "swift/Sources/TheoremUI/Parts/Media/MediaViewer.swift": "3488328c80ac3c72",
+    "swift/Sources/TheoremUI/Parts/Media/Picture.swift": "1cd292fdaafd179e",
+    "swift/Sources/TheoremUI/Parts/Media/PictureCards.swift": "e2f602b729b16416",
+    "swift/Sources/TheoremUI/Parts/Media/QrCode.swift": "d162f122269d2238",
+    "swift/Sources/TheoremUI/Parts/Panels/ActionCards.swift": "eeaf9cada6bb9355",
+    "swift/Sources/TheoremUI/Parts/Panels/Console.swift": "cc24c203e74206f2",
+    "swift/Sources/TheoremUI/Parts/Panels/Motion.swift": "60225ea7362a1253",
+    "swift/Sources/TheoremUI/Parts/Panels/PaneStates.swift": "04bd7a5d9d6d8ebf",
+    "swift/Sources/TheoremUI/Parts/Panels/SidePanel.swift": "b0d2799d8c0493ac",
+    "swift/Sources/TheoremUI/Parts/Space/EmbeddingSpaceView.swift": "c19c773a1673e7c2",
+    "swift/Sources/TheoremUI/Parts/Space/SpaceScene.swift": "7b4ca933d27ac50a",
+    "swift/Sources/TheoremUI/Parts/Theme/ChartFill.swift": "7df62cfe1db9d1cf",
+    "swift/Sources/TheoremUI/Parts/Theme/Controls.swift": "eb5c32185457be2d",
+    "swift/Sources/TheoremUI/Parts/Theme/Icons.swift": "65e04e68b6a5b230",
+    "swift/Sources/TheoremUI/Parts/Theme/Layouts.swift": "264ebe518ee1d02d",
+    "swift/Sources/TheoremUI/Parts/Theme/McpMark.swift": "c9d12744dca8b8c9",
+    "swift/Sources/TheoremUI/Parts/Theme/ThemeColor.swift": "8a738c097417da05",
+    "swift/Sources/TheoremUI/Parts/Theme/ThemeDefaults.swift": "5a25c0a3e6f43450",
+    "swift/Sources/TheoremUI/Parts/Theme/TheoremTheme.swift": "5d0cc03a2b878462",
+    "swift/Sources/TheoremUI/Parts/Theme/TypeScale.swift": "b74f1256ea5456ed",
+    "swift/Sources/TheoremUI/Parts/Voice/InkWaveform.swift": "a9b59f59ba6e2f72",
+    "swift/Sources/TheoremUI/Parts/Voice/VoiceNote.swift": "72d9b0432751214e",
+    "swift/Sources/TheoremUI/Screens/Chat/TheoremChat.swift": "7629f00a2b6eaab3",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/AskCard.swift": "9257d347dbc9c922",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/AskFields.swift": "cc9daac0656adaab",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/AskModel.swift": "815973e4028711fe",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/DayField.swift": "426ea6ad53522f27",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/RankingField.swift": "815095b4e8873921",
+    "swift/Sources/TheoremUI/Screens/Composer/Ask/UploadField.swift": "253c873c067412f7",
+    "swift/Sources/TheoremUI/Screens/Composer/ChatComposerBar.swift": "930745fcd712f60f",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerFiles.swift": "dfb3d0286bc8558a",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerMenu.swift": "41e78deeeeae126e",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerModel.swift": "82c00c3a458f7e4a",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerOptions.swift": "3b353d3702827cc2",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerPills.swift": "856f277b52ce0e54",
+    "swift/Sources/TheoremUI/Screens/Composer/ComposerTray.swift": "030e5f141ae8dfd5",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/ComposerDraft.swift": "13c6dc5a5585d59c",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/DraftEditor.swift": "a92abf613591db30",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/DraftField.swift": "e5e7e71dd60eb920",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/DraftInk.swift": "1b7f294df9d8bb20",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/DraftTextViewMac.swift": "73722a71d9e1e007",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/DraftTextViewPhone.swift": "74deb26b11d92a17",
+    "swift/Sources/TheoremUI/Screens/Composer/Field/TriggerMenu.swift": "11994bc610e26d7d",
+    "swift/Sources/TheoremUI/Screens/Composer/FilePickers.swift": "4c000df221f24d1f",
+    "swift/Sources/TheoremUI/Screens/Composer/LiveComposerBar.swift": "cd9dce43b1034b09",
+    "swift/Sources/TheoremUI/Screens/Composer/TheoremChatComposer.swift": "ecd5996c6193d1e5",
+    "swift/Sources/TheoremUI/Screens/Composer/VoiceRecorder.swift": "2c073432acbff493",
+    "swift/Sources/TheoremUI/Screens/Consoles/Choices.swift": "4041e0265a669cfb",
+    "swift/Sources/TheoremUI/Screens/Consoles/ConsoleStates.swift": "d98f07e25e1d0af7",
+    "swift/Sources/TheoremUI/Screens/Consoles/DecisionAnswers.swift": "812bfb9b78e38fda",
+    "swift/Sources/TheoremUI/Screens/Consoles/EmbeddingFields.swift": "7a9c753d1f9691e5",
+    "swift/Sources/TheoremUI/Screens/Consoles/EmbeddingForms.swift": "92e2615bb88b79f2",
+    "swift/Sources/TheoremUI/Screens/Consoles/EmbeddingResults.swift": "2ecc4dde7d40200e",
+    "swift/Sources/TheoremUI/Screens/Consoles/Fields.swift": "66b104e7e940bcf0",
+    "swift/Sources/TheoremUI/Screens/Consoles/FileDrop.swift": "deee5ef293baed1a",
+    "swift/Sources/TheoremUI/Screens/Consoles/NumberEntry.swift": "918161686cba0501",
+    "swift/Sources/TheoremUI/Screens/Consoles/SchemaFields.swift": "d844bbf6f05da9b6",
+    "swift/Sources/TheoremUI/Screens/Consoles/StateFields.swift": "7862c34e9f778b91",
+    "swift/Sources/TheoremUI/Screens/Consoles/TheoremDecision.swift": "d8765855146c0829",
+    "swift/Sources/TheoremUI/Screens/Consoles/TheoremEmbedding.swift": "241e741d20a14396",
+    "swift/Sources/TheoremUI/Screens/Consoles/TheoremHost.swift": "3e3ece5dcbaa8592",
+    "swift/Sources/TheoremUI/Screens/Live/AnotherDeviceCaptureSession.swift": "d4a403e37e05e602",
+    "swift/Sources/TheoremUI/Screens/Live/AnotherDeviceCaptureSheet.swift": "abf624c96e46e1c2",
+    "swift/Sources/TheoremUI/Screens/Live/LiveCallTile.swift": "f171d83141e880ab",
+    "swift/Sources/TheoremUI/Screens/Live/LiveCaptionsPanel.swift": "a0a36366d6a885d3",
+    "swift/Sources/TheoremUI/Screens/Live/LiveControls.swift": "92d0e6812c35d0e4",
+    "swift/Sources/TheoremUI/Screens/Live/LiveNotices.swift": "bc2d3e541d84bd27",
+    "swift/Sources/TheoremUI/Screens/Live/LiveSlots.swift": "1252a08fcfce32bc",
+    "swift/Sources/TheoremUI/Screens/Live/LiveStage.swift": "08403f85f0092056",
+    "swift/Sources/TheoremUI/Screens/Live/LiveToolGateDialog.swift": "e9dbc81942caaca6",
+    "swift/Sources/TheoremUI/Screens/Live/LiveVideoPreview.swift": "c4313e858a698741",
+    "swift/Sources/TheoremUI/Screens/Live/TheoremLive.swift": "e21e656499172b6f",
+    "swift/Sources/TheoremUI/Screens/Shared/TheoremSurface.swift": "bc8ad72873c1775b",
+    "swift/Sources/TheoremUI/Screens/Shared/ToolMedia.swift": "0c42a4bb08ff7023",
+    "swift/Sources/TheoremUI/Screens/Shared/Words.swift": "06fb511416f57326",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceGuardrails.swift": "1fe3037fa5793914",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceInspector.swift": "d0f7a59b3b5246eb",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceModel.swift": "c2fbd29403de934f",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceOverview.swift": "38e95e25623700a4",
+    "swift/Sources/TheoremUI/Screens/Trace/TracePanel.swift": "54f72c20e0e100de",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceSearch.swift": "94c9d0b6a0d6645a",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceSpanDetail.swift": "094f84fb808b8a42",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceStats.swift": "117df6d76f4855eb",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceStory.swift": "61413d96a651bc87",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceTimeline.swift": "1d206abc01fde22b",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceTurnCharts.swift": "ead20a97246e30c6",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceValues.swift": "799cb86864f1a311",
+    "swift/Sources/TheoremUI/Screens/Trace/TraceWording.swift": "1415892d937f47b2",
+    "swift/Sources/TheoremUI/Screens/Transcript/AskAnswers.swift": "b7fd86d6e3460138",
+    "swift/Sources/TheoremUI/Screens/Transcript/ChatTranscript.swift": "73bfa24370ef2a60",
+    "swift/Sources/TheoremUI/Screens/Transcript/Kept.swift": "6e49673bebe5deea",
+    "swift/Sources/TheoremUI/Screens/Transcript/MessageChrome.swift": "3530dad33d835042",
+    "swift/Sources/TheoremUI/Screens/Transcript/ReplyRow.swift": "aa4437de21f824bb",
+    "swift/Sources/TheoremUI/Screens/Transcript/ShapedData.swift": "5f54b442a0a5af47",
+    "swift/Sources/TheoremUI/Screens/Transcript/ShapedNode.swift": "240d49d095b8c156",
+    "swift/Sources/TheoremUI/Screens/Transcript/SignInSheet.swift": "0b3cf04b0b46b5d1",
+    "swift/Sources/TheoremUI/Screens/Transcript/TheoremChatTranscript.swift": "f1bbee3561604bbf",
+    "swift/Sources/TheoremUI/Screens/Transcript/ToolGateCard.swift": "6f09828810e61ffa",
+    "swift/Sources/TheoremUI/Screens/Transcript/ToolMediaViews.swift": "637de3111cd086d2",
+    "swift/Sources/TheoremUI/Screens/Transcript/ToolResult.swift": "e5ae7c2d9a0d57e5",
+    "swift/Sources/TheoremUI/Screens/Transcript/ToolRuns.swift": "d3e82bc23257d6db",
+    "swift/Sources/TheoremUI/Screens/Transcript/TranscriptSlots.swift": "c66c7327c7d08782",
+    "swift/Sources/TheoremUI/Screens/Transcript/UserRow.swift": "f243ac1faaeb9f9b",
+    "swift/Sources/TheoremUI/Screens/Transcript/VoicePart.swift": "eec54c045b3901ad",
+    "web/src/client/live-client.ts": "8ff0adf106ddde07",
+    "web/src/client/live/live-video.ts": "e2d2f8bb8d23815e",
+    "web/src/client/oauth-popup.ts": "76576792ae9bb321"
+  }
+}

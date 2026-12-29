@@ -128,8 +128,7 @@ struct TraceTurn<End: View>: View {
 
   private var picker: some View {
     VStack(alignment: .leading, spacing: theme.space(1)) {
-      let isOne = reading.turns.count < 2
-      if !isOne {
+      if reading.turns.count > 1 {
         Button {
           model.pick(nil)
         } label: {
@@ -164,12 +163,10 @@ struct TraceTurn<End: View>: View {
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if !isOne {
-          step(
-            .previous, reading.isCalls ? .panelTraceCallsPrevious : .panelTracePrevious,
-            to: index - 1)
-          step(.next, reading.isCalls ? .panelTraceCallsNext : .panelTraceNext, to: index + 1)
-        }
+        step(
+          .previous, reading.isCalls ? .panelTraceCallsPrevious : .panelTracePrevious,
+          to: index - 1)
+        step(.next, reading.isCalls ? .panelTraceCallsNext : .panelTraceNext, to: index + 1)
         end
       }
     }

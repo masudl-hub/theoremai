@@ -110,10 +110,13 @@ public struct CitationRow: View {
     self.moreLabel = moreLabel
   }
 
+  /// No reading column has room for more on one line, and each more is a line to measure.
+  private static let most = 12
+
   public var body: some View {
     if !items.isEmpty {
       ViewThatFits(in: .horizontal) {
-        ForEach((1...min(items.count, 8)).reversed(), id: \.self) { row(showing: $0) }
+        ForEach((1...min(items.count, Self.most)).reversed(), id: \.self) { row(showing: $0) }
         row(showing: 0)
       }
       .frame(maxWidth: .infinity, alignment: .leading)

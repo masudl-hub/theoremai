@@ -11,10 +11,12 @@ public struct ChartRow: Identifiable, Sendable, Hashable {
   public var color: ThemeColor?
   /// More about the row, shown when it is touched or pointed at.
   public var detail: String?
+  /// False for a part too thin to see in a bar that parts share: only the key has it.
+  public var isDrawn: Bool
 
   public init(
     id: String, name: String, value: Double, fill: ChartFill? = nil, color: ThemeColor? = nil,
-    detail: String? = nil
+    detail: String? = nil, isDrawn: Bool = true
   ) {
     self.id = id
     self.name = name
@@ -22,6 +24,7 @@ public struct ChartRow: Identifiable, Sendable, Hashable {
     self.fill = fill
     self.color = color
     self.detail = detail
+    self.isDrawn = isDrawn
   }
 
   /// The value as a length: never negative, and never without an end.

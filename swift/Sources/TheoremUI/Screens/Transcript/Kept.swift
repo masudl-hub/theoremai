@@ -37,7 +37,8 @@ extension CodeLabels {
   @MainActor static var screens: CodeLabels {
     CodeLabels(
       copy: words(.astryxCodeBlockCopyCode), copied: words(.astryxCodeBlockCopied),
-      code: words(.astryxCodeBlockCode))
+      code: words(.astryxCodeBlockCode),
+      diff: words(.astryxCodeBlockDiffLabel, ["language": "{language}"]))
   }
 }
 

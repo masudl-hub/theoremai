@@ -44,6 +44,6 @@ struct TraceTimeline: View {
       activity: turn.activity.map {
         WaterfallActivity(at: $0.at, model: $0.model, tools: $0.tools)
       },
-      total: turn.bars.map(\.to).max() ?? 0)
+      total: max(turn.bars.first?.mark.durationMs ?? 0, 1))
   }
 }

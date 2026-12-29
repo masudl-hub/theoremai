@@ -182,6 +182,8 @@ export type AuthChallengeCardProps = {
   onAuthenticated?: (secret?: string) => void;
   /** Signed in, and the answer is on its way; the sign-in returns if it fails. */
   submitted?: boolean;
+  /** "Not now": the call goes on without the sign-in. Without it, the card has no such button. */
+  onDecline?: () => void;
 };
 
 type AuthChallenge = AuthGate['authChallenge'];
@@ -257,6 +259,7 @@ function AuthChallengeBody({
   toolName,
   onAuthenticated,
   submitted = false,
+  onDecline,
 }: AuthChallengeCardProps) {
   const t = useLabels();
   const challenge = gate.authChallenge;
@@ -295,6 +298,15 @@ function AuthChallengeBody({
         onSubmit={submit}
         onOpenSignIn={openSignIn}
       />
+      {onDecline && !submitted ? (
+        <HStack justify="end">
+          <Button
+            label={t('@theorem.gate.auth.not_now')}
+            variant="secondary"
+            onClick={() => onDecline()}
+          />
+        </HStack>
+      ) : null}
     </ActionCard>
   );
 }

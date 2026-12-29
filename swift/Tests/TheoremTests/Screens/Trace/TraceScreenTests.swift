@@ -54,7 +54,7 @@ import TheoremWire
     #expect(model.isEmpty)
   }
 
-  @Test func aFilterFindsStepsAndLeavesWithTheTurn() async throws {
+  @Test func aFilterFindsStepsAndGoesOnToTheNextTurn() async throws {
     let model = await model(try TraceFixtures.conversation(2))
     model.pick(try #require(model.reading?.turns.first?.id))
     await model.settled()
@@ -73,9 +73,16 @@ import TheoremWire
         value: Client.TraceFilterValue(type: "float", value: .double(-1))), at: id)
     await model.settled()
     #expect(model.filters.count == 1 && model.matches == [])
+    model.pick(try #require(model.reading?.turns.last?.id))
+    await model.settled()
+    #expect(model.filters.count == 1 && model.matches == [])
     model.remove(id)
     await model.settled()
     #expect(model.matches == nil)
+    model.put(field, filter)
+    model.pick(nil)
+    await model.settled()
+    #expect(model.filters.isEmpty && model.matches == nil)
   }
 
   // MARK: What a press does

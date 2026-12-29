@@ -223,7 +223,7 @@ Set these options when your app needs a different retry plan, microphone, or rel
 | `audio.microphone` | The `MediaTrackConstraints` the client asks the browser for. | One channel, with echo cancellation, noise suppression, and auto gain on |
 | `audio.bargeInRms` | While the model speaks, the client does not send a microphone frame quieter than this level (0 to 1). Speaker sound then does not interrupt the model. `0` sends every frame. For an iPhone app that records through the system's voice processing, use `IPHONE_BARGE_IN_RMS`. | `0.05` |
 | `audio.inputSampleRate` | The sample rate, in Hz, of the PCM the client sends. | `16000` |
-| `audio.outputSampleRate` | The sample rate, in Hz, of raw PCM audio from the model. | `24000` |
+| `audio.outputSampleRate` | The sample rate, in Hz, of raw PCM audio from the model. A WAV file from the model plays at its own rate. | `24000` |
 | `relayUrl` | The relay address. | `wss://<host>/api/live/relay?profile=<id>` |
 | `createSocket` | Makes the socket for each open: the first and each reconnect. It gets the URL and `{ reconnect }`, and can return a promise, for example to get a new token for each connect. The connect timeout includes the wait. If it throws or rejects, the open fails with that error. | `new WebSocket(url)` |
 

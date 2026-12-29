@@ -220,15 +220,6 @@ export class Sound {
         return bufferOf(new Float32Array(length), rate);
       }
 
-      /** Reads a WAV file: 16-bit samples of one channel after a header of 44 bytes. */
-      decodeAudioData(data: ArrayBuffer): Promise<Buffer> {
-        const view = new DataView(data);
-        if (data.byteLength < 44 || view.getUint32(0) !== 0x52494646)
-          return Promise.reject(named('EncodingError'));
-        const length = (data.byteLength - 44) / 2;
-        return Promise.resolve(bufferOf(new Float32Array(length), view.getUint32(24, true)));
-      }
-
       createBufferSource() {
         return new Source(sound, this.#nth, this.#since);
       }

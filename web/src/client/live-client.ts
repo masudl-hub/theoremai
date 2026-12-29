@@ -41,6 +41,7 @@ import type { PageTools } from './live/live-page-tool.ts';
 import type { LiveCallEnd, LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
 import { runLiveToolCall } from './live/run-live-tool-call.ts';
+import { readWave } from './live/wav.ts';
 import { isPermissionDeniedError } from './live-errors.ts';
 import {
   type ExecuteToolOnRelay,
@@ -1160,9 +1161,9 @@ export class LiveSessionClient {
     const epoch = this.audioEpoch;
     for (const chunk of mediaChunks) {
       this.audioChain = this.audioChain
-        .then(async () => {
+        .then(() => {
           if (epoch !== this.audioEpoch) return;
-          await this.enqueueAudioChunk(chunk.data, chunk.mimeType);
+          this.enqueueAudioChunk(chunk.data, chunk.mimeType);
         })
         .catch((err: unknown) => {
           this.options.onError?.(asError(err));
@@ -1199,7 +1200,7 @@ export class LiveSessionClient {
     });
   }
 
-  private async enqueueAudioChunk(base64Data: string, mimeType?: string): Promise<void> {
+  private enqueueAudioChunk(base64Data: string, mimeType?: string): void {
     if (!this.audioContext) return;
 
     try {
@@ -1210,8 +1211,15 @@ export class LiveSessionClient {
       let audioBuffer: AudioBuffer;
 
       if (mimeType?.includes('wav')) {
-        const wavBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        audioBuffer = await this.audioContext.decodeAudioData(wavBuffer as ArrayBuffer);
+        // why: Safari's `decodeAudioData` refuses a WAV file of fewer than 5 samples, and Gemini
+        // Live starts a reply with files of one.
+        const { channels, sampleRate } = readWave(bytes);
+        audioBuffer = this.audioContext.createBuffer(
+          channels.length,
+          channels[0].length,
+          sampleRate,
+        );
+        for (const [at, samples] of channels.entries()) audioBuffer.getChannelData(at).set(samples);
       } else {
         // why: Raw PCM is one channel of 16-bit little-endian samples.
         const float32 = pcm16BytesToFloat32(bytes);

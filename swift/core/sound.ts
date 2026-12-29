@@ -8,7 +8,6 @@
 import { Event, EventTarget, eventWith, Handler } from './events.ts';
 import { DOMException } from './exception.ts';
 import type { HostSound, MicrophoneEvents, Running, SoundEvents } from './host.ts';
-import { readWave } from './wav.ts';
 
 export type Audio = {
   openSound(events: SoundEvents): HostSound;
@@ -375,15 +374,6 @@ class AudioContext extends EventTarget {
     }
     const made = Array.from({ length: channels }, () => new Float32Array(length));
     return new AudioBuffer(made, sampleRate);
-  }
-
-  /** Reads WAV alone, which is what a live model sends. The buffer keeps the file's own rate. */
-  decodeAudioData(file: ArrayBuffer): Promise<AudioBuffer> {
-    // why: What a promise's own function throws rejects the promise, as a file that is no WAV must.
-    return new Promise((resolve) => {
-      const { channels, sampleRate } = readWave(file);
-      resolve(new AudioBuffer(channels, sampleRate));
-    });
   }
 
   play(source: AudioBufferSourceNode, at: number): void {

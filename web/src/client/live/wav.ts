@@ -1,7 +1,5 @@
 /** @module Reads the samples of a WAV file: whole numbers of 8 to 32 bits, or floats of 32 or 64. */
 
-import { DOMException } from './exception.ts';
-
 export type Wave = { sampleRate: number; channels: Float32Array<ArrayBuffer>[] };
 
 const [WHOLE, FLOAT, EXTENSIBLE] = [1, 3, 0xfffe];
@@ -12,6 +10,7 @@ const nameAt = (data: DataView, at: number) =>
   String.fromCharCode(...[0, 1, 2, 3].map((place) => data.getUint8(at + place)));
 
 function refuse(): never {
+  // labels-exempt: internal diagnostic; the user reads the error kind's wording
   throw new DOMException('The sound is not a WAV file that can be read', 'EncodingError');
 }
 
@@ -39,8 +38,8 @@ function readerOf(data: DataView, { kind, size }: Format): (at: number) => numbe
   return refuse();
 }
 
-export function readWave(file: ArrayBuffer): Wave {
-  const data = new DataView(file);
+export function readWave(file: Uint8Array): Wave {
+  const data = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (file.byteLength < 12 || nameAt(data, 0) !== 'RIFF' || nameAt(data, 8) !== 'WAVE') refuse();
   let format: Format | undefined;
   for (let at = 12; at + 8 <= file.byteLength; ) {

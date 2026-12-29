@@ -57,7 +57,7 @@ export interface PersonMessage extends InboxItem<'person_message'> {
 export type OwnItem = LateResultItem | PersonMessage;
 
 /** Whether `item` is a person's message. */
-export function isPersonMessage(item: OwnItem): item is PersonMessage {
+function isPersonMessage(item: OwnItem): item is PersonMessage {
   return item.kind === 'person_message';
 }
 

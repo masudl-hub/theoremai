@@ -3286,7 +3286,7 @@ extension Client {
 
   /// Told apart by `type`.
   public enum EmbeddingPart: Codable, Hashable, Sendable {
-    case text(Wire.PartText)
+    case text(Wire.UserTextPartText)
     case media(Wire.LiveClientMessageVideo)
     case mediaRef(EmbeddingPartMediaRef)
     /// One this app does not know, from a newer host.
@@ -3297,7 +3297,7 @@ extension Client {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "text": self = .text(try Wire.UserTextPartText(from: decoder))
       case "media": self = .media(try Wire.LiveClientMessageVideo(from: decoder))
       case "media-ref": self = .mediaRef(try EmbeddingPartMediaRef(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
@@ -4112,6 +4112,37 @@ extension Client {
       self.parts = parts
       self.attachments = attachments
       self.answers = answers
+    }
+  }
+
+  /// Told apart by `type`.
+  public enum InteractionPart: Codable, Hashable, Sendable {
+    case text(ToolOutputPartText)
+    case file(Wire.HistoryMessagePartFile)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "type" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "text": self = .text(try ToolOutputPartText(from: decoder))
+      case "image", "audio", "video", "document": self = .file(try Wire.HistoryMessagePartFile(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .text(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("text", forKey: .key)
+        try value.encode(to: encoder)
+      case .file(let value):
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
     }
   }
 
@@ -6777,7 +6808,7 @@ extension Client {
 
   /// Told apart by `type`.
   public enum LiveWorkEvent: Codable, Hashable, Sendable {
-    case thought(Wire.PartText)
+    case thought(Wire.UserTextPartText)
     case citation(Wire.ChatLineCitation)
     case clientRenderable(Wire.ChatLineClientRenderable)
     case tool(LiveWorkEventTool)
@@ -6789,7 +6820,7 @@ extension Client {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "thought": self = .thought(try Wire.PartText(from: decoder))
+      case "thought": self = .thought(try Wire.UserTextPartText(from: decoder))
       case "citation": self = .citation(try Wire.ChatLineCitation(from: decoder))
       case "client_renderable": self = .clientRenderable(try Wire.ChatLineClientRenderable(from: decoder))
       case "tool": self = .tool(try LiveWorkEventTool(from: decoder))
@@ -7409,7 +7440,7 @@ extension Client {
     case link(PlainReadingLink)
     case date(PlainReadingDate)
     case dateTime(PlainReadingDate)
-    case text(Wire.PartText)
+    case text(Wire.UserTextPartText)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
 
@@ -7424,7 +7455,7 @@ extension Client {
       case "link": self = .link(try PlainReadingLink(from: decoder))
       case "date": self = .date(try PlainReadingDate(from: decoder))
       case "date-time": self = .dateTime(try PlainReadingDate(from: decoder))
-      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "text": self = .text(try Wire.UserTextPartText(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
     }
@@ -8782,10 +8813,10 @@ extension Client {
   }
 
   public struct ShapeParts: Codable, Hashable, Sendable {
-    public var parts: [Wire.HistoryMessagePart]
+    public var parts: [InteractionPart]
 
     public init(
-      parts: [Wire.HistoryMessagePart]
+      parts: [InteractionPart]
     ) {
       self.parts = parts
     }
@@ -10279,7 +10310,7 @@ extension Client {
 
   /// Told apart by `type`.
   public enum ToolOutputPart: Codable, Hashable, Sendable {
-    case text(Wire.PartText)
+    case text(ToolOutputPartText)
     case file(ToolOutputPartFile)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
@@ -10289,7 +10320,7 @@ extension Client {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "text": self = .text(try ToolOutputPartText(from: decoder))
       case "image", "audio", "video", "document": self = .file(try ToolOutputPartFile(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
@@ -10333,6 +10364,19 @@ extension Client {
       self.data = data
       self.description = description
       self.uri = uri
+    }
+  }
+
+  public struct ToolOutputPartText: Codable, Hashable, Sendable {
+    public var text: String
+    public var caption: Bool?
+
+    public init(
+      text: String,
+      caption: Bool? = nil
+    ) {
+      self.text = text
+      self.caption = caption
     }
   }
 
@@ -10924,7 +10968,7 @@ extension Client {
   /// Told apart by `kind`.
   public enum TraceMessagePart: Codable, Hashable, Sendable {
     case data(TraceMessagePartData)
-    case text(Wire.PartText)
+    case text(Wire.UserTextPartText)
     case call(TheoremHostCallRequest)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
@@ -10935,7 +10979,7 @@ extension Client {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
       case "data": self = .data(try TraceMessagePartData(from: decoder))
-      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "text": self = .text(try Wire.UserTextPartText(from: decoder))
       case "call": self = .call(try TheoremHostCallRequest(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
@@ -11094,7 +11138,7 @@ extension Client {
 
   /// Told apart by `kind`.
   public enum TracePanelBody: Codable, Hashable, Sendable {
-    case prose(Wire.PartText)
+    case prose(Wire.UserTextPartText)
     case data(TraceMessagePartData)
     case messages(TracePanelBodyMessages)
     case texts(TracePanelBodyTexts)
@@ -11107,7 +11151,7 @@ extension Client {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "prose": self = .prose(try Wire.PartText(from: decoder))
+      case "prose": self = .prose(try Wire.UserTextPartText(from: decoder))
       case "data": self = .data(try TraceMessagePartData(from: decoder))
       case "messages": self = .messages(try TracePanelBodyMessages(from: decoder))
       case "texts": self = .texts(try TracePanelBodyTexts(from: decoder))
@@ -11208,7 +11252,7 @@ extension Client {
   /// Told apart by `kind`.
   public enum TraceReadValue: Codable, Hashable, Sendable {
     case option(TraceOptionMeta)
-    case text(Wire.PartText)
+    case text(Wire.UserTextPartText)
     case time(TraceReadValueTime)
     case flag(TraceReadValueFlag)
     case number(TraceReadValueNumber)
@@ -11224,7 +11268,7 @@ extension Client {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
       case "option": self = .option(try TraceOptionMeta(from: decoder))
-      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "text": self = .text(try Wire.UserTextPartText(from: decoder))
       case "time": self = .time(try TraceReadValueTime(from: decoder))
       case "flag": self = .flag(try TraceReadValueFlag(from: decoder))
       case "number": self = .number(try TraceReadValueNumber(from: decoder))
@@ -12125,7 +12169,7 @@ extension Client {
 
   /// Told apart by `kind`.
   public enum TraceStoryBody: Codable, Hashable, Sendable {
-    case ask(Wire.PartText)
+    case ask(Wire.UserTextPartText)
     case span(TraceStoryBodySpan)
     case event(TraceStoryBodyEvent)
     case answer(TraceStoryBodyAnswer)
@@ -12138,7 +12182,7 @@ extension Client {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "ask": self = .ask(try Wire.PartText(from: decoder))
+      case "ask": self = .ask(try Wire.UserTextPartText(from: decoder))
       case "span": self = .span(try TraceStoryBodySpan(from: decoder))
       case "event": self = .event(try TraceStoryBodyEvent(from: decoder))
       case "answer": self = .answer(try TraceStoryBodyAnswer(from: decoder))

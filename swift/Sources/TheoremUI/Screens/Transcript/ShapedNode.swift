@@ -47,7 +47,7 @@ struct ShownListRow: Identifiable {
     case table(headers: [String], rows: [[ShownReading]])
     case rows([FoldedNode])
     case fields([ShownField], sections: [FoldedNode])
-    case parts([Wire.HistoryMessagePart])
+    case parts([Client.InteractionPart])
   }
 
   let shape: Shape

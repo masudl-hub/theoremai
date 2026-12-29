@@ -99,16 +99,59 @@ struct PillRow: View {
   }
 }
 
-extension ComposerWorking {
-  /// What the pill says of `content` at `now`.
-  @MainActor init(_ content: ComposerContent, at now: Date, labelCase: Client.ToolLabelCase?) {
-    let tools = content.runningTools.map { tool in
-      Tool(
+/// What a running reply does, and the tools that run for it.
+struct ComposerActivity: Hashable {
+  var doing: ComposerWorking.Doing
+  var tools: [ComposerWorking.Tool]
+
+  @MainActor init(_ content: ComposerContent, labelCase: Client.ToolLabelCase?) {
+    tools = content.runningTools.map { tool in
+      ComposerWorking.Tool(
         id: tool.callId, name: tool.tool,
         label: toolWords(tool.label, unlabelled: tool.unlabelledTool, labelCase: labelCase))
     }
-    let doing: Doing = tools.isEmpty ? (content.isThinking ? .thinking : .other) : .tool
-    let elapsed = content.workingSince.map { max(0, now.timeIntervalSince($0)) }
+    doing = tools.isEmpty ? (content.isThinking ? .thinking : .other) : .tool
+  }
+}
+
+/// What the working pill says the reply does. Each thing it says stays for `hold`, so a moment
+/// between two steps does not flash past. Then it says what is so by then, and what came and went
+/// in between is never said.
+struct HeldActivity: Equatable {
+  /// The shortest time the pill says one thing before it says the next, in seconds.
+  static let hold: TimeInterval = 1
+
+  private(set) var shown: ComposerActivity
+  private var since: Date
+
+  init(_ activity: ComposerActivity, at now: Date) {
+    shown = activity
+    since = now
+  }
+
+  /// What to say while the reply does `live`.
+  func says(_ live: ComposerActivity) -> ComposerActivity {
+    live.doing == shown.doing ? live : shown
+  }
+
+  /// How long until the pill can say `live`, in seconds.
+  func wait(for live: ComposerActivity, at now: Date) -> TimeInterval {
+    live.doing == shown.doing ? 0 : max(0, Self.hold - now.timeIntervalSince(since))
+  }
+
+  /// Says `live` from `now`. The same thing with other tools keeps the time it was first said, and
+  /// the tools are kept current, so a held pill says the call that ran last.
+  mutating func say(_ live: ComposerActivity, at now: Date) {
+    if live.doing != shown.doing { since = now }
+    shown = live
+  }
+}
+
+extension ComposerWorking {
+  /// What the pill says of `activity` at `now`, in a reply that began at `since`.
+  @MainActor init(_ activity: ComposerActivity, since: Date?, at now: Date) {
+    let (doing, tools) = (activity.doing, activity.tools)
+    let elapsed = since.map { max(0, now.timeIntervalSince($0)) }
     let duration = elapsed.map { time in shared("") { try Client.liveDuration(time * 1_000) } }
     self.init(
       text: Self.text(doing, duration: duration, tool: tools.last?.label ?? ""), doing: doing,
@@ -182,16 +225,19 @@ private struct Pill<Content: View>: View {
 /// What the reply does, for how long it has run, and its stop.
 private struct WorkingPill: View {
   let model: ComposerModel
+  @State private var held: HeldActivity?
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
+    let live = ComposerActivity(model.content, labelCase: model.options.labelCase)
+    let activity = held?.says(live) ?? live
     Pill(icon: .composerWorking, isTight: true) {
       if let since = model.content.workingSince {
         TimelineView(.periodic(from: since, by: 1)) { timeline in
-          said(at: timeline.date)
+          said(activity, at: timeline.date)
         }
       } else {
-        said(at: .now)
+        said(activity, at: .now)
       }
       Button(action: model.stop) {
         IconView(.composerStop, size: 12)
@@ -204,11 +250,26 @@ private struct WorkingPill: View {
       .accessibilityLabel(words(.composerPillStop))
       .help(words(.composerPillStop))
     }
+    .task(id: live) { await say(live) }
   }
 
-  private func said(at now: Date) -> some View {
+  /// Says `live` once what the pill says now has stayed long enough. A newer one ends the wait.
+  private func say(_ live: ComposerActivity) async {
+    guard var next = held else {
+      held = HeldActivity(live, at: .now)
+      return
+    }
+    let wait = next.wait(for: live, at: .now)
+    if wait > 0 {
+      do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+    }
+    next.say(live, at: .now)
+    held = next
+  }
+
+  private func said(_ activity: ComposerActivity, at now: Date) -> some View {
     let options = model.options
-    let working = ComposerWorking(model.content, at: now, labelCase: options.labelCase)
+    let working = ComposerWorking(activity, since: model.content.workingSince, at: now)
     return PillText(
       words: .working(working), draw: options.pillWords, width: options.workingWidth)
   }

@@ -474,7 +474,7 @@ private struct FoldedView: View {
 
 /// A list of parts in its own order. One viewer walks every picture and video.
 private struct PartsView: View {
-  let parts: [Wire.HistoryMessagePart]
+  let parts: [Client.InteractionPart]
   @State private var open: Int?
   @Environment(\.theoremTheme) private var theme
 

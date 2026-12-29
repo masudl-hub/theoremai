@@ -51,9 +51,9 @@ extension ComposerDraft {
         guard !run.isEmpty else { continue }
         text += run
         if case .text(let last) = parts.last {
-          parts[parts.count - 1] = .text(Wire.PartText(text: last.text + run))
+          parts[parts.count - 1] = .text(Wire.UserTextPartText(text: last.text + run))
         } else {
-          parts.append(.text(Wire.PartText(text: run)))
+          parts.append(.text(Wire.UserTextPartText(text: run)))
         }
       case .ref(let ref, let words):
         hasRef = true

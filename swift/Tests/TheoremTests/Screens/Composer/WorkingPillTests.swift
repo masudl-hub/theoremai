@@ -24,7 +24,9 @@ import TheoremWire
   }
 
   private func said(_ content: ComposerContent, after seconds: Double = 5) -> ComposerWorking {
-    ComposerWorking(content, at: start.addingTimeInterval(seconds), labelCase: nil)
+    ComposerWorking(
+      ComposerActivity(content, labelCase: nil), since: content.workingSince,
+      at: start.addingTimeInterval(seconds))
   }
 
   private let tools = [
@@ -65,5 +67,34 @@ import TheoremWire
 
   @Test func aStartAheadOfTheClockCountsFromZero() throws {
     #expect(said(try content(since: start), after: -3).elapsed == 0)
+  }
+
+  @Test func eachThingItSaysStaysForASecond() throws {
+    let thinking = ComposerActivity(try content(thinking: true), labelCase: nil)
+    let tool = ComposerActivity(try content(tools: tools), labelCase: nil)
+    var held = HeldActivity(thinking, at: start)
+    let soon = start.addingTimeInterval(0.25)
+    #expect(held.says(tool) == thinking)
+    #expect(held.wait(for: tool, at: soon) == 0.75)
+
+    let later = start.addingTimeInterval(1)
+    #expect(held.wait(for: tool, at: later) == 0)
+    held.say(tool, at: later)
+    #expect(held.says(tool) == tool)
+    #expect(held.says(thinking) == tool)
+    #expect(held.wait(for: thinking, at: later) == 1)
+  }
+
+  @Test func anotherToolIsSaidAtOnceAndKeepsTheTime() throws {
+    let first = ComposerActivity(try content(tools: [tools[0]]), labelCase: nil)
+    let both = ComposerActivity(try content(tools: tools), labelCase: nil)
+    let other = ComposerActivity(try content(), labelCase: nil)
+    var held = HeldActivity(first, at: start)
+    let soon = start.addingTimeInterval(0.5)
+    #expect(held.says(both) == both)
+    #expect(held.wait(for: both, at: soon) == 0)
+    held.say(both, at: soon)
+    #expect(held.says(other) == both)
+    #expect(held.wait(for: other, at: soon) == 0.5)
   }
 }

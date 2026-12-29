@@ -859,13 +859,13 @@ extension Wire {
   public enum ChatLine: Codable, Hashable, Sendable {
     case providerCheckpoint(ChatLineProviderCheckpoint)
     case providerWarning(ChatLineProviderWarning)
-    case text(PartText)
-    case thought(PartText)
+    case text(UserTextPartText)
+    case thought(UserTextPartText)
     case thinking
     case line(ChatLineLine)
     case custom(ChatLineCustom)
     case structured(ChatLineStructured)
-    case structuredDraft(PartText)
+    case structuredDraft(UserTextPartText)
     case attempt(ChatLineAttempt)
     case resend(ChatLineResend)
     case lateResults(ChatLineLateResults)
@@ -896,13 +896,13 @@ extension Wire {
       switch try key.decode(String.self, forKey: .key) {
       case "provider_checkpoint": self = .providerCheckpoint(try ChatLineProviderCheckpoint(from: decoder))
       case "provider_warning": self = .providerWarning(try ChatLineProviderWarning(from: decoder))
-      case "text": self = .text(try PartText(from: decoder))
-      case "thought": self = .thought(try PartText(from: decoder))
+      case "text": self = .text(try UserTextPartText(from: decoder))
+      case "thought": self = .thought(try UserTextPartText(from: decoder))
       case "thinking": self = .thinking
       case "line": self = .line(try ChatLineLine(from: decoder))
       case "custom": self = .custom(try ChatLineCustom(from: decoder))
       case "structured": self = .structured(try ChatLineStructured(from: decoder))
-      case "structured_draft": self = .structuredDraft(try PartText(from: decoder))
+      case "structured_draft": self = .structuredDraft(try UserTextPartText(from: decoder))
       case "attempt": self = .attempt(try ChatLineAttempt(from: decoder))
       case "resend": self = .resend(try ChatLineResend(from: decoder))
       case "late_results": self = .lateResults(try ChatLineLateResults(from: decoder))
@@ -1684,7 +1684,7 @@ extension Wire {
 
   /// Told apart by `type`.
   public enum CompletePart: Codable, Hashable, Sendable {
-    case text(PartText)
+    case text(CompletePartText)
     case file(CompletePartFile)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
@@ -1694,7 +1694,7 @@ extension Wire {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "text": self = .text(try PartText(from: decoder))
+      case "text": self = .text(try CompletePartText(from: decoder))
       case "image", "audio", "video", "document": self = .file(try CompletePartFile(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
@@ -1738,6 +1738,19 @@ extension Wire {
       self.metadata = metadata
       self.uri = uri
       self.description = description
+    }
+  }
+
+  public struct CompletePartText: Codable, Hashable, Sendable {
+    public var text: String
+    public var caption: Bool?
+
+    public init(
+      text: String,
+      caption: Bool? = nil
+    ) {
+      self.text = text
+      self.caption = caption
     }
   }
 
@@ -2879,7 +2892,7 @@ extension Wire {
 
   /// Told apart by `type`.
   public enum HistoryMessagePart: Codable, Hashable, Sendable {
-    case text(PartText)
+    case text(CompletePartText)
     case file(HistoryMessagePartFile)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
@@ -2889,7 +2902,7 @@ extension Wire {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "text": self = .text(try PartText(from: decoder))
+      case "text": self = .text(try CompletePartText(from: decoder))
       case "image", "audio", "video", "document": self = .file(try HistoryMessagePartFile(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
@@ -3672,7 +3685,7 @@ extension Wire {
   public enum LiveClientMessage: Codable, Hashable, Sendable {
     case audio(LiveClientMessageAudio)
     case video(LiveClientMessageVideo)
-    case text(PartText)
+    case text(UserTextPartText)
     case context(LiveClientMessageContext)
     case executeTool(LiveClientMessageExecuteTool)
     /// One this app does not know, from a newer host.
@@ -3685,7 +3698,7 @@ extension Wire {
       switch try key.decode(String.self, forKey: .key) {
       case "audio": self = .audio(try LiveClientMessageAudio(from: decoder))
       case "video": self = .video(try LiveClientMessageVideo(from: decoder))
-      case "text": self = .text(try PartText(from: decoder))
+      case "text": self = .text(try UserTextPartText(from: decoder))
       case "context": self = .context(try LiveClientMessageContext(from: decoder))
       case "executeTool": self = .executeTool(try LiveClientMessageExecuteTool(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
@@ -4524,16 +4537,6 @@ extension Wire {
     }
   }
 
-  public struct PartText: Codable, Hashable, Sendable {
-    public var text: String
-
-    public init(
-      text: String
-    ) {
-      self.text = text
-    }
-  }
-
   public enum PartialReply: RawRepresentable, Codable, Hashable, Sendable {
     case retract
     case `continue`
@@ -4587,13 +4590,13 @@ extension Wire {
   public enum PausedEvent: Codable, Hashable, Sendable {
     case providerWarning(ChatLineProviderWarning)
     case providerCheckpoint(ChatLineProviderCheckpoint)
-    case text(PartText)
-    case thought(PartText)
+    case text(UserTextPartText)
+    case thought(UserTextPartText)
     case thinking
     case line(ChatLineLine)
     case custom(ChatLineCustom)
     case structured(ChatLineStructured)
-    case structuredDraft(PartText)
+    case structuredDraft(UserTextPartText)
     case attempt(ChatLineAttempt)
     case resend(ChatLineResend)
     case media(ChatLineMedia)
@@ -4623,13 +4626,13 @@ extension Wire {
       switch try key.decode(String.self, forKey: .key) {
       case "provider_warning": self = .providerWarning(try ChatLineProviderWarning(from: decoder))
       case "provider_checkpoint": self = .providerCheckpoint(try ChatLineProviderCheckpoint(from: decoder))
-      case "text": self = .text(try PartText(from: decoder))
-      case "thought": self = .thought(try PartText(from: decoder))
+      case "text": self = .text(try UserTextPartText(from: decoder))
+      case "thought": self = .thought(try UserTextPartText(from: decoder))
       case "thinking": self = .thinking
       case "line": self = .line(try ChatLineLine(from: decoder))
       case "custom": self = .custom(try ChatLineCustom(from: decoder))
       case "structured": self = .structured(try ChatLineStructured(from: decoder))
-      case "structured_draft": self = .structuredDraft(try PartText(from: decoder))
+      case "structured_draft": self = .structuredDraft(try UserTextPartText(from: decoder))
       case "attempt": self = .attempt(try ChatLineAttempt(from: decoder))
       case "resend": self = .resend(try ChatLineResend(from: decoder))
       case "media": self = .media(try ChatLineMedia(from: decoder))
@@ -8808,7 +8811,7 @@ extension Wire {
 
   /// Told apart by `type`.
   public enum UserPart: Codable, Hashable, Sendable {
-    case text(PartText)
+    case text(UserTextPartText)
     case ref(PartRef)
     /// One this app does not know, from a newer host.
     case unknown(JSONValue)
@@ -8818,7 +8821,7 @@ extension Wire {
     public init(from decoder: any Decoder) throws {
       let key = try decoder.container(keyedBy: Key.self)
       switch try key.decode(String.self, forKey: .key) {
-      case "text": self = .text(try PartText(from: decoder))
+      case "text": self = .text(try UserTextPartText(from: decoder))
       case "ref": self = .ref(try PartRef(from: decoder))
       default: self = .unknown(try JSONValue(from: decoder))
       }
@@ -8836,6 +8839,16 @@ extension Wire {
         try value.encode(to: encoder)
       case .unknown(let value): try value.encode(to: encoder)
       }
+    }
+  }
+
+  public struct UserTextPartText: Codable, Hashable, Sendable {
+    public var text: String
+
+    public init(
+      text: String
+    ) {
+      self.text = text
     }
   }
 

@@ -1837,6 +1837,7 @@ extension Wire {
     public var notify: Notify?
     public var follow: Bool?
     public var wake: Bool?
+    public var waiting: [String]?
 
     public init(
       transcript: [TranscriptBlock],
@@ -1845,7 +1846,8 @@ extension Wire {
       running: Running? = nil,
       notify: Notify? = nil,
       follow: Bool? = nil,
-      wake: Bool? = nil
+      wake: Bool? = nil,
+      waiting: [String]? = nil
     ) {
       self.transcript = transcript
       self.earlier = earlier
@@ -1854,6 +1856,7 @@ extension Wire {
       self.notify = notify
       self.follow = follow
       self.wake = wake
+      self.waiting = waiting
     }
   }
 

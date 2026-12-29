@@ -409,6 +409,12 @@ export type ConversationView = {
    * they still wait after a wake, the page waits longer before each next one, up to 10 minutes.
    */
   wake?: true;
+  /**
+   * The ids of the person's messages that the host saved and no reply has read. They can wait with
+   * no `wake`: the next message's reply reads them. Unset when none waits, and on a host that keeps
+   * its own `inbox`.
+   */
+  waiting?: string[];
 };
 const conversationView = z.object({
   transcript: z.array(transcriptBlockSchema),
@@ -422,6 +428,7 @@ const conversationView = z.object({
     .optional(),
   follow: z.literal(true).optional(),
   wake: z.literal(true).optional(),
+  waiting: z.array(z.string()).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationView>, ConversationView>;
 /** A conversation as the browser reads it back. */

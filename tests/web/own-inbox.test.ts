@@ -9,7 +9,7 @@ import {
   steerRun,
   theoremSteerRequestSchema,
 } from '../../web/src/server/mod.ts';
-import { type OwnItem, ownReads } from '../../web/src/server/own-inbox.ts';
+import { type OwnItem, ownPolicy, ownReads } from '../../web/src/server/own-inbox.ts';
 
 Deno.test('a steer body keeps the trimmed id, and its message is one user message', () => {
   const body = theoremSteerRequestSchema.parse({
@@ -183,6 +183,23 @@ function readsOf(
     done: reads.done,
   };
 }
+
+Deno.test('a message two replies handed back is read by the reply to a new message, and by no wake', async () => {
+  const handover = { hold: 'hold-1', reply: 'reply-1', stage: 'pre_turn', step: 0, at: 1 } as const;
+  const back = (id: string, times: number): OwnItem => ({
+    ...said(id),
+    handovers: Array.from({ length: times }, () => handover),
+  });
+  const policy = ownPolicy({ host: () => Promise.resolve(undefined) });
+  const told = async (items: OwnItem[], opening: ReplyRun['opening']) =>
+    (await policy(items, { stage: 'pre_turn', step: 0, opening })).tell;
+  for (const opening of ['wake', 'follow_up'] as const) {
+    assertEquals(await told([back('steer-1', 1)], opening), ['steer-1']);
+    assertEquals(await told([back('steer-1', 2)], opening), []);
+    assertEquals(await told([back('steer-1', 2), said('steer-2')], opening), [], 'out of order');
+  }
+  assertEquals(await told([back('steer-1', 2), said('steer-2')], 'message'), ['steer-1']);
+});
 
 Deno.test('a reply that opened with a message and a late result gives each to its own reader', async () => {
   const reads = readsOf([said('steer-1'), ended('op-1')]);

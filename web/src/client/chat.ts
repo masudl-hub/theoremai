@@ -2430,15 +2430,19 @@ class Chat implements ChatController {
   }
 
   /**
-   * Puts back what the reply opened with and did not read: the host says items still wait, no
-   * `stage` line named the message, and no block of the conversation has its id. Returns whether
-   * there was any.
+   * Puts back what the reply opened with and did not read: the messages the host names in
+   * `waiting`. A host that names none says only that items wait (`wake`): then those that no
+   * `stage` line named, and whose id no block of the conversation has. Returns whether there was any.
    */
   #keepUnread(view: ConversationView): boolean {
-    if (view.wake !== true) return false;
+    const { waiting } = view;
+    if (waiting === undefined && view.wake !== true) return false;
     const read = new Set([...this.#read, ...view.transcript.map((block) => block.id)]);
-    const unread = this.#openedSaved.filter(
-      ({ saved }) => !saved?.landsAs.some((id) => read.has(id)),
+    const waits = (id: string) => waiting?.includes(id) === true;
+    const unread = this.#openedSaved.filter(({ saved }) =>
+      waiting === undefined
+        ? !saved?.landsAs.some((id) => read.has(id))
+        : saved?.landsAs.some(waits) === true,
     );
     if (unread.length === 0) return false;
     this.#set({

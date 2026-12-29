@@ -52,7 +52,7 @@ export interface PersonMessage extends InboxItem<'person_message'> {
 export type OwnItem = LateResultItem | PersonMessage;
 
 /** Whether `item` is a person's message. */
-function isPersonMessage(item: OwnItem): item is PersonMessage {
+export function isPersonMessage(item: OwnItem): item is PersonMessage {
   return item.kind === 'person_message';
 }
 
@@ -225,9 +225,14 @@ export function ownKey(sessionId: string, name: string): string {
   return `${sessionId}\u0000${name}`;
 }
 
+/** Replies that may hand one message back before only a reply to a new message reads it. */
+const HANDOVERS_PER_MESSAGE_COUNT = 2;
+
 /**
  * The rule for what a reply takes: the first waiting message, one at each moment, and the
- * decider's choice among the late results.
+ * decider's choice among the late results. A wake or a follow-up takes no message once two
+ * replies have handed the first one back: a reply that never reads it would be run for it again
+ * without end. The messages behind it wait too, so the model reads them in the order they were sent.
  */
 export function ownPolicy(options: {
   decider?: LateResultsDecider;
@@ -235,7 +240,11 @@ export function ownPolicy(options: {
 }): InboxPolicy<OwnItem> {
   const { decider } = options;
   return async (items, moment) => {
-    const message = items.find(isPersonMessage);
+    const first = items.find(isPersonMessage);
+    const message =
+      moment.opening === 'message' || (first?.handovers.length ?? 0) < HANDOVERS_PER_MESSAGE_COUNT
+        ? first
+        : undefined;
     const late = items.filter((item): item is LateResultItem => item.kind === 'late_result');
     const choice = decider
       ? await decider.policy(late, { ...moment, host: await options.host() })

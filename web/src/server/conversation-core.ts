@@ -106,6 +106,7 @@ import {
   withToolEnd,
 } from './conversation-store.ts';
 import {
+  isPersonMessage,
   type OwnInbox,
   type OwnItem,
   openRun,
@@ -533,6 +534,8 @@ type Holding<Item extends InboxItem> = {
   letGo(hold: string): Promise<void>;
   /** Whether an item waits that the policy tells a reply to no message. */
   due(): Promise<boolean>;
+  /** The ids of the person's messages that wait in Theorem's own inbox; undefined over the app's. */
+  messages(): Promise<string[] | undefined>;
   /** The chat's ref as the last line of a run under it said. */
   ref(): string | null;
 };
@@ -546,6 +549,8 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
     reads: (run: ReplyRun<Kept>) => HeldRun<Item>['reads'];
     gaveUp: (items: readonly Kept[]) => void;
     stop: HoldStop;
+    /** Which items are the person's messages, where the inbox can tell. */
+    isMessage?: (item: Kept) => boolean;
   },
   chat: { ref: () => string | null; seen: (line: ReplyLine) => void },
 ): Holding<Item> {
@@ -619,6 +624,12 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
       if (items.length === 0) return false;
       const { tell } = await policy(items, { stage: 'pre_turn', step: 0, opening: 'wake' });
       return tell.length > 0;
+    },
+    async messages() {
+      const { isMessage } = kept;
+      if (!isMessage) return undefined;
+      const { items } = await inbox.read(key);
+      return items.filter(isMessage).map((item) => item.id);
     },
     ref: chat.ref,
   };
@@ -713,6 +724,7 @@ function ownHolding<Item extends InboxItem>(
       },
       gaveUp: own.gaveUp,
       stop: scopedStop(own.stop, own.scope),
+      isMessage: isPersonMessage,
     },
     chat,
   );
@@ -1267,6 +1279,9 @@ async function currentView<Item extends InboxItem>(
   const following = replyFeed ? { follow: true as const } : {};
   // why: a person's message can wait in any chat, so every view asks whether the chat wakes
   const wake = (await wakeDue(ctx, at, host, ref, conversation)) ? { wake: true as const } : {};
+  const messages = await holdingOf(ctx, at, host, { ref, conversation }).messages();
+  // why: beside `wake`, an empty list says that what waits is no message of the person's
+  const waiting = messages && (wake.wake || messages.length > 0) ? { waiting: messages } : {};
   const transcript = await withLateEnds(ctx, at, host, view.transcript);
   // why: an app's inbox saves replies the page did not ask for, so its page always listens
   const listens =
@@ -1281,6 +1296,7 @@ async function currentView<Item extends InboxItem>(
     ...(listens ? notifyOffer(ctx, since) : {}),
     ...following,
     ...wake,
+    ...waiting,
   };
 }
 

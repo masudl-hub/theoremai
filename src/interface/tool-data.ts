@@ -1,5 +1,10 @@
 import { profileToolsShowData } from '../kernel/tools/resolve.ts';
-import type { ToolCallEvent, ToolOutputPart, ToolPhaseEvent } from '../kernel/turn-events.ts';
+import type {
+  ToolCallEvent,
+  ToolFailure,
+  ToolOutputPart,
+  ToolPhaseEvent,
+} from '../kernel/turn-events.ts';
 import type { Profile, TurnEvent } from '../kernel/types.ts';
 import { callStep } from './tool-calls.ts';
 import type {
@@ -18,6 +23,12 @@ type PhaseState = Exclude<ToolCallState, HostState>;
 
 function isHostState(state: ToolCallState): state is HostState {
   return 'setBy' in state;
+}
+
+/** A failure as a person reads it: its code, its kind and the person's wording, not the model's. */
+function failureWithoutData(failure: ToolFailure): ToolFailure {
+  const { details: _details, ...rest } = failure;
+  return { ...rest, message: '' };
 }
 
 /**
@@ -48,8 +59,8 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
     case 'background':
       return { ...state, readBack: '' };
     case 'error': {
-      const { readBack: _readBack, ...rest } = state;
-      return rest;
+      const { readBack: _readBack, failure, ...rest } = state;
+      return { ...rest, failure: failureWithoutData(failure) };
     }
     case 'cancel':
       return state;
@@ -62,7 +73,8 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
  */
 function hostStateWithoutData(state: HostState): HostState {
   const { readBack: _readBack, ...rest } = state;
-  return rest.phase === 'complete' ? { ...rest, output: null } : rest;
+  if (rest.phase === 'complete') return { ...rest, output: null };
+  return rest.phase === 'error' ? { ...rest, failure: failureWithoutData(rest.failure) } : rest;
 }
 
 function stateWithoutData(state: ToolCallState): ToolCallState {
@@ -118,7 +130,8 @@ function callEventWithoutData(tool: ToolCallEvent): ToolCallEvent | undefined {
 /**
  * A turn event as a person reads it when the profile sets `tools.showData: false`, or `undefined`
  * when the event is only a tool's data. Under that setting a request's `arguments` is `{}`, a
- * completed call's `output` is `null`, and a background call's `readBack` is `''`: the interface's
+ * completed call's `output` is `null`, a failed call's `failure.message` is `''` with no `details`,
+ * and a background call's `readBack` is `''`: the interface's
  * `tools.showData` says so, and a page reads it there, not from the empty values. The
  * `client_renderable` events pass whole: a tool declared their content as the person's.
  */

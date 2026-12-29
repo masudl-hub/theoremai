@@ -8,6 +8,7 @@
  */
 
 import {
+  mediaKindForMime,
   type Profile,
   type ToolCallEvent,
   type ToolOutputPart,
@@ -159,6 +160,30 @@ function readerSignedIn(host: BlockReader, call: ToolCall): Pick<ToolCall, 'sign
 }
 
 /**
+ * How the reader reads a step of `call`: live, a step's event rides in its call's `progress`, so the
+ * rule reads both, and a step whose progress is held back is not shown.
+ */
+function stepReader(host: BlockReader, call: ToolCall): BlockReader {
+  const { name, callId, startedAt: at = 0 } = call;
+  return {
+    ...host,
+    forReader: (event) => {
+      // why: A saved step keeps no word of who made it, so it reads as one of its call's own agent.
+      const data = { agent: name, event };
+      const read = ruledPhase<PhaseOf<'progress'>>(host, {
+        phase: 'progress',
+        name,
+        callId,
+        at,
+        data,
+      });
+      const told = read?.data as Partial<typeof data> | null | undefined;
+      return told?.event ?? { type: 'thinking' };
+    },
+  };
+}
+
+/**
  * A saved call as the host's reader reads it: the call as made, each thing its run told, where it
  * stands, and its agent's own calls. None when the reader never saw it made, or saw no word of
  * where it stands: a call with no state draws as one still running.
@@ -172,6 +197,7 @@ function readerCall(host: BlockReader, call: ToolCall): ToolCall | undefined {
     call.state && (ruledPhase(host, call.state as ToolCallEvent) as CallState | undefined);
   if (call.state && !state) return undefined;
   const { startedAt, endedAt, steps } = call;
+  const ofStep = stepReader(host, call);
   const { activity, access, ...rest } = { ...made, ...readerRun(host, call) };
   return {
     ...rest,
@@ -183,12 +209,15 @@ function readerCall(host: BlockReader, call: ToolCall): ToolCall | undefined {
     ...(startedAt === undefined ? {} : { startedAt }),
     ...(endedAt === undefined ? {} : { endedAt }),
     ...readerDetached(host, call),
-    ...(steps ? { steps: steps.flatMap((step) => readerCall(host, step) ?? []) } : {}),
+    ...(steps ? { steps: steps.flatMap((step) => readerCall(ofStep, step) ?? []) } : {}),
     ...readerSignedIn(host, call),
   };
 }
 
-/** The call that returned a saved file, and the file as that call's `complete` event held it. */
+/**
+ * The call that returned a saved file, and the file as that call's `complete` event held it. A file
+ * no saved call returned, such as one the app saved, reads as one of a call with no name.
+ */
 function toolPartOf(
   block: BlockOf<'media'>,
   before: readonly TranscriptBlock[],
@@ -198,6 +227,11 @@ function toolPartOf(
       ? [one.tool.state as PhaseOf<'complete'>]
       : [],
   );
+  const { mimeType, data, uri, type, sent, description, metadata } = block;
+  const words = {
+    ...(description === undefined ? {} : { description }),
+    ...(metadata === undefined ? {} : { metadata }),
+  };
   for (const ended of calls.reverse()) {
     const part = ended.parts?.find(
       (one) =>
@@ -205,45 +239,45 @@ function toolPartOf(
         one.mimeType === block.mimeType &&
         ('data' in one ? one.data === block.data : one.uri === block.uri),
     );
-    if (part) return { ended, part };
+    if (part) return { ended, part: { ...part, ...words } };
   }
   // why: A page may start after the call, so the rule reads the file with no name for its tool.
-  const { mimeType, data, uri, type, sent, description, metadata } = block;
   const part = {
-    type: type ?? mimeType.split('/')[0],
+    type: type ?? mediaKindForMime(mimeType) ?? 'document',
     mimeType,
-    ...(data === undefined ? { uri } : { data }),
+    ...(data === undefined ? { uri: uri ?? '' } : { data }),
     ...(data !== undefined && sent ? { sent } : {}),
-    ...(description === undefined ? {} : { description }),
-    ...(metadata === undefined ? {} : { metadata }),
+    ...words,
   } as ToolOutputPart;
   return { ended: { phase: 'complete', name: '', callId: '', at: 0, output: undefined }, part };
 }
 
-/** A saved file: the model's by its `media` event, a tool's by the event that ended its call. */
+/** A saved file: the bytes a model made by their `media` event, any other by a call's `complete`. */
 function readerMedia(
   host: BlockReader,
-  block: BlockOf<'media'>,
+  saved: BlockOf<'media'>,
   before: () => readonly TranscriptBlock[],
 ): TranscriptBlock | undefined {
-  if (!block.fromTool) {
-    const { mimeType, data = '' } = block;
+  let block = saved;
+  if (!block.fromTool && block.data !== undefined) {
+    const { mimeType, data } = block;
     const read = ruled<'media'>(host, { type: 'media', media: { mimeType, data } });
-    return read && { ...block, ...read.media };
+    if (!read) return undefined;
+    block = { ...block, ...read.media };
+    // why: A `media` event says no words of a file, so words the app saved go by the rule below.
+    if (block.description === undefined && block.metadata === undefined) return block;
   }
   const { ended, part } = toolPartOf(block, before());
   const [file] = ruledPhase(host, { ...ended, parts: [part] })?.parts ?? [];
   if (!file || file.type === 'text') return undefined;
   const { description: _described, metadata: _noted, ...own } = block;
+  // why: A part with bytes has no `description` of its own, but the words the app saved ride on it.
+  const { description }: { mimeType: string; description?: string } = file;
   return {
     ...own,
     mimeType: file.mimeType,
-    ...('data' in file
-      ? { data: file.data }
-      : {
-          uri: file.uri,
-          ...(file.description === undefined ? {} : { description: file.description }),
-        }),
+    ...('data' in file ? { data: file.data } : block.uri === undefined ? {} : { uri: file.uri }),
+    ...(description === undefined ? {} : { description }),
     ...(file.metadata === undefined ? {} : { metadata: file.metadata }),
   };
 }

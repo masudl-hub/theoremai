@@ -110,7 +110,10 @@ goes through as the event it was made from: text as `text`, a call as its first 
 event of its run, a reply's end as `done`. When `redact` returns an event of another type, the page gets
 nothing of that block. A call whose first or last event is held back is not sent at all. A rebuilt event has only
 what its block keeps: an `error` has its words and the kind `internal`, and a `late_results` has the
-stage `pre_turn`. So write `redact` to judge what an event says. The store keeps each block whole. A block's `host` holds your app's own
+stage `pre_turn`. A step inside a call goes through as its call's `progress` event, as it did live. Its `data.agent`
+is the call's name, because a saved step does not keep which agent ran it. A file that your app saved with a `uri`
+goes through as a part of a `complete` event that has an empty `name`. A saved file whose reference is lost, with
+no `uri` and no `data`, goes through as a part with `uri: ''`. So write `redact` to judge what an event says. The store keeps each block whole. A block's `host` holds your app's own
 values, which Theorem cannot judge, so the page gets all of them unless `redactHost` picks.
 
 Outbound canary/egress for live is applied inside `runSession`. Hosts that

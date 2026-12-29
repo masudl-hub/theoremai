@@ -88,7 +88,9 @@ import TheoremWire
     -> [String: PageTool]?
   {
     tools?["$pageTools"]?.object?.dictionary.mapValues { tool in
-      { _ in .output(tool["output"] ?? .null) }
+      let output = tool["output"] ?? .null
+      let run: PageTool = { _ in .output(output) }
+      return run
     }
   }
 

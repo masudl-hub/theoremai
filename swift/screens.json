@@ -637,7 +637,7 @@
     "swift/Sources/Theorem/Client/TraceFeed.swift": "f67b28f28a0fa265",
     "swift/Sources/Theorem/Sound/AudioHardware.swift": "4b8d7be4644a25bc",
     "swift/Sources/Theorem/Sound/DeviceAudio.swift": "8b52385111a1fd7c",
-    "swift/Sources/Theorem/Sound/EngineHardware.swift": "bad0f908134eda0c",
+    "swift/Sources/Theorem/Sound/EngineHardware.swift": "fb2dfd4f2bd0b929",
     "swift/Sources/Theorem/Sound/Mixer.swift": "20eeef3fac98a75a",
     "swift/Sources/Theorem/Sound/Resampler.swift": "7e1c1c40431f4480",
     "swift/Sources/TheoremUI/Parts/Charts/BarWaterfall.swift": "39d2769564b8c6bd",

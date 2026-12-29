@@ -20,6 +20,15 @@ final class EngineHardware: AudioHardware {
       var options: AVAudioSession.CategoryOptions = []
     }
     private static let session = OSAllocatedUnfairLock(uncheckedState: Session())
+    /// A headset's microphone over Bluetooth.
+    private static var handsFree: AVAudioSession.CategoryOptions {
+      // why: The SDK of Xcode 16 has only the old name for it.
+      #if compiler(>=6.2)
+        .allowBluetoothHFP
+      #else
+        .allowBluetooth
+      #endif
+    }
   #endif
 
   deinit {
@@ -162,7 +171,7 @@ final class EngineHardware: AudioHardware {
         state.holders[id] = withMicrophone
         if state.holders.values.contains(true) {
           try session.setCategory(
-            .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, Self.handsFree])
         } else {
           try session.setCategory(.playback, mode: .default)
         }

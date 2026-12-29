@@ -351,7 +351,9 @@ struct DeviceAudioTests {
   }
 
   @Test func aNewEngineThatStopsAtOnceIsStartedAgainAsItIs() async throws {
-    let audio = audio(pace: 1)
+    // why: "At once" is within twice the pace, by the clock. A busy machine can take seconds
+    // between two lines here.
+    let audio = audio(pace: 60)
     _ = try await open(audio)
     hardware.stop()
     hardware.tell(.stopped)

@@ -85,20 +85,33 @@ private struct BookView: View {
     }
   }
 
-  /// Rests as `rest` does, and says when the row came to each place it had.
-  private func follow(_ label: String, _ stage: Stage, _ seconds: Double) async -> String {
+  /// Where the list and each question in it lie. The questions tell a list that stands wrong from a
+  /// row that changed its height.
+  private func lie(_ view: NSScrollView, _ stage: Stage) -> String {
+    let rows = stage.elements.compactMap { element -> String? in
+      guard element.label.contains("Question"),
+        let frame = element.node.value(forKey: "accessibilityFrame") as? NSValue
+      else { return nil }
+      return "\(element.label) \(frame.rectValue.maxY)"
+    }
+    let height = view.documentView?.frame.height ?? 0
+    return "scrolled \(view.contentView.bounds.minY) of \(height): "
+      + rows.joined(separator: ", ")
+  }
+
+  /// Rests as `rest` does, and says when the list came to each place it had.
+  private func follow(_ view: NSScrollView, _ stage: Stage, _ seconds: Double) async -> String {
     let began = Date()
-    var (path, last, turns) = ([String](), CGFloat?.none, 0)
+    var (path, last, turns) = ([String](), "", 0)
     while Date() < began.addingTimeInterval(seconds) || turns < 12 {
       await rest(stage, 0.01, turns: 1)
       turns += 1
-      let now = top(stage, label)
-      guard now != last || path.isEmpty else { continue }
+      let now = lie(view, stage)
+      guard now != last else { continue }
       last = now
-      let time = Int(Date().timeIntervalSince(began) * 1_000)
-      path.append("\(now.map { "\($0)" } ?? "gone") at \(time) ms")
+      path.append("at \(Int(Date().timeIntervalSince(began) * 1_000)) ms, \(now)")
     }
-    return path.joined(separator: ", ")
+    return path.joined(separator: "\n") + "\nafter \(turns) looks"
   }
 
   private func reaches(_ stage: Stage, _ isTrue: () -> Bool) async -> Bool {
@@ -222,13 +235,16 @@ private struct BookView: View {
         top(stage, name).map { (100..<650).contains($0) } ?? false
       })
     let start = try #require(top(stage, label))
+    let before = lie(view, stage)
     if landing != .failed { book.rows = said(0..<80) }
     book.earlier = landing == .last ? .none_ : .more
-    let path = await follow(label, stage, 0.3)
+    let path = await follow(view, stage, 0.3)
     let landed = try #require(top(stage, label))
     // why: At the very top the line itself is on screen, so the rows close up as it goes.
     let gap: CGFloat = landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2
-    #expect(abs(landed - start) < gap, "moved \(landed - start) from \(start): \(path)")
+    #expect(
+      abs(landed - start) < gap,
+      "moved \(landed - start) of \(label), from \(start):\n\(before)\n\(path)")
     #expect(landing == .failed || view.contentView.bounds.minY > 2_000)
     #expect(book.loads == 1)
   }

@@ -17,8 +17,8 @@
     "name": "a tool waits for approval, and runs when allowed",
     "part": "chat",
     "steps": [
-      { "do": "sendText", "args": ["Please delete 7"] },
-      { "do": "decide", "args": ["allow"] }
+      { "do": "sendText", "args": ["Please delete 7"], "until": { "phase": "gated" } },
+      { "do": "decide", "args": ["allow"], "until": { "phase": "idle" } }
     ],
     "expect": {
       "said": "\"deleted\"",
@@ -29,8 +29,8 @@
     "name": "a tool waits for approval, and does not run when denied",
     "part": "chat",
     "steps": [
-      { "do": "sendText", "args": ["Please delete 7"] },
-      { "do": "decide", "args": ["deny"] }
+      { "do": "sendText", "args": ["Please delete 7"], "until": { "phase": "gated" } },
+      { "do": "decide", "args": ["deny"], "until": { "phase": "idle" } }
     ],
     "expect": { "state": { "phase": "idle", "waitingGate": null, "failure": null } }
   },
@@ -193,8 +193,16 @@
     "kind": "live",
     "steps": [
       { "do": "start", "until": { "sessionActive": true } },
-      { "do": "sendText", "args": ["good morning"] },
-      { "do": "speak", "args": [{ "level": 0.5, "samples": 4800, "times": 4 }] },
+      {
+        "do": "sendText",
+        "args": ["good morning"],
+        "until": { "captions.turns.1.role": "agent", "status": "listening" }
+      },
+      {
+        "do": "speak",
+        "args": [{ "level": 0.5, "samples": 4800, "times": 4 }],
+        "until": { "captions.turns.3.text": "I heard you.", "status": "listening" }
+      },
       { "do": "end", "until": { "sessionActive": false } }
     ],
     "expect": {

@@ -27,7 +27,8 @@ import SwiftUI
       !EarlierLine.holds(key) && place.top < top + window && place.top + place.height > top
     }
     return inView.max { one, other in
-      abs(window - one.value.height) < abs(window - other.value.height)
+      let (first, second) = (abs(window - one.value.height), abs(window - other.value.height))
+      return first == second ? one.value.top > other.value.top : first < second
     }.map { RowHold(key: $0.key, top: $0.value.top - top, height: $0.value.height) }
   }
 }
@@ -39,7 +40,6 @@ struct RowHold {
   let top: CGFloat
   let height: CGFloat
   private var triesLeft = 8
-  private let end = ContinuousClock.now + .seconds(1)
 
   init(key: String, top: CGFloat, height: CGFloat) {
     self.key = key
@@ -54,7 +54,7 @@ struct RowHold {
   {
     let room = window - (place?.height ?? height)
     let isOff = place.map { abs($0.top - now - top) > 1 } ?? true
-    guard isOff, abs(room) > 1, triesLeft > 0, ContinuousClock.now < end else { return nil }
+    guard isOff, abs(room) > 1, triesLeft > 0 else { return nil }
     triesLeft -= 1
     return UnitPoint(x: 0, y: top / room)
   }

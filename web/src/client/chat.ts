@@ -484,6 +484,10 @@ const HOST_GAP_MS = 1000;
 const WAKE_GAP_MS = 1000;
 const WAKE_GAP_MAX_MS = 600_000;
 
+/** The time from a read that did not reach the host to the next try; it doubles with each miss in a row. */
+const READ_RETRY_MS = 1000;
+const READ_RETRY_MAX_MS = 15_000;
+
 /** A wait the host gave, as a timer keeps it: a timer runs at once for a wait it cannot hold. */
 function timerWait(ms: number): number {
   return ms > 0 ? Math.min(ms, TIMER_MAX_MS) : 0;
@@ -492,6 +496,17 @@ function timerWait(ms: number): number {
 /** The wait after `wakes` wakes in a row. */
 function wakeGap(wakes: number): number {
   return Math.min(WAKE_GAP_MS * 2 ** (wakes - 1), WAKE_GAP_MAX_MS);
+}
+
+/** The wait after `misses` reads in a row that did not reach the host. */
+function readRetryGap(misses: number): number {
+  return Math.min(READ_RETRY_MS * 2 ** (misses - 1), READ_RETRY_MAX_MS);
+}
+
+/** Whether a read failed on its way to the host, so the same read can pass later. */
+function missedHost(err: unknown): boolean {
+  const { errorKind } = clientFailure(err);
+  return errorKind === 'network' || errorKind === 'unavailable';
 }
 
 /** Resolves after `ms`, or as `signal` aborts. */
@@ -816,6 +831,12 @@ class Chat implements ChatController {
   #loadingEarlier: Promise<void> | null = null;
   /** The failure shown for a run whose connection this page lost, and where that run started. */
   #lost: { failure: ClientFailure; start: RunStart } | null = null;
+  /** The failure shown because the conversation the chat started with could not be read. */
+  #unread: ClientFailure | null = null;
+  /** The reads in a row that did not reach the host. Zero once one does, or once a run starts, which reads as it ends. */
+  #readMisses = 0;
+  #readRetryFrom = 0;
+  #readRetryTimer: ReturnType<typeof setTimeout> | null = null;
   /** The page of older blocks that did not load, by the conversation and cursor it was asked with. */
   #failedEarlier: { ref: string; before: string } | null = null;
   /** Reads the conversation again once the hold of the reply that runs elsewhere lapses. */
@@ -877,6 +898,7 @@ class Chat implements ChatController {
     this.#followReply();
     this.#wakeLater();
     this.#hostReadLater();
+    this.#readRetryLater();
     return () => {
       this.#listeners.delete(listener);
       this.#followPush();
@@ -884,6 +906,7 @@ class Chat implements ChatController {
       this.#followReply();
       this.#wakeLater();
       this.#hostReadLater();
+      this.#readRetryLater();
     };
   };
 
@@ -928,6 +951,55 @@ class Chat implements ChatController {
     );
   }
 
+  /** Takes a read that failed: one that did not reach the host is tried again after a wait. */
+  #readFailed(err: unknown): void {
+    if (!missedHost(err)) {
+      this.#readReached();
+      return;
+    }
+    this.#readMisses++;
+    this.#readRetryFrom = Date.now() + readRetryGap(this.#readMisses);
+    this.#readRetryLater();
+  }
+
+  /** No read is owed to a lost connection. */
+  #readReached(): void {
+    this.#readMisses = 0;
+    this.#readRetryLater();
+  }
+
+  /**
+   * Tries the read that did not reach the host again, while someone is here to see it. Nothing
+   * else would: a page that lost its connection hears no push, and shows a reply that the host
+   * goes on with as failed.
+   */
+  #readRetryLater(): void {
+    if (this.#readRetryTimer) clearTimeout(this.#readRetryTimer);
+    this.#readRetryTimer = null;
+    if (this.#readMisses === 0 || this.#listeners.size === 0) return;
+    this.#readRetryTimer = setTimeout(
+      () => {
+        this.#readRetryTimer = null;
+        void this.refresh();
+      },
+      Math.max(0, this.#readRetryFrom - Date.now()),
+    );
+  }
+
+  /** The host no longer has the conversation the chat started with: the chat starts a new one. */
+  #forget(ref: string): void {
+    if (this.#conversation !== ref) return;
+    this.#conversation = undefined;
+    this.#options.onConversationChange?.(undefined);
+  }
+
+  /** The conversation the chat started with was read, or is gone: the failure to read it is over. */
+  #clearUnread(): void {
+    const unread = this.#unread;
+    this.#unread = null;
+    if (unread && this.#state.failure === unread) this.#set({ failure: null });
+  }
+
   /** invariant: Reads never overlap, so an older view never draws over a newer one. */
   async #readHost(): Promise<void> {
     do {
@@ -949,8 +1021,14 @@ class Chat implements ChatController {
     try {
       view = await transport.conversation({ conversation: ref });
     } catch (err) {
-      // why: Nobody asked for this read, and the next one heals a passing failure.
-      if (isUnknownConversation(err)) this.#setPush(undefined);
+      // why: Nobody asked for this read, so its failure is not shown; a run that began since reads as it ends.
+      if (this.#busy || this.#conversation !== ref) return;
+      this.#readFailed(err);
+      if (!isUnknownConversation(err)) return;
+      this.#setPush(undefined);
+      if (!this.#unread) return;
+      this.#clearUnread();
+      this.#forget(ref);
       return;
     }
     // why: A run reads the conversation once it ends, later than this.
@@ -1755,12 +1833,27 @@ class Chat implements ChatController {
     this.#lost = { failure: shown, start };
   }
 
-  /** The host's conversation holds the end of the run this page lost, so its failure is over. */
+  /**
+   * Settles the failure of the run this page lost by what the host has of it. While a reply runs,
+   * the failure does not show: that reply shows. It is over once the host has the end of the run,
+   * and shows again when the host has neither.
+   */
   #clearLost(view: ConversationView): void {
     const lost = this.#lost;
-    if (!lost || view.running || !this.#replyEnded(view, lost.start)) return;
+    if (!lost) return;
+    if (view.running) {
+      if (this.#state.failure === lost.failure) this.#set({ failure: null });
+      return;
+    }
+    if (!this.#replyEnded(view, lost.start)) {
+      if (this.#state.failure === null) this.#set({ failure: lost.failure });
+      return;
+    }
     this.#lost = null;
     if (this.#state.failure === lost.failure) this.#set({ failure: null });
+    const failed = blocksAfter(this.#hosted, lost.start.lastHosted).some((b) => b.kind === 'error');
+    // why: The reply ended whole, as one whose connection held: the queue sends on, unless it was stopped.
+    if (!this.#busy && !failed && !view.paused) this.#runEnded(!this.#stopped);
   }
 
   /** Whether the host has the end of the run that began at `start`: its reply ended, failed, or waits on a gate. */
@@ -1822,6 +1915,8 @@ class Chat implements ChatController {
       chatStarted: view.transcript.length > 0 || after.length > 0 || view.running !== undefined,
       runningElsewhere: view.running ?? null,
     });
+    this.#readReached();
+    this.#clearUnread();
     this.#clearLost(view);
     this.#setWakeDue(view.wake === true);
     this.#followOffered = view.follow === true;
@@ -1904,10 +1999,12 @@ class Chat implements ChatController {
         },
         (err: unknown) => {
           // why: Nobody asked for the lost conversation by hand; the chat just starts a new one.
-          if (!isUnknownConversation(err)) return this.#showFailure(turnFailure(err, iface.labels));
-          if (this.#conversation !== ref) return;
-          this.#conversation = undefined;
-          this.#options.onConversationChange?.(undefined);
+          if (isUnknownConversation(err)) return this.#forget(ref);
+          this.#showFailure(turnFailure(err, iface.labels));
+          // why: A message sent while it loaded has a run, which reads as it ends.
+          if (this.#busy || this.#conversation !== ref) return;
+          this.#unread = this.#state.failure;
+          this.#readFailed(err);
         },
       )
       .finally(() => {
@@ -2375,6 +2472,8 @@ class Chat implements ChatController {
     this.#ownPosted = 0;
     this.#streamed = false;
     this.#lost = null;
+    this.#unread = null;
+    this.#readReached();
     // why: A message streams once it posts, so the previous reply never shows as streaming before it.
     // A wake shows only once the host's reply begins; one with nothing to wake for shows nothing.
     if (!options.wake) this.#set({ failure: null, ...(message ? {} : { streaming: true }) });
@@ -2494,7 +2593,7 @@ class Chat implements ChatController {
     let steersSaved: number;
     do {
       steersSaved = this.#steersSaved;
-      view = await this.#options.transport.conversation({ conversation: ref });
+      view = await this.#readAfterRun(ref);
       // why: A view read before the host saved a steer may not name it, and would take it off the page.
     } while (this.#steersSaved !== steersSaved);
     const savedAs = this.#savedAs;
@@ -2522,8 +2621,19 @@ class Chat implements ChatController {
     }
     if (!failureShown && !since.some((b) => b.kind === 'error')) {
       this.#showRunFailure(failure, start);
+      this.#clearLost(view);
     }
     return { waits, failed: failure !== undefined };
+  }
+
+  /** Reads the conversation as a run ends. One that does not reach the host is tried again later. */
+  async #readAfterRun(ref: string): Promise<ConversationView> {
+    try {
+      return await this.#options.transport.conversation({ conversation: ref });
+    } catch (err) {
+      if (!this.#busy && this.#conversation === ref) this.#readFailed(err);
+      throw err;
+    }
   }
 
   /**

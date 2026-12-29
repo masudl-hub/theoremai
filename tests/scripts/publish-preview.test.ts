@@ -12,6 +12,8 @@ const NAMES: Record<string, string> = {
 class Registry {
   versions = new Map<string, Set<string>>();
   tags = new Map<string, Map<string, string>>();
+  /** The Swift package's tags. */
+  swift = new Set<string>();
 
   publish(name: string, version: string, tag: string) {
     if (!this.versions.has(name)) this.versions.set(name, new Set());
@@ -24,7 +26,7 @@ class Registry {
     this.tags.get(name)?.set(tag, version);
   }
 
-  /** What `next` names for every package. */
+  /** What `next` names for every npm package. */
   next() {
     return Object.values(NAMES).map((name) => this.tags.get(name)?.get('next'));
   }
@@ -61,6 +63,15 @@ function run(
       }
       return Promise.resolve();
     },
+    swift: {
+      published: (at) => Promise.resolve(registry.swift.has(at)),
+      publish: (at) => {
+        if (failIn === 'swift') return Promise.reject(new Error('publish failed in swift'));
+        if (registry.swift.has(at)) return Promise.reject(new Error(`the tag ${at} exists`));
+        registry.swift.add(at);
+        return Promise.resolve();
+      },
+    },
     log: () => {},
   };
 }
@@ -79,10 +90,11 @@ Deno.test('an older run that gets the slot last publishes nothing and leaves nex
   }
 });
 
-Deno.test('next moves to all four packages, after all four are published', async () => {
+Deno.test('next moves once all five packages are published, the Swift one with them', async () => {
   const registry = new Registry();
   await publishPreview(run(registry, NEWER.sha, NEWER.version, [NEWER.sha]));
   assertEquals(registry.next(), Array(4).fill(NEWER.version));
+  assertEquals([...registry.swift], [NEWER.version]);
   for (const name of Object.values(NAMES)) {
     assertEquals(registry.tags.get(name)?.get(STAGING_TAG), NEWER.version);
   }
@@ -121,4 +133,20 @@ Deno.test('a rerun after a part-way failure publishes only the rest, then moves 
   assertEquals(outcome, 'tagged');
   assertEquals(registry.next(), Array(4).fill(NEWER.version));
   assertEquals(registry.tags.get(NAMES['studio/npm'])?.get(STAGING_TAG), NEWER.version);
+});
+
+Deno.test('a Swift package that fails to publish leaves next on the last whole set, and a rerun ends it', async () => {
+  const registry = new Registry();
+  await publishPreview(run(registry, OLDER.sha, OLDER.version, [OLDER.sha]));
+  await assertRejects(
+    () => publishPreview(run(registry, NEWER.sha, NEWER.version, [NEWER.sha], 'swift')),
+    Error,
+    'publish failed in swift',
+  );
+  assertEquals(registry.next(), Array(4).fill(OLDER.version));
+  assertEquals(
+    await publishPreview(run(registry, NEWER.sha, NEWER.version, [NEWER.sha])),
+    'tagged',
+  );
+  assertEquals(registry.next(), Array(4).fill(NEWER.version));
 });

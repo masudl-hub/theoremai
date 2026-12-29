@@ -108,6 +108,7 @@
     "swift-client": "deno run -A scripts/gen-swift-client.ts",
     "swift-theme": "deno run --allow-read --allow-write scripts/gen-swift-theme.ts",
     "swift:build": "deno run -A scripts/swift-bundle.ts",
+    "swift:package": "deno run -A scripts/publish-swift.ts",
     "swift:core": "deno run -A scripts/swift-core.ts",
     "swift-screens": "deno run --allow-read --allow-write --allow-env --allow-sys --allow-run scripts/swift-screens.ts",
     "swift-parity": "deno run --allow-read --allow-env --allow-sys scripts/swift-parity.ts",

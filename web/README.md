@@ -962,6 +962,8 @@ The page reads again at `heldUntil` once for each `heldUntil`. When your server'
 
 Your server cannot make the page read without a pause. A push, the end of a followed reply, or a lapsed `heldUntil` makes the page read at once, and those that come in the next second make one read together, at the end of that second. The page also waits at least one second between two openings of `/notify`, whatever `notifyRetryMs` says. A read that the person causes never waits.
 
+When a read cannot reach your server, for example because the network is away, the page tries it again after 1, 2, 4 and 8 seconds, and then every 15 seconds. It tries only while something is subscribed to the chat. So a page whose network drops in the middle of a reply shows a `network` failure, and shows the reply once the network is back. If the reply still runs then, the page hides the failure and shows the reply as running. For that, your store must return `running`, and the reply must not stop when its request does.
+
 Call `notifier.publish` after each save that ends the reply. The page reads the conversation again. When `running` is gone, the queue sends its next message, unless the person stopped the reply.
 
 ### Follow a running reply

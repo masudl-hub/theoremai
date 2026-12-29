@@ -1,9 +1,11 @@
 /**
- * Publishes the four npm packages as one preview, from publish-npm-preview.yml. A run whose commit
- * is no longer the branch tip publishes nothing, and `next` moves only once all four are up. A
- * package the registry already has at this version is not published again, so a rerun of a run
- * that failed part way publishes only the packages it did not reach.
+ * Publishes the four npm packages and the Swift package as one preview, from
+ * publish-npm-preview.yml. A run whose commit is no longer the branch tip publishes nothing, and
+ * npm's `next` moves only once all five are up. A package that is already up at this version is not published again, so a rerun of a run that
+ * failed part way publishes only the packages it did not reach.
  */
+
+import { env, type SwiftPackage, swiftPackage } from './publish-swift.ts';
 
 /** The package folders, in the order they publish: each one's dependencies come before it. */
 const PREVIEW_PACKAGES = ['npm', 'web/npm', 'react/npm', 'studio/npm'] as const;
@@ -14,7 +16,7 @@ export const STAGING_TAG = 'preview-staging';
 export interface PreviewRun {
   /** The commit this run built. */
   sha: string;
-  /** The version all four packages carry. */
+  /** The version all five packages carry. */
   version: string;
   /** The branch tip as the remote has it now. */
   tip: () => Promise<string>;
@@ -24,6 +26,8 @@ export interface PreviewRun {
   published: (name: string, version: string) => Promise<boolean>;
   /** Runs `npm` with `args` in `dir`; throws when it fails. */
   npm: (args: string[], dir: string) => Promise<void>;
+  /** The versions of the Swift package. */
+  swift: SwiftPackage;
   log: (line: string) => void;
 }
 
@@ -48,6 +52,8 @@ export async function publishPreview(run: PreviewRun): Promise<PreviewOutcome> {
     }
     names.push(name);
   }
+  if (await run.swift.published(run.version)) run.log(`Swift ${run.version} is already up.`);
+  else await run.swift.publish(run.version);
   if ((await run.tip()) !== run.sha) {
     run.log(`Published ${run.version} without moving next: the branch has moved past ${run.sha}.`);
     return 'stale_after_publish';
@@ -88,11 +94,6 @@ async function onRegistry(name: string, version: string): Promise<boolean> {
 }
 
 if (import.meta.main) {
-  const env = (key: string) => {
-    const value = Deno.env.get(key);
-    if (!value) throw new Error(`${key} is not set`);
-    return value;
-  };
   const branch = env('GITHUB_REF_NAME');
   const sha = env('GITHUB_SHA');
   const version = JSON.parse(await Deno.readTextFile('package.json')).version as string;
@@ -104,6 +105,7 @@ if (import.meta.main) {
     name: async (dir) => JSON.parse(await Deno.readTextFile(`${dir}/package.json`)).name,
     published: onRegistry,
     npm: async (args, dir) => void (await command('npm', args, dir)),
+    swift: swiftPackage(sha),
     log: console.log,
   });
   const summary = Deno.env.get('GITHUB_STEP_SUMMARY');

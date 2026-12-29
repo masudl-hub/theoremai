@@ -24,13 +24,15 @@ The **client core** is the same code that the web packages use. The package incl
 
 ## Install
 
-The package is not published yet. To use it from this repository, build the client core first. Run this command from the root of the repository, and again after each update:
+Swift Package Manager installs the package from Theorem's repository. The package has the same versions as the npm packages, previews included. Use the version that your host uses.
 
-```bash
-deno task swift:build
+In Xcode, select **File > Add Package Dependencies**, enter `https://github.com/masudl-hub/theoremai`, and select **Exact Version**. In a `Package.swift`, write:
+
+```text
+.package(url: "https://github.com/masudl-hub/theoremai", exact: "<version>")
 ```
 
-Then add the `swift` folder to your app as a local package, and add the products that you need.
+Then add the products that you need. In a target, a product is `.product(name: "TheoremUI", package: "theoremai")`.
 
 | Product | Content |
 | --- | --- |
@@ -52,6 +54,8 @@ struct ChatScreen: View {
 The screen asks the host for the profile. It then shows a control only if the profile allows it. For example, it shows no attach button if the profile takes no files.
 
 Keep the controller in a `@State`, or in an object that lives as long as the chat. The chat gets news from the host while a view shows it. A reply that runs goes on when the view goes away.
+
+If the network drops while a reply runs, the chat shows a failure. While a view shows the chat, it tries to read the conversation again after 1, 2, 4 and 8 seconds, and then every 15 seconds. It shows the reply once the network is back. To show a reply that still runs then, your host must say so. See "Show a reply that runs elsewhere" in the README of `@theoremjs/web`.
 
 ### Send who the person is
 
@@ -113,6 +117,12 @@ struct CallScreen: View {
 ```
 
 `TheoremLive` does not end the call when it goes away. The example calls `close()` for that. To let the call go on while the person looks at another screen, keep the controller outside the view and show `LiveCallTile`.
+
+The example shows only a spinner when the profile cannot be read. In your app, also show `profile.state.failure`, with a button that calls `profile.reload()`. The first request to a host on the local network can fail this way, because iOS asks the person for permission at that moment.
+
+The call opens `/api/live/relay` on the host. For another path, set `connection` of the settings to a `Client.LiveOpening` with your `relayUrl`.
+
+To let a call go on after the network drops, set `live.sessionResumption` to `true` in the profile. It is off by default, and a drop then ends the call. With it on, the call shows `reconnecting` and tries again. This works only after the provider gives a handle and the first reply ends or is interrupted. A drop before that ends the call.
 
 ## Show a decision, a search or a host's functions
 
@@ -318,6 +328,12 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 | `deno task swift-parity` | Compares what the web packages offer with `swift/parity.json` |
 | `deno task swift-screens` | Prints each screen that changed since someone last compared it with its web screen |
 | `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
+
+To use the package from this repository, build the client core first. Run this command from the root of the repository, and again after each change. Then add the `swift` folder to your app as a local package.
+
+```bash
+deno task swift:build
+```
 
 Run `swift test` in the `swift` folder for the tests of the package.
 

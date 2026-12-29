@@ -95,7 +95,7 @@
 {"state":{"failure":{"error":"Down.","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":1},
 {},
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
-{"state":{"blocks":[{"id":"u5","kind":"user-text","text":"Before"}],"chatStarted":true},"heard":1},
+{"state":{"blocks":[{"id":"u5","kind":"user-text","text":"Before"}],"chatStarted":true,"failure":null},"heard":1},
 {}
 ],
 "reads asked for while one is out become one more read": [

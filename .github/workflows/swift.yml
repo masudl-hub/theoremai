@@ -83,13 +83,20 @@ jobs:
       - name: Check the Swift names against the web packages
         run: deno task swift-parity
 
-      - name: Swift tests
+      - name: Build the Swift tests
+        id: build
         working-directory: swift
+        run: swift build --build-tests
+
+      # They take about 2 minutes on a Mac of one's own. The script says where they hang.
+      - name: Swift tests
+        timeout-minutes: 20
         env:
           NO_COLOR: '1'
-        run: swift test
+        run: scripts/swift-test.sh 900
 
       - name: Compile for iPhone
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: swift
         run: >
           xcodebuild -scheme Theorem-Package -destination 'generic/platform=iOS'

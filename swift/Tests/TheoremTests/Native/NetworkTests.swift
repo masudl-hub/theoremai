@@ -514,12 +514,16 @@ struct SocketTests {
   }
 
   @Test func aQuietConnectionThatAnswersLives() async throws {
-    let events = try await talk(.init(idle: 1, ping: 0.2)) { peer in
+    // why: This server shares its threads with every other test, so it may take seconds to answer.
+    // Four questions take longer than the socket lives with no answer, and than `idle`.
+    let events = try await talk(.init(idle: 5, ping: 1.5)) { peer in
       try await peer.upgrade()
-      let end = ContinuousClock.now + .seconds(2.5)
-      while ContinuousClock.now < end {
+      var answered = 0
+      while answered < 4 {
         let frame = try await peer.frame()
-        if frame.kind == 9 { try await peer.send(.init(kind: 10, data: frame.data)) }
+        guard frame.kind == 9 else { continue }
+        try await peer.send(.init(kind: 10, data: frame.data))
+        answered += 1
       }
       try await peer.send(.text("still here"))
       try await peer.send(.close(1000))

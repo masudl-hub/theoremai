@@ -77,6 +77,7 @@ const FROM_TURN = {
   providerState: false,
   resolveHost: false,
   sessionId: false,
+  signInGate: false,
   signal: false,
   speech: false,
   stepsTaken: false,

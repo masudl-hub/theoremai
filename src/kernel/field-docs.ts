@@ -703,6 +703,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.sessionId':
     "A session key a provider may use to route and cache this session's calls together.",
   'runTurn.sessionPermissions': 'The tools the user has already approved for this session.',
+  'runTurn.signInGate':
+    "What a call does when it needs a sign-in the person has not given: 'hold' stops the turn on the sign-in gate, 'fail' fails the call and lets the turn go on.",
   'runTurn.signal':
     'Stops the run when it aborts, and cancels its provider call where the provider can.',
   'runTurn.speech':

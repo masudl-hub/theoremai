@@ -205,6 +205,8 @@ export interface ToolContext {
   };
   resume?: InvokeToolResume;
   credentials?: CredentialSource;
+  /** The turn's `signInGate`: under 'fail', a call that would stop on a sign-in gate fails. */
+  signInGate?: TurnRequest['signInGate'];
   resolveHost?: ResolveHost;
   /** The run's `labelName`: the host's name for a text value this call's labels show. */
   labelName?: LabelName;

@@ -84,8 +84,8 @@ export type SignedInSend = {
 export type UnauthenticatedResult = { auth: 'unauthenticated' } & (
   | { gate: ToolGate }
   | { modelMessage: string }
-  /** Why the call fails, under `onUnauthenticated: 'fail'`. */
-  | { failureMessage: string }
+  /** Why the call fails, and the sign-in it lacks, when the policy is `'fail'`. */
+  | { failureMessage: string; signIn: { slot: string; service: string } }
 );
 
 /**
@@ -97,6 +97,15 @@ export type AuthResolveResult =
   | { auth: 'signed_in'; signedIn: SignedInSend }
   | { auth: 'failed'; failure: ToolFailure }
   | UnauthenticatedResult;
+
+/** The tool's `onUnauthenticated`, with no gate in a turn whose `signInGate` is 'fail'. */
+function unauthenticatedPolicy(
+  auth: ToolAuthConfig,
+  ctx: Pick<ToolContext, 'signInGate'>,
+): AuthUnauthenticatedPolicy {
+  const policy = auth.onUnauthenticated ?? 'gate';
+  return policy === 'gate' && ctx.signInGate === 'fail' ? 'fail' : policy;
+}
 
 function buildAuthGate(
   toolName: string,
@@ -130,20 +139,23 @@ function unauthenticatedResult(
     // why: The caller emits the gate through emitGateSettlement, so `pre_tool` runs first.
     return { auth: 'unauthenticated', gate: buildAuthGate(toolName, authConfig, message, extras) };
   }
-  if (policy === 'fail') return { auth: 'unauthenticated', failureMessage: message };
+  if (policy === 'fail') {
+    const { slot, service } = authConfig;
+    return { auth: 'unauthenticated', failureMessage: message, signIn: { slot, service } };
+  }
   return { auth: 'unauthenticated', modelMessage: message };
 }
 
-/** Why a stored credential cannot go, told as the tool's `onUnauthenticated` says. */
+/** Why a stored credential cannot go, told as the call's policy says. */
 function* unusableResult(
   toolName: string,
   authConfig: ToolAuthConfig,
   unusable: { reason: 'no_resource' | 'expired' | 'refresh_failed'; detail?: string },
   bound: { issuer?: string; resource?: string },
   base: ToolCallBase,
+  policy: AuthUnauthenticatedPolicy,
 ): Generator<TurnEvent, UnauthenticatedResult> {
   const slot = authConfig.slot;
-  const policy = authConfig.onUnauthenticated ?? 'gate';
   if (unusable.reason === 'no_resource') {
     const message = `OAuth credential for '${toolName}' (slot: '${slot}') does not name the resource it was issued for.`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return unauthenticatedResult(toolName, authConfig, message, policy, bound);
@@ -215,14 +227,10 @@ async function* readToolAuth(
   if (!authConfig) return { auth: 'none' };
   const slot = authConfig.slot;
   const source = ctx.credentials;
+  const policy = unauthenticatedPolicy(authConfig, ctx);
   const missing = () => {
     const message = `Authentication required for '${toolName}' (auth slot: '${slot}').`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    return unauthenticatedResult(
-      toolName,
-      authConfig,
-      message,
-      authConfig.onUnauthenticated ?? 'gate',
-    );
+    return unauthenticatedResult(toolName, authConfig, message, policy);
   };
   if (!source) return missing();
 
@@ -234,7 +242,7 @@ async function* readToolAuth(
       ...(sealed.resource === undefined ? {} : { resource: sealed.resource }),
     };
     if (sealed.state === 'unusable') {
-      return yield* unusableResult(toolName, authConfig, sealed, bound, base);
+      return yield* unusableResult(toolName, authConfig, sealed, bound, base, policy);
     }
     if (sealed.renewal.state === 'renewed') yield refreshedEvent(base, slot);
     return {
@@ -256,7 +264,7 @@ async function* readToolAuth(
     resolveHost: ctx.resolveHost,
   });
   if (ready.state === 'unusable') {
-    return yield* unusableResult(toolName, authConfig, ready, bound, base);
+    return yield* unusableResult(toolName, authConfig, ready, bound, base, policy);
   }
   if (ready.renewal.state === 'renewed') yield refreshedEvent(base, slot);
   const { credential } = ready;
@@ -462,7 +470,12 @@ export function outcomeFromUnauth(authRes: UnauthenticatedResult, sent = false):
     };
   }
   return failureOutcome(
-    { code: 'not_authorized', kind: 'auth', message: authRes.failureMessage },
+    {
+      code: 'not_authorized',
+      kind: 'auth',
+      message: authRes.failureMessage,
+      details: authRes.signIn,
+    },
     !sent,
   );
 }
@@ -512,7 +525,7 @@ export function* refusedCredentialOutcome(
 ): Generator<TurnEvent, ToolBodyOutcome | undefined> {
   const auth = tool.auth;
   if (!auth || !refusal || !carried) return undefined;
-  const policy = auth.onUnauthenticated ?? 'gate';
+  const policy = unauthenticatedPolicy(auth, ctx);
   if (refusal.status === 401) {
     const message = `The credential for '${tool.name}' (slot: '${auth.slot}') was refused.`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return outcomeFromUnauth(unauthenticatedResult(tool.name, auth, message, policy), true);

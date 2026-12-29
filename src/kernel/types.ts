@@ -1586,6 +1586,15 @@ export interface TurnRequest extends AgentRunRequest {
    */
   lateResults?: LateResultsSource;
   /**
+   * What a call does when it needs a sign-in the person has not given: 'hold' stops the turn on
+   * the sign-in gate, 'fail' fails the call and lets the turn go on.
+   *
+   * @remarks For a turn no person waits on, such as a scheduled one. Under 'fail' the call fails
+   * `not_authorized`, as a tool with `auth.onUnauthenticated: 'fail'` does. It changes only a tool
+   * that would stop the turn: one that reports to the model still does.
+   */
+  signInGate?: 'hold' | 'fail';
+  /**
    * A session key a provider may use to route and cache this session's calls together.
    *
    * @remarks Not the same as `projectId`.

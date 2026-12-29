@@ -158,79 +158,103 @@ struct MarkdownBlocks: View, Equatable {
   let labels: MarkdownLabels
   /// The block before the first of these, whose margin meets theirs.
   var above: MarkdownBlock?
-  var depth = 0
-  var isQuiet = false
   var fade: TextFade?
+  @TypeGrowth private var growth: CGFloat
+  @Environment(\.theoremTheme) private var theme
+  @Environment(\.layoutDirection) private var direction
+
+  nonisolated static func == (one: Self, other: Self) -> Bool {
+    one.blocks == other.blocks && one.style == other.style && one.labels == other.labels
+      && one.above == other.above && one.fade == other.fade
+  }
 
   var body: some View {
+    let rows = rows
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-        MarkdownBlockView(
-          block: block, style: style, labels: labels, depth: depth, isQuiet: isQuiet,
-          fade: index == blocks.count - 1 ? fade : nil
-        )
-        .padding(.top, room(above: index))
+      ForEach(rows) { row in
+        MarkdownRowView(
+          row: row, style: style, labels: labels, fade: row.id == rows.last?.id ? fade : nil)
       }
     }
   }
 
-  private func room(above index: Int) -> CGFloat {
-    guard let before = index == 0 ? above : blocks[index - 1] else { return 0 }
-    return max(style.margins(of: before).after, style.margins(of: blocks[index]).before)
+  private var rows: [MarkdownRow] {
+    let type = style.isThought ? theme.type.supporting : theme.type.body
+    var rows = MarkdownRows(
+      style: style, quoteInset: theme.space(4), markerGap: theme.space(2),
+      letterSize: type.size * growth, itemGap: { [theme] in theme.space($0 ? 0.5 : 1) })
+    rows.add(blocks, under: above, direction: direction)
+    return rows.rows
   }
 }
 
-private struct MarkdownBlockView: View {
-  let block: MarkdownBlock
+private struct MarkdownRowView: View {
+  let row: MarkdownRow
   let style: MarkdownStyle
   let labels: MarkdownLabels
-  let depth: Int
-  let isQuiet: Bool
   let fade: TextFade?
   @Environment(\.theoremTheme) private var theme
-  @Environment(\.layoutDirection) private var direction
+  @Environment(\.displayScale) private var displayScale
 
   var body: some View {
-    content
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .environment(\.layoutDirection, textDirection)
+    let side = row.markers.first?.direction ?? row.direction
+    let isRightToLeft = side == .rightToLeft
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      markers(on: side, edge: .leading)
+      content
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, row.direction)
+        .padding(.leading, isRightToLeft ? row.right : row.left)
+        .padding(.trailing, isRightToLeft ? row.left : row.right)
+      // A list that reads the other way has its markers on the other side.
+      markers(on: isRightToLeft ? .leftToRight : .rightToLeft, edge: .trailing)
+    }
+    .padding(.top, row.room)
+    .overlay {
+      if !row.bars.isEmpty {
+        QuoteBars(bars: row.bars, scale: displayScale)
+          .fill(theme.colors.borderStrong)
+          .environment(\.layoutDirection, .leftToRight)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+    .environment(\.layoutDirection, side)
   }
 
-  private var textDirection: LayoutDirection {
-    block.firstWords.flatMap { TextDirection.of(String($0.characters)) } ?? direction
+  private func markers(on side: LayoutDirection, edge: Edge.Set) -> some View {
+    let markers = row.markers.filter { $0.direction == side }
+    let ordered = Array((edge == .leading ? markers : markers.reversed()).enumerated())
+    return ForEach(ordered, id: \.offset) { _, marker in
+      MarkdownMarker(marker: marker, labels: labels, type: bodyType, ink: ink(marker.isQuiet))
+        .frame(width: marker.width, alignment: edge == .leading ? .trailing : .leading)
+        .padding(edge, marker.before)
+        .environment(\.layoutDirection, side)
+    }
   }
 
-  private var ink: ThemeColor {
+  private func ink(_ isQuiet: Bool) -> ThemeColor {
     style.isThought || isQuiet ? theme.colors.textSecondary : theme.colors.text
   }
 
   private var bodyType: TypeStyle { style.isThought ? theme.type.supporting : theme.type.body }
 
   @ViewBuilder private var content: some View {
-    switch block {
+    let ink = ink(row.isQuiet)
+    switch row.block {
     case .paragraph(let text): InlineText(text, type: bodyType, color: ink, fade: fade)
-    case .heading(let level, let text): heading(level + style.headingLevelStart - 1, text)
-    case .code(let language, let text): 
+    case .heading(let level, let text): heading(level + style.headingLevelStart - 1, text, ink)
+    case .code(let language, let text):
       CodeBlock(text, language: language, labels: labels.code, wraps: true, folds: true)
-    case .quote(let blocks):
-      MarkdownBlocks(
-        blocks: blocks, style: style, labels: labels, depth: depth, isQuiet: true, fade: fade
-      )
-      .padding(.leading, theme.space(4))
-      .overlay(alignment: .leading) {
-        Rectangle().fill(theme.colors.borderStrong).frame(width: 2)
-      }
-    case .list(let list):
-      MarkdownListView(
-        list: list, style: style, labels: labels, depth: depth, isQuiet: isQuiet, type: bodyType,
-        ink: ink, fade: fade)
     case .table(let table): MarkdownTableView(table: table, type: bodyType, ink: ink)
     case .image(let url, let alt): MarkdownImage(url: url, alt: alt, type: bodyType)
     case .rule: Rectangle().fill(theme.colors.border).frame(height: 1).accessibilityHidden(true)
+    // Rows hold what these hold.
+    case .quote, .list: EmptyView()
     }
   }
 
-  private func heading(_ level: Int, _ text: AttributedString) -> some View {
+  private func heading(_ level: Int, _ text: AttributedString, _ ink: ThemeColor) -> some View {
     let levels: [AccessibilityHeadingLevel] = [.h1, .h2, .h3, .h4, .h5, .h6]
     return InlineText(
       text,
@@ -243,76 +267,48 @@ private struct MarkdownBlockView: View {
   }
 }
 
-private struct MarkdownListView: View {
-  let list: MarkdownList
-  let style: MarkdownStyle
+/// What stands before a list's item.
+private struct MarkdownMarker: View {
+  let marker: MarkdownRow.Marker
   let labels: MarkdownLabels
-  let depth: Int
-  let isQuiet: Bool
   let type: TypeStyle
   let ink: ThemeColor
-  let fade: TextFade?
   @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    VStack(alignment: .leading, spacing: theme.space(style.isCompact ? 0.5 : 1)) {
-      ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
-        HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
-          marker(item).frame(minWidth: markerWidth, alignment: .trailing)
-          MarkdownBlocks(
-            blocks: item.blocks.isEmpty ? [.paragraph(AttributedString(" "))] : item.blocks,
-            style: itemStyle, labels: labels, depth: depth + 1, isQuiet: isQuiet,
-            fade: index == list.items.count - 1 ? fade : nil)
-        }
-      }
-    }
-  }
-
-  /// What a list item holds sits closer than what stands alone.
-  private var itemStyle: MarkdownStyle {
-    var style = style
-    style.isCompact = true
-    return style
-  }
-
-  private var markerWidth: CGFloat {
-    let letters = list.isOrdered ? list.items.map { number($0.number).count }.max() ?? 1 : 1
-    return max(1.2, CGFloat(min(letters, 9)) * 0.62 + 0.3) * type.size * growth
-  }
-
-  @ViewBuilder private func marker(_ item: MarkdownList.Item) -> some View {
-    if let isDone = item.isDone {
+    if let isDone = marker.item.isDone {
       Image(systemName: isDone ? "checkmark.square.fill" : "square")
         .font(.system(size: type.size * growth))
         .foregroundStyle(isDone ? theme.colors.accent : theme.colors.borderControl)
         .accessibilityRepresentation {
           Toggle(labels.task, isOn: .constant(isDone)).disabled(true)
         }
-    } else if list.isOrdered {
-      Text(verbatim: number(item.number))
+    } else if marker.list.isOrdered {
+      Text(verbatim: ListNumber.text(marker.item.number, marker.depth))
         .typeStyle(type, tabular: true)
         .foregroundStyle(ink)
         .fixedSize()
     } else {
-      Text(verbatim: ["•", "◦", "▪"][min(depth, 2)])
+      Text(verbatim: ["•", "◦", "▪"][min(marker.depth, 2)])
         .typeStyle(type)
         .foregroundStyle(ink)
         .accessibilityHidden(true)
-    }
-  }
-
-  private func number(_ value: Int) -> String {
-    switch depth {
-    case 0: "\(value)."
-    case 1: ListNumber.letters(value) + "."
-    default: ListNumber.roman(value) + "."
     }
   }
 }
 
 /// The numbers of lists inside lists.
 enum ListNumber {
+  /// The number of an item in a list that `depth` others hold.
+  static func text(_ value: Int, _ depth: Int) -> String {
+    switch depth {
+    case 0: "\(value)."
+    case 1: letters(value) + "."
+    default: roman(value) + "."
+    }
+  }
+
   static func letters(_ value: Int) -> String {
     guard value > 0 else { return "\(value)" }
     var value = value

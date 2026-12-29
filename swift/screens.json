@@ -488,6 +488,7 @@
     }
   },
   "swiftOnly": {
+    "TheoremUI/Parts/Markdown/MarkdownRows.swift": "The web draws Markdown with the control library's own component.",
     "TheoremUI/Parts/Markdown/MarkdownTable.swift": "The web draws a table with the control library's own component.",
     "TheoremUI/Parts/Markdown/MarkdownText.swift": "The web draws Markdown with the control library's own component.",
     "TheoremUI/Parts/Markdown/MarkdownView.swift": "The web draws Markdown with the control library's own component.",

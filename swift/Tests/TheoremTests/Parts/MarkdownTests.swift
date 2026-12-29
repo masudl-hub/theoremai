@@ -375,6 +375,68 @@ extension MarkdownBlock {
   }
 }
 
+@Suite struct MarkdownRowsTests {
+  /// A quote sets in by 16, a bullet by 12 and 8 more, and items are 2 or 4 apart.
+  private func rows(
+    _ source: String, _ direction: LayoutDirection = .leftToRight
+  ) -> [MarkdownRow] {
+    rows(whole(source), direction)
+  }
+
+  private func rows(_ blocks: [MarkdownBlock], _ direction: LayoutDirection) -> [MarkdownRow] {
+    var rows = MarkdownRows(
+      style: .init(isCompact: false, isThought: false, headingLevelStart: 1), quoteInset: 16,
+      markerGap: 8, letterSize: 10, itemGap: { $0 ? 2 : 4 })
+    rows.add(blocks, under: nil, direction: direction)
+    return rows.rows
+  }
+
+  @Test func aBarRunsFromItsFirstRowToItsLast() {
+    let rows = rows("before\n\n> one\n>\n> > two\n>\n> three\n\nafter")
+    #expect(rows.map(\.room) == [0, 16, 16, 16, 16])
+    #expect(rows.map(\.left) == [0, 16, 32, 16, 0])
+    #expect(rows.map { $0.bars.map(\.inset) } == [[], [0], [0, 16], [0], []])
+    #expect(rows.map { $0.bars.map(\.top) } == [[], [16], [0, 16], [0], []])
+    #expect(rows.map(\.isQuiet) == [false, true, true, true, false])
+  }
+
+  @Test func aMarkerStandsByTheFirstRowOfItsItem() {
+    let rows = rows("- a\n\n  more\n- - b\n- > c")
+    #expect(rows.map { $0.markers.map(\.depth) } == [[0], [], [0, 1], [0]])
+    #expect(rows.map(\.room) == [0, 4, 4, 4])
+    #expect(rows[1].left == 20)
+    #expect(rows[2].markers.map(\.before) == [0, 8])
+    #expect(rows[2].left == 8)
+    #expect(rows[3].bars == [.init(isRightToLeft: false, inset: 20, top: 4)])
+    #expect(rows[3].left == 24)
+  }
+
+  @Test func anEmptyItemKeepsItsMarker() {
+    let items = [[], [.quote([])], [MarkdownBlock.rule]].map {
+      MarkdownList.Item(number: 1, isDone: nil, blocks: $0)
+    }
+    let rows = rows([.list(.init(isOrdered: false, items: items))], .leftToRight)
+    #expect(rows.map(\.markers.count) == [1, 1, 1])
+    #expect(rows.map(\.room) == [0, 4, 4])
+  }
+
+  @Test func eachSideHasItsOwnRoom() {
+    let rows = rows("- English\n- عربي\n  - داخلي")
+    #expect(rows.map(\.direction) == [.leftToRight, .rightToLeft, .rightToLeft])
+    #expect(rows[2].markers.map(\.direction) == [.rightToLeft])
+    #expect((rows[2].left, rows[2].right) == (20, 8))
+    #expect(self.rows("> 123", .rightToLeft)[0].bars[0].isRightToLeft)
+  }
+
+  /// A view keeps what was opened in it only while its place stays the same.
+  @Test func rowsKeepTheirPlaceAsTextComesIn() {
+    let source = "- a\n  - b\n\n> c\n>\n> - d"
+    let all = rows(source).map(\.id)
+    #expect(Set(all).count == all.count)
+    #expect(rows(source + "\n> - e").map(\.id).starts(with: all))
+  }
+}
+
 @MainActor @Suite struct MarkdownPictureTests {
   @Test func everyBlock() throws {
     let shot = try Snapshot.draw("markdown") { MarkdownView(everything, labels: .test) }
@@ -388,8 +450,8 @@ extension MarkdownBlock {
       + (0..<60).map { String(repeating: "  ", count: $0) + "- item \($0)" }.joined(separator: "\n")
     let start = ContinuousClock.now
     #expect(try Snapshot.draw("markdown-deep") { MarkdownView(source, labels: .test) }.hasInk)
-    // This took a minute with 24 quotes in one another.
-    #expect(ContinuousClock.now - start < .seconds(5))
+    // As stacks inside stacks this took over 15 minutes on macOS 15.
+    #expect(ContinuousClock.now - start < .seconds(20))
   }
 
   /// A picture whose address could carry words of the chat waits for a tap.

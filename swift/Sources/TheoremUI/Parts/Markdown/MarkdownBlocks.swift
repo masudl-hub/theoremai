@@ -65,8 +65,7 @@ enum MarkdownReader {
   /// level takes stack, of which a phone's main thread has 1 MB, so a few thousand `>` would end
   /// the app.
   static let mostLevels = 16
-  /// The same for quotes alone. From about ten, SwiftUI takes twice as long for each quote more: 24
-  /// took 20 seconds.
+  /// The same for quotes alone, so that a phone has room left for the words.
   static let mostQuotes = 8
 
   static func blocks(of source: String) -> [MarkdownBlock] {

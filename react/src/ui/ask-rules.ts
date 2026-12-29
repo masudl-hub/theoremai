@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { AskAsked, AskIssue } from '@theoremjs/agents';
+import type { AskAnswer, AskAsked, AskCard, AskIssue, AskQuestion } from '@theoremjs/agents';
 import {
   type AskDraft,
   type AskDraftAction,
@@ -173,4 +173,39 @@ export function askPrimaryLabel(
   if (action === 'agent_decides') return t('@theorem.ask.agent_decides');
   if (action === 'next') return t('@theorem.ask.next');
   return submitLabel ?? t('@theorem.ask.submit');
+}
+
+/** A question with the answer the person gave it. */
+export type AskAnswered = { question: AskQuestion; answer: AskAnswer };
+
+/** The answers in the card's own order. A question with no answer is left out. */
+export function askAnswered(card: AskCard, answers: readonly AskAnswer[]): AskAnswered[] {
+  const byQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
+  return card.questions.flatMap((question) => {
+    const answer = byQuestion.get(question.id);
+    return answer ? [{ question, answer }] : [];
+  });
+}
+
+/** A day with no clock, such as `2026-03-14`, as people read one. */
+export function askDayText(locale: string, day: string): string {
+  const date = new Date(day);
+  if (Number.isNaN(date.getTime())) return day;
+  // why: A bare date is a calendar day, parsed at UTC midnight: read it in UTC, or it slips a day west of Greenwich.
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+/** The days a person picked, in words: one, or the first to the last. `said` is how each reads. */
+export function askDaysText(
+  t: LabelText,
+  days: { start: string; end: string },
+  said: { start: string; end: string },
+): string {
+  return days.start === days.end ? said.start : t('@theorem.ask.answer_date_range', said);
 }

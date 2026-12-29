@@ -10,6 +10,7 @@ import { attachmentIssueText, type LabelOverrides } from '@theoremjs/agents';
 import type {
   AttachmentValidationIssue,
   ComposerMenuAction,
+  ComposerPendingMessage,
   ComposerPrimaryAction,
   ComposerRunPhase,
 } from '@theoremjs/agents/interface';
@@ -150,4 +151,66 @@ export function workingWords(
   return duration === undefined
     ? t('@theorem.composer.pill.working')
     : t('@theorem.composer.pill.working_for', { duration });
+}
+
+/** A way to send that the send menu offers, in words. */
+export type SendMenuItem = { action: ComposerMenuAction; label: string; description: string };
+
+/** What the send menu offers. While a step waits, queue and send now are about the step. */
+export function sendMenuItems(
+  t: LabelText,
+  actions: readonly ComposerMenuAction[],
+  phase: ComposerRunPhase,
+): SendMenuItem[] {
+  return actions.map((action) => ({
+    action,
+    label: t(`@theorem.composer.menu.${action}`),
+    description:
+      phase === 'gated' && (action === 'queue' || action === 'send_now')
+        ? t(`@theorem.composer.menu.${action}.gated.description`)
+        : t(`@theorem.composer.menu.${action}.description`),
+  }));
+}
+
+/** What a button on a waiting message does. */
+export type PendingPress = 'edit' | 'queue' | 'send_now' | 'move_up' | 'move_down' | 'remove';
+
+/** A waiting message as its row shows it: what it waits as, and its buttons in order. */
+export type PendingPlan = {
+  state: ComposerPendingMessage['kind'] | 'saved';
+  label: string;
+  description: string;
+  buttons: { does: PendingPress; label: string }[];
+};
+
+/** A waiting message's row. One that the host saved has no buttons: nothing here can change it. */
+export function pendingPlan(
+  t: LabelText,
+  message: ComposerPendingMessage,
+  moves: { up: boolean; down: boolean },
+): PendingPlan {
+  const state = message.saved ? 'saved' : message.kind;
+  const does: PendingPress[] = message.saved
+    ? []
+    : [
+        'edit',
+        ...(message.kind === 'stash' ? (['queue'] as const) : []),
+        'send_now',
+        ...(moves.up ? (['move_up'] as const) : []),
+        ...(moves.down ? (['move_down'] as const) : []),
+        'remove',
+      ];
+  return {
+    state,
+    label: t(`@theorem.composer.pending.${state}`),
+    description: t(`@theorem.composer.pending.${state}.description`),
+    buttons: does.map((press) => ({
+      does: press,
+      label: t(
+        press === 'queue'
+          ? '@theorem.composer.pending.queue_action'
+          : `@theorem.composer.pending.${press}`,
+      ),
+    })),
+  };
 }

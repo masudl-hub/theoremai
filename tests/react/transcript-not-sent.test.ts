@@ -115,6 +115,15 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
   await view.close();
 });
 
+Deno.test('a Not sent message has no Edit where the chat cannot edit, and no line for no reason', async () => {
+  const message = { id: 'm1', draft: { text: spots.text }, at: later, blocks: [spots] };
+  const unnamed = { ...message, status: 'not_sent', failure: { ...failure, error: '' } };
+  const view = await drawn([unnamed], { onEdit: undefined });
+  const text = view.host.textContent ?? '';
+  assertEquals(text.slice(text.indexOf(spots.text)), 'My orchid has spotsNot sentRetry');
+  await view.close();
+});
+
 Deno.test('answers to a card that were not sent offer Retry only: they change on the card', async () => {
   const answers = { callId: 'call-1', status: 'skipped' };
   const card = {

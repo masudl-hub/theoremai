@@ -182,10 +182,14 @@ private struct FoldedPanel: View {
 
   private var title: String {
     switch panel.body {
-    case .messages(let body): "\(panel.title) · \(Formats.number(Double(body.messages.count)))"
-    case .tools(let body): "\(panel.title) · \(Formats.number(Double(body.tools.count)))"
+    case .messages(let body): counted(panel.title, body.messages.count)
+    case .tools(let body): counted(panel.title, body.tools.count)
     case .prose, .data, .texts, .unknown: panel.title
     }
+  }
+
+  private func counted(_ title: String, _ count: Int) -> String {
+    shared(title) { try Client.countedTitle(title, count: Double(count)) }
   }
 }
 

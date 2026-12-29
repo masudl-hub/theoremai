@@ -11,13 +11,20 @@ import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ToolAccess, ToolGate } from '@theoremjs/agents/kernel';
 import type { ToolDecisionAction } from '@theoremjs/web/client';
-import { humanize, isOAuthComplete, OAUTH_CHANNEL } from '@theoremjs/web/client';
+import { isOAuthComplete, OAUTH_CHANNEL } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { approvalHeading } from './approval-heading.ts';
+import { approvalHeading, approvalInput } from './approval-heading.ts';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
-import { toolNameLabel } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
-import { signInPage } from './sign-in-rules.ts';
+import {
+  type SignInAnswering,
+  type SignInForm,
+  type SignInKeyField,
+  signInButtons,
+  signInForm,
+  signInKey,
+  signInTitle,
+} from './sign-in-rules.ts';
 
 export type ToolDecision = ToolDecisionAction;
 
@@ -25,12 +32,6 @@ export type ToolDecision = ToolDecisionAction;
 export const GATE_CARD_WIDTH = 400;
 /** why: A focused title shows no ring; the focus is for screen readers, as on Astryx's DialogHeader. */
 const TITLE_FOCUS: CSSProperties = { outline: 'none' };
-
-function formatInput(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value === undefined || value === null) return '';
-  return JSON.stringify(value, null, 2);
-}
 
 export type ActionCardProps = {
   /** What the card asks or tells, as its title. */
@@ -132,7 +133,7 @@ function ApprovalBody({
   onDecision,
 }: ApprovalCardProps) {
   const t = useLabels();
-  const args = formatInput(gate.preparedArguments ?? input);
+  const args = approvalInput(gate, input);
 
   return (
     <ActionCard
@@ -187,27 +188,24 @@ export type AuthChallengeCardProps = {
   onDecline?: () => void;
 };
 
-type AuthChallenge = AuthGate['authChallenge'];
-
-function AuthChallengeDetails({ challenge }: { challenge: AuthChallenge }) {
-  const t = useLabels();
+/** What the sign-in is for, and that there is no way to do it here when there is none. */
+function SignInDetails({ form }: { form: SignInForm }) {
   return (
     <>
-      <Text color="secondary">
-        {t('@theorem.gate.auth.detail', { service: challenge.service })}
-      </Text>
-      {challenge.resource ? (
+      <Text color="secondary">{form.detail}</Text>
+      {form.resource ? (
         <Text type="supporting" color="secondary">
-          {t('@theorem.gate.auth.resource', { resource: challenge.resource })}
+          {form.resource}
         </Text>
       ) : null}
-      {challenge.requiredScopes?.length ? (
+      {form.scopes.length > 0 ? (
         <HStack gap={1} wrap="wrap">
-          {challenge.requiredScopes.map((scope) => (
+          {form.scopes.map((scope) => (
             <Token key={scope} label={scope} size="sm" />
           ))}
         </HStack>
       ) : null}
+      {form.unavailable ? <Text color="secondary">{form.unavailable}</Text> : null}
     </>
   );
 }
@@ -240,6 +238,46 @@ function useOAuthPopup(slot: string, onComplete: () => void): (url: string) => v
   };
 }
 
+/** The key as it is typed. `take` gives it once: it goes to the server, and the browser keeps no copy. */
+function useTypedKey() {
+  const [typed, setTyped] = useState('');
+  const take = () => {
+    const key = signInKey(typed);
+    if (key !== null) setTyped('');
+    return key;
+  };
+  return { typed, setTyped, take };
+}
+
+function KeyInput({
+  field,
+  typed,
+  isDisabled = false,
+  onType,
+  onEnter,
+}: {
+  field: SignInKeyField;
+  typed: string;
+  isDisabled?: boolean;
+  onType: (typed: string) => void;
+  onEnter: () => void;
+}) {
+  return (
+    <TextInput
+      type="password"
+      label={field.name}
+      {...(field.note ? { description: field.note } : {})}
+      value={typed}
+      placeholder={field.placeholder}
+      autoComplete="off"
+      onChange={onType}
+      onEnter={onEnter}
+      isDisabled={isDisabled}
+      width="100%"
+    />
+  );
+}
+
 function AuthChallengeBody({
   gate,
   toolName,
@@ -248,42 +286,27 @@ function AuthChallengeBody({
   onDecline,
 }: AuthChallengeCardProps) {
   const t = useLabels();
-  const challenge = gate.authChallenge;
-  const { authType, slot } = challenge;
-  const [secret, setSecret] = useState('');
+  const { slot } = gate.authChallenge;
+  const form = signInForm(t, gate.authChallenge, submitted);
   const onOAuthComplete = useCallback(() => onAuthenticated?.(), [onAuthenticated]);
   const openSignIn = useOAuthPopup(slot, onOAuthComplete);
-
-  function submit() {
-    const value = secret.trim();
-    if (!value) return;
-    // why: The key goes to the server once; the browser keeps no copy.
-    setSecret('');
-    onAuthenticated?.(value);
-  }
-
   return (
     <ActionCard
-      title={t('@theorem.gate.auth.title', {
-        tool: toolNameLabel(t, toolName, humanize(toolName).toLowerCase()),
-      })}
+      title={signInTitle(t, toolName)}
       tag={
-        <Text type="supporting" textWrap="nowrap">
-          {t(`@theorem.gate.tag.${authType}`)}
-        </Text>
+        form.tag ? (
+          <Text type="supporting" textWrap="nowrap">
+            {form.tag}
+          </Text>
+        ) : null
       }
     >
-      <AuthChallengeDetails challenge={challenge} />
-      <AuthAction
-        authType={authType}
-        authUrl={signInPage(challenge.authorizationUrl) ?? undefined}
-        slot={slot}
-        secret={secret}
-        submitted={submitted}
-        onSecretChange={setSecret}
-        onSubmit={submit}
-        onOpenSignIn={openSignIn}
-      />
+      <SignInDetails form={form} />
+      {submitted ? (
+        <Badge variant="success" label={t('@theorem.gate.auth.provided', { slot })} />
+      ) : (
+        <AuthAction form={form} onKey={onAuthenticated} onOpenSignIn={openSignIn} />
+      )}
       {onDecline && !submitted ? (
         <HStack justify="end">
           <Button
@@ -297,60 +320,42 @@ function AuthChallengeBody({
   );
 }
 
-function AuthAction(props: {
-  authType: string;
-  authUrl?: string;
-  slot: string;
-  secret: string;
-  submitted: boolean;
-  onSecretChange: (value: string) => void;
-  onSubmit: () => void;
+function AuthAction({
+  form,
+  onKey,
+  onOpenSignIn,
+}: {
+  form: SignInForm;
+  onKey: ((key: string) => void) | undefined;
   onOpenSignIn: (url: string) => void;
 }) {
   const t = useLabels();
-  if (props.submitted) {
+  const { typed, setTyped, take } = useTypedKey();
+  const { key: field, page } = form;
+  if (field) {
+    const submit = () => {
+      const key = take();
+      if (key !== null) onKey?.(key);
+    };
     return (
-      <Badge variant="success" label={t('@theorem.gate.auth.provided', { slot: props.slot })} />
-    );
-  }
-  if (props.authType === 'oauth2') {
-    if (!props.authUrl) {
-      return <Text color="secondary">{t('@theorem.gate.auth.no_oauth')}</Text>;
-    }
-    return (
-      <HStack justify="end">
+      <HStack gap={2} align="end">
+        <KeyInput field={field} typed={typed} onType={setTyped} onEnter={submit} />
         <Button
-          label={t('@theorem.gate.auth.authorize')}
+          label={t('@theorem.gate.auth.submit')}
           variant="primary"
-          onClick={() => {
-            if (props.authUrl) props.onOpenSignIn(props.authUrl);
-          }}
+          isDisabled={!signInButtons(form, typed).canSignIn}
+          onClick={submit}
         />
       </HStack>
     );
   }
-  const label = t(
-    props.authType === 'api_key' ? '@theorem.gate.auth.api_key' : '@theorem.gate.auth.bearer',
-  );
-  const note = t('@theorem.gate.auth.secret_note').trim();
+  if (page === undefined) return null;
   return (
-    <HStack gap={2} align="end">
-      <TextInput
-        type="password"
-        label={label}
-        {...(note ? { description: note } : {})}
-        value={props.secret}
-        placeholder={t('@theorem.gate.auth.secret_placeholder', { slot: props.slot })}
-        autoComplete="off"
-        onChange={props.onSecretChange}
-        onEnter={props.onSubmit}
-        width="100%"
-      />
+    <HStack justify="end">
       <Button
-        label={t('@theorem.gate.auth.submit')}
+        label={t('@theorem.gate.auth.authorize')}
         variant="primary"
-        isDisabled={!props.secret.trim()}
-        onClick={props.onSubmit}
+        onClick={() => onOpenSignIn(page)}
       />
     </HStack>
   );
@@ -363,7 +368,7 @@ export type SignInAskProps = {
   /** "Not now": the call goes on without the sign-in. */
   onDecline: () => void;
   /** The answer on its way: `auth` after Continue, `deny` after Not now. */
-  answering?: 'auth' | 'deny' | null;
+  answering?: SignInAnswering | null;
 };
 
 /**
@@ -380,62 +385,44 @@ export function SignInAsk(props: SignInAskProps) {
 
 function SignInAskBody({ gate, onAuthenticated, onDecline, answering = null }: SignInAskProps) {
   const t = useLabels();
-  const challenge = gate.authChallenge;
-  const { authType, slot } = challenge;
-  const authorizationUrl = signInPage(challenge.authorizationUrl) ?? undefined;
-  const [secret, setSecret] = useState('');
+  const form = signInForm(t, gate.authChallenge);
+  const { typed, setTyped, take } = useTypedKey();
   const onOAuthComplete = useCallback(() => onAuthenticated(), [onAuthenticated]);
-  const openSignIn = useOAuthPopup(slot, onOAuthComplete);
-  const takesKey = authType !== 'oauth2';
-  const canContinue = takesKey ? secret.trim() !== '' : authorizationUrl !== undefined;
+  const openSignIn = useOAuthPopup(gate.authChallenge.slot, onOAuthComplete);
+  const { canSignIn, canDecline } = signInButtons(form, typed, answering ?? undefined);
 
   function proceed() {
-    if (!takesKey) {
-      if (authorizationUrl) openSignIn(authorizationUrl);
-      return;
-    }
-    const value = secret.trim();
-    if (!value) return;
-    // why: The key goes to the server once; the browser keeps no copy.
-    setSecret('');
-    onAuthenticated(value);
+    if (!canSignIn) return;
+    if (form.page) return openSignIn(form.page);
+    const key = take();
+    if (key !== null) onAuthenticated(key);
   }
 
-  const note = t('@theorem.gate.auth.secret_note').trim();
   return (
     <VStack gap={2}>
-      <AuthChallengeDetails challenge={challenge} />
-      {!takesKey && authorizationUrl === undefined ? (
-        <Text color="secondary">{t('@theorem.gate.auth.no_oauth')}</Text>
-      ) : null}
-      {takesKey ? (
-        <TextInput
-          type="password"
-          label={t(
-            authType === 'api_key' ? '@theorem.gate.auth.api_key' : '@theorem.gate.auth.bearer',
-          )}
-          {...(note ? { description: note } : {})}
-          value={secret}
-          placeholder={t('@theorem.gate.auth.secret_placeholder', { slot })}
-          autoComplete="off"
-          onChange={setSecret}
-          onEnter={proceed}
+      <SignInDetails form={form} />
+      {form.key ? (
+        <KeyInput
+          field={form.key}
+          typed={typed}
           isDisabled={answering !== null}
-          width="100%"
+          onType={setTyped}
+          onEnter={proceed}
         />
       ) : null}
       <HStack gap={2}>
         <Button
           label={t('@theorem.gate.auth.continue')}
           variant="primary"
-          isDisabled={!canContinue || answering === 'deny'}
+          // why: A button that loads takes no press, and disabled it would not show as loading.
+          isDisabled={!canSignIn && answering !== 'auth'}
           isLoading={answering === 'auth'}
           onClick={proceed}
         />
         <Button
           label={t('@theorem.gate.auth.not_now')}
           variant="secondary"
-          isDisabled={answering === 'auth'}
+          isDisabled={!canDecline && answering !== 'deny'}
           isLoading={answering === 'deny'}
           onClick={onDecline}
         />

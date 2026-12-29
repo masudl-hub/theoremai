@@ -12,7 +12,7 @@ import {
   askAnswerText,
   type LabelOverrides,
 } from '@theoremjs/agents';
-import { useMemo } from 'react';
+import { askAnswered, askDaysText, askDayText } from './ask-rules.ts';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type { ChatAskDateSlot } from './reply-slot.ts';
@@ -21,18 +21,7 @@ import { type SentFile, useSentFileSrcs } from './sent-files.ts';
 /** How a picked date reads to the person: `dateText`, or the locale's, read as a calendar day. */
 function useAskDateText(dateText: ChatAskDateSlot | undefined): ChatAskDateSlot {
   const locale = useLocale();
-  return useMemo(() => {
-    if (dateText) return dateText;
-    // why: A bare date is a calendar day, parsed at UTC midnight: read it in UTC, or it slips a day west of Greenwich.
-    const format = new Intl.DateTimeFormat(locale, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
-    return (date) => format.format(new Date(date));
-  }, [dateText, locale]);
+  return dateText ?? ((day) => askDayText(locale, day));
 }
 
 /**
@@ -61,9 +50,7 @@ export function AskAnswersList({
     if (answer.mode !== 'answered' || answer.kind !== 'date')
       return askAnswerText(question, answer, labels);
     const { start, end } = answer.value;
-    return start === end
-      ? readDate(start)
-      : t('@theorem.ask.answer_date_range', { start: readDate(start), end: readDate(end) });
+    return askDaysText(t, answer.value, { start: readDate(start), end: readDate(end) });
   };
   if (response.status === 'skipped') {
     return (
@@ -74,15 +61,12 @@ export function AskAnswersList({
       </VStack>
     );
   }
-  const byQuestion = new Map(response.answers.map((answer) => [answer.questionId, answer]));
   return (
     <VStack data-ask-answers="" gap={2}>
-      {card.questions.flatMap((question) => {
-        const answer = byQuestion.get(question.id);
-        if (!answer) return [];
+      {askAnswered(card, response.answers).map(({ question, answer }) => {
         const uploads =
           answer.mode === 'answered' && answer.kind === 'media_upload' ? answer.value : undefined;
-        return [
+        return (
           <VStack key={question.id} gap={0.5}>
             <Text type="supporting" color="secondary">
               {question.label}
@@ -92,8 +76,8 @@ export function AskAnswersList({
             ) : (
               <Text>{words(question, answer)}</Text>
             )}
-          </VStack>,
-        ];
+          </VStack>
+        );
       })}
     </VStack>
   );
@@ -120,7 +104,9 @@ function AnsweredFiles({
     const type = file.mimeType.startsWith('video/') ? 'video' : 'image';
     const reference = references[index];
     if (!src) return [];
-    return [{ item: { type, src, alt: file.name, ...(reference ? { reference } : {}) }, index }];
+    return [
+      { item: { type, src, alt: file.name || label, ...(reference ? { reference } : {}) }, index },
+    ];
   });
   const viewer = useMediaViewer(shown.map(({ item }) => item));
   return (
@@ -135,14 +121,9 @@ function AnsweredFiles({
             alt={file.name || label}
             label={file.name || label}
             isLoading={src === undefined}
-            onClick={() =>
-              viewer.open(
-                Math.max(
-                  0,
-                  shown.findIndex((item) => item.index === index),
-                ),
-              )
-            }
+            {...(src
+              ? { onClick: () => viewer.open(shown.findIndex((item) => item.index === index)) }
+              : {})}
           />
         );
       })}

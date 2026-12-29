@@ -7,6 +7,8 @@ import {
   effortChoice,
   modelChoice,
   optionTitle,
+  pendingPlan,
+  sendMenuItems,
   workingWords,
 } from '../../react/src/ui/composer-rules.ts';
 import { defaultLabels as t } from './default-labels.ts';
@@ -120,5 +122,39 @@ Deno.test('workingWords - what the reply does, with the time once it is known', 
   assertEquals(
     workingWords({ doing: 'other', duration: '5s', tool: '' }, t),
     t('@theorem.composer.pill.working_for', { duration: '5s' }),
+  );
+});
+
+Deno.test('sendMenuItems - queue and send now are about the step while one waits', () => {
+  const said = (phase: 'streaming' | 'gated') =>
+    sendMenuItems(t, ['queue', 'stash'], phase).map(({ description }) => description);
+  assertEquals(said('streaming')[0], t('@theorem.composer.menu.queue.description'));
+  assertEquals(said('gated')[0], t('@theorem.composer.menu.queue.gated.description'));
+  assertEquals(said('gated')[1], said('streaming')[1]);
+});
+
+Deno.test('pendingPlan - a saved message has no buttons, and only a stashed one can be queued', () => {
+  const message = {
+    id: 'm1',
+    kind: 'queue',
+    draft: { text: 'Water it' },
+    createdAt: 1,
+    updatedAt: 1,
+  } as const;
+  const does = (over: object, moves = { up: false, down: false }) =>
+    pendingPlan(t, { ...message, ...over }, moves).buttons.map((button) => button.does);
+  assertEquals(does({}), ['edit', 'send_now', 'remove']);
+  assertEquals(does({ kind: 'stash' }, { up: true, down: true }), [
+    'edit',
+    'queue',
+    'send_now',
+    'move_up',
+    'move_down',
+    'remove',
+  ]);
+  assertEquals(does({ saved: { landsAs: ['m1'] } }, { up: true, down: true }), []);
+  assertEquals(
+    pendingPlan(t, { ...message, saved: { landsAs: ['m1'] } }, { up: false, down: false }).state,
+    'saved',
   );
 });

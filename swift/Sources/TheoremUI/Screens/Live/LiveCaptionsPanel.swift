@@ -46,7 +46,7 @@ public struct LiveCaptionsPanel<Leading: View>: View {
             } set: {
               call.textDraft = $0
             },
-            handle: call.settings.iface.handle ?? "", isDisabled: !call.state.sessionActive
+            handle: call.settings.iface.handle ?? "", isDisabled: !Client.LiveControlStates.now(call).isActive
           ) { call.sendText($0) }
         }
       }

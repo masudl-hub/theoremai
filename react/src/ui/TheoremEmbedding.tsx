@@ -241,7 +241,7 @@ function EmbeddingBody({
   const inspector = useTraceInspector(iface, transport.traces, trace);
 
   const runIndex = () => {
-    if (documents.jsonInvalid || documents.issue || documents.inputs.length === 0) return;
+    if (!documents.standing.isReady) return;
     setIndexed(documents.documents);
     void index.index(documents.inputs, iface.inputs);
   };

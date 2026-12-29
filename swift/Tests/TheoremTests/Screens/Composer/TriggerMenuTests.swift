@@ -5,7 +5,8 @@ import TheoremWire
 
 @testable import TheoremUI
 
-/// The cases are those of Astryx's `useTriggerMenu.tsx`, which the web composer has its lists from.
+/// The examples in `swift/examples/triggers.json`, which the web's composer passes too,
+/// then what only this field has.
 @MainActor @Suite struct TriggerMenuTests {
   private static let at = ComposerTrigger("@") { _ in [] }
   private static let slash = ComposerTrigger("/", takesSpaces: true) { _ in [] }
@@ -15,35 +16,11 @@ import TheoremWire
       .map { "\($0.trigger.character)\($0.words)" }
   }
 
-  @Test func aQueryStartsAtTheStartOrAfterASpace() {
-    #expect(query("@fe") == "@fe")
-    #expect(query("see @fe") == "@fe")
-    #expect(query("see\t@fe") == "@fe")
-    #expect(query("see\n@") == "@")
-    #expect(query("me@fern") == nil)
-    #expect(query("(@fern") == nil)
-    #expect(query("see\u{00A0}@fe") == nil)
-  }
-
-  @Test func oneWordEndsAtASpace() {
-    #expect(query("@fern is") == nil)
-    #expect(query("@fern\tis") == nil)
-    #expect(query("@fern\nis") == nil)
-    #expect(query("@fern/@a") == "@fern/@a")
-  }
-
-  @Test func manyWordsEndAtTheLineOrTheirLength() {
-    #expect(query("/water the fern") == "/water the fern")
-    #expect(query("/water\nthe fern") == nil)
-    let most = String(repeating: "a", count: 64)
-    #expect(query("/" + most) == "/" + most)
-    #expect(query("/" + most + "a") == nil)
-    #expect(query("/" + most + " @fe") == "@fe")
-  }
-
-  @Test func onlyTheSameCharacterStartsAnewInManyWords() {
-    #expect(query("/water /feed") == "/feed")
-    #expect(query("/water @fern") == "/water @fern")
+  @Test func readsTheSharedExamplesAsTheWebDoes() throws {
+    for example in try Examples.read("triggers") {
+      let text = try #require(example["text"] as? String)
+      #expect(query(text) == example["query"] as? String, "\(example["name"] ?? "")")
+    }
   }
 
   @Test func aPillEndsAQueryAndStartsTheTextAnew() {
@@ -53,7 +30,6 @@ import TheoremWire
 
   @Test func theCaretEndsWhatIsRead() {
     #expect(query("@fern is", caret: 3) == "@fe")
-    #expect(query("🌿 @fe") == "@fe")
     let hit = TriggerQuery([Self.at], in: "🌿 @fern", caret: 6)
     #expect(hit?.range == NSRange(location: 3, length: 3))
   }

@@ -54,6 +54,7 @@ The package in `swift/` runs the client code of `web/` and `react/` inside an ap
 | A screen in `react/src/ui/` or `swift/Sources/TheoremUI/` | `deno task swift-screens`, and see [Keep the two screens the same](#keep-the-two-screens-the-same) |
 | `swift/core/`, or client code in `web/` or `react/` | `deno task swift:build`, before the Swift tests |
 | A scenario in `tests/scenarios/` | `deno task scenarios`, then `npx biome check --write swift/scenarios` |
+| How Markdown, or the `@` and `/` lists, read what is typed | See [Add an example that both sides read](#add-an-example-that-both-sides-read) |
 
 Then run the checks:
 
@@ -62,6 +63,16 @@ Then run the checks:
 - `tests/real-server/` has cases that the web client and the Swift package both play against one server, over real connections. `swift test` starts that server. These cases fail on a Mac without Deno.
 - `deno test -A tests/old-app/` runs the client of each wire version that is still accepted against the server as it is now. When it fails, read [Keep installed apps working](swift/old-app/README.md).
 - `deno task swift-parity` compares `swift/parity.json` with the public names of `web/client` and `react`. It prints each name that the file lacks, and each name that is gone. In the file, write what Swift has for the name, or why it has nothing.
+
+### Add an example that both sides read
+
+The web and the Swift package each have their own reader for Markdown, and for the `@` and `/` lists of the composer. The files in `swift/examples/` hold both readers to the same answers:
+
+- `markdown.json` has a text and the blocks that it becomes.
+- `markdown-tails.json` has a text that is still arriving, and what the reader shows of it.
+- `triggers.json` has the text before the cursor, and what the list searches for.
+
+Add your example to the file. Then run `deno test -A tests/react/markdown-examples.test.ts tests/react/trigger-examples.test.ts` and `swift test`. When Swift must differ, add a `swift` field with its answer and a `why`.
 
 ### Keep the two screens the same
 

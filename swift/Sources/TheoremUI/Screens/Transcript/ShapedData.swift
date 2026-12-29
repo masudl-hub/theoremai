@@ -8,7 +8,7 @@ struct ShapedData<Lead: View>: View {
   private let ledKeys: [String]
   private let lead: Lead
   @State private var showsJson = false
-  @State private var kept = Kept<Asked, ShapedPayload>()
+  @State private var kept = Kept<Asked, Client.ShownPayload>()
   @Environment(\.theoremTheme) private var theme
 
   private struct Asked: Equatable {
@@ -28,21 +28,23 @@ struct ShapedData<Lead: View>: View {
 
   var body: some View {
     let payload = kept(Asked(value: value, ledKeys: ledKeys)) {
-      ShapedPayload(value, ledKeys: ledKeys)
+      shared(.init(isStructured: false, json: "", isBroken: true)) {
+        try Client.shownPayload(value, ledKeys: ledKeys)
+      }
     }
     VStack(alignment: .leading, spacing: theme.space(2)) {
-      if payload.isTooLarge {
+      if let note = payload.largeNote {
         caption(title)
-        caption(words(.dataLarge, ["size": .string(ShapedPayload.mostSize)]))
+        caption(note)
         JsonText(payload.json)
       } else {
         heading(payload)
-        if payload.isBroken || (showsJson && payload.isStructured) {
+        if payload.isBroken == true || (showsJson && payload.isStructured) {
           JsonText(payload.json)
         } else {
           VStack(alignment: .leading, spacing: theme.space(3)) {
             lead
-            if let node = payload.node { NodeView(node: node) }
+            if let node = payload.node { NodeView(node: node, depth: 0) }
           }
         }
       }
@@ -50,8 +52,8 @@ struct ShapedData<Lead: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  @ViewBuilder private func heading(_ payload: ShapedPayload) -> some View {
-    let canSwitch = payload.isStructured && !payload.isBroken
+  @ViewBuilder private func heading(_ payload: Client.ShownPayload) -> some View {
+    let canSwitch = payload.isStructured && payload.isBroken != true
     if canSwitch || !title.isEmpty {
       HStack(spacing: theme.space(2)) {
         caption(title)
@@ -79,59 +81,10 @@ extension ShapedData where Lead == EmptyView {
   init(_ value: JSONValue, title: String) { self.init(value, title: title) { EmptyView() } }
 }
 
-/// A payload worked out once: how it is drawn, and its JSON.
-@MainActor struct ShapedPayload {
-  /// JSON past this many characters is not laid out in full.
-  static let most = 200_000
-  static var mostSize: String {
-    Formats.kilobytes(Double(most / 1000))
-  }
-
-  let isStructured: Bool
-  let isTooLarge: Bool
-  /// The rules failed on it, so only its JSON shows.
-  let isBroken: Bool
-  let json: String
-  let node: ShapedNode?
-
-  init(_ raw: JSONValue, ledKeys: [String]) {
-    let value = (try? Client.unpacked(raw)) ?? raw
-    let structured =
-      switch value {
-      case .array, .object: true
-      default: false
-      }
-    let json = structured ? (try? Client.json(value)) ?? "" : ""
-    isStructured = structured
-    isTooLarge =
-      json.utf16.count > Self.most
-      && ((try? Client.layoutChars(value)) ?? .infinity) > Double(Self.most)
-    guard !isTooLarge else {
-      (self.json, isBroken, node) = (json, false, nil)
-      return
-    }
-    do {
-      node = try Self.left(of: value, without: ledKeys).map { try ShapedNode($0, depth: 0) }
-      (self.json, isBroken) = (json, false)
-    } catch {
-      (self.json, isBroken, node) = (structured ? json : (try? Client.json(value)) ?? "", true, nil)
-    }
-  }
-
-  private static func left(of value: JSONValue, without keys: [String]) -> JSONValue? {
-    guard !keys.isEmpty, case .object(let fields) = value else { return value }
-    let left = fields.filter { !keys.contains($0.key) }
-    return left.isEmpty ? nil : .object(left)
-  }
-}
-
 struct JsonText: View {
   private let text: String
 
-  init(_ text: String) {
-    let isLong = text.utf16.count > ShapedPayload.most
-    self.text = isLong ? "\(text.prefix(ShapedPayload.most))\n…" : text
-  }
+  init(_ text: String) { self.text = text }
 
   var body: some View {
     CodeBlock(text, language: "json", labels: .screens, size: .small, showsLanguage: false)
@@ -139,117 +92,131 @@ struct JsonText: View {
 }
 
 private struct NodeView: View {
-  let node: ShapedNode
+  let node: Client.ShownNode
+  let depth: Int
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
     let shape = VStack(alignment: .leading, spacing: theme.space(1)) {
       content
-      if node.more > 0 {
-        Text(verbatim: words(.dataMore, ["count": .string(String(node.more))]))
-          .typeStyle(theme.type.supporting)
+      if let more = node.more {
+        Text(verbatim: more).typeStyle(theme.type.supporting)
           .foregroundStyle(theme.colors.textSecondary)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    if node.depth == 0, arrivesWhole { shape.arrives("data") } else { shape }
+    if depth == 0, arrivesWhole { shape.arrives("data") } else { shape }
   }
 
   /// Lists and fields ease in one by one. Anything else at the top arrives as one.
   private var arrivesWhole: Bool {
-    switch node.shape {
+    switch node {
     case .list, .rows, .fields: false
-    case .json, .none, .plain, .tokens, .table, .parts: true
+    case .json, .none, .plain, .tokens, .table, .parts, .unknown: true
     }
   }
 
   @ViewBuilder private var content: some View {
-    switch node.shape {
-    case .json(let text): JsonText(text)
-    case .none:
-      Text(verbatim: words(.dataNone)).typeStyle(theme.type.body)
+    switch node {
+    case .json(let json): JsonText(json.text)
+    case .none(let none):
+      Text(verbatim: none.text).typeStyle(theme.type.body)
         .foregroundStyle(theme.colors.textSecondary)
-    case .plain(let reading): ReadingView(reading: reading)
-    case .tokens(let items):
-      FlowLayout(gap: theme.space(1), lineGap: theme.space(1)) {
-        ForEach(Array(items.enumerated()), id: \.offset) { FileToken($1) }
+    case .plain(let plain): ReadingView(reading: plain.reading)
+    case .tokens(let tokens): TokenList(tokens: tokens.tokens)
+    case .list(let list):
+      Divided(list.rows) { index, row in
+        ListRowView(row: row).arrives(atTop: depth, "row:\(index)")
       }
-    case .list(let rows):
-      Divided(rows) { row in ListRowView(shown: row).arrivesAtTop(node, "row:\(row.id)") }
-    case .table(let headers, let rows): DataTable(headers: headers, rows: rows)
+    case .table(let table): DataTable(headers: table.headers, rows: table.rows)
     case .rows(let rows):
-      Divided(rows) { FoldedView(folded: $0, depth: node.depth, opens: false, isSection: false) }
-    case .fields(let fields, let sections):
+      Divided(rows.folds) { _, fold in FoldedView(fold: fold, depth: depth, isSection: false) }
+    case .fields(let fields):
       VStack(alignment: .leading, spacing: theme.space(2)) {
-        if node.depth > 0 { FieldList(fields: fields) }
-        if !sections.isEmpty {
-          Divided(sections) { section in
-            // why: The first section of a payload is usually what was asked for.
-            FoldedView(
-              folded: section, depth: node.depth,
-              opens: node.depth == 0 && section.id == sections.first?.id, isSection: true)
-          }
+        if !fields.leadsWithFolds { FieldList(fields: fields.fields) }
+        if !fields.folds.isEmpty {
+          Divided(fields.folds) { _, fold in FoldedView(fold: fold, depth: depth, isSection: true) }
         }
-        // why: Beside a section, plain fields mostly repeat the request, so the section leads.
-        if node.depth == 0 { FieldList(fields: fields).arrives("fields") }
+        if fields.leadsWithFolds { FieldList(fields: fields.fields).arrives("fields") }
       }
-    case .parts(let parts): PartsView(parts: parts)
+    case .parts(let parts): PartsView(parts: parts.parts)
+    case .unknown: EmptyView()
+    }
+  }
+}
+
+extension Client.ShownNode {
+  fileprivate var more: String? {
+    switch self {
+    case .tokens(let shape): shape.more
+    case .list(let shape): shape.more
+    case .table(let shape): shape.more
+    case .rows(let shape): shape.more
+    case .parts(let shape): shape.more
+    case .json, .none, .plain, .fields, .unknown: nil
     }
   }
 }
 
 extension View {
-  @ViewBuilder fileprivate func arrivesAtTop(_ node: ShapedNode, _ id: String) -> some View {
-    if node.depth == 0 { arrives(id) } else { self }
+  @ViewBuilder fileprivate func arrives(atTop depth: Int, _ id: String) -> some View {
+    if depth == 0 { arrives(id) } else { self }
   }
 }
 
 /// Rows with a line between each two.
-private struct Divided<Item: Identifiable, Row: View>: View {
+private struct Divided<Item, Row: View>: View {
   let items: [Item]
-  let row: (Item) -> Row
+  let row: (Int, Item) -> Row
   @Environment(\.theoremTheme) private var theme
 
-  init(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) {
+  init(_ items: [Item], @ViewBuilder row: @escaping (Int, Item) -> Row) {
     self.items = items
     self.row = row
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+      ForEach(Array(items.enumerated()), id: \.offset) { index, item in
         if index > 0 { Rectangle().fill(theme.colors.border).frame(height: 1) }
-        row(item).padding(.vertical, theme.space(1))
+        row(index, item).padding(.vertical, theme.space(1))
       }
+    }
+  }
+}
+
+private struct TokenList: View {
+  let tokens: [String]
+  @Environment(\.theoremTheme) private var theme
+
+  var body: some View {
+    FlowLayout(gap: theme.space(1), lineGap: theme.space(1)) {
+      ForEach(Array(tokens.enumerated()), id: \.offset) { FileToken($1) }
     }
   }
 }
 
 /// A plain value. In a table it keeps to one line.
 private struct ReadingView: View {
-  let reading: ShownReading
+  let reading: Client.ShownReading
   var isOneLine = false
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    switch reading {
-    case .none:
-      Text(verbatim: "—").typeStyle(theme.type.body).foregroundStyle(theme.colors.textSecondary)
-    case .boolean(let isYes): text(words(isYes ? .dataYes : .dataNo))
-    case .text(let words): text(words)
-    case .prose(let words):
-      if isOneLine {
-        text(words)
-      } else {
-        MarkdownView(words, density: .compact, headingLevelStart: 4, labels: .screens)
-      }
-    case .link(let address):
-      if let url = URL(string: address) {
-        Link(destination: url) { text(address).foregroundStyle(theme.colors.textAccent) }
+    switch reading.kind {
+    case .none_:
+      Text(verbatim: reading.text).typeStyle(theme.type.body)
+        .foregroundStyle(theme.colors.textSecondary)
+    case .prose where !isOneLine:
+      MarkdownView(reading.text, density: .compact, headingLevelStart: 4, labels: .screens)
+    case .link:
+      if let url = URL(string: reading.text) {
+        Link(destination: url) { text(reading.text).foregroundStyle(theme.colors.textAccent) }
           .buttonStyle(.plain)
       } else {
-        text(address)
+        text(reading.text)
       }
+    case .text, .prose, .unknown: text(reading.text)
     }
   }
 
@@ -264,14 +231,14 @@ private struct ReadingView: View {
 }
 
 private struct FieldList: View {
-  let fields: [ShownField]
+  let fields: [Client.ShownField]
   @Environment(\.theoremTheme) private var theme
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     if !fields.isEmpty {
       VStack(alignment: .leading, spacing: theme.space(2)) {
-        ForEach(fields) { field in
+        ForEach(fields, id: \.key) { field in
           let isStacked = typeSize.isAccessibilitySize
           let layout =
             isStacked
@@ -281,9 +248,10 @@ private struct FieldList: View {
             Text(verbatim: field.label).typeStyle(theme.type.body)
               .foregroundStyle(theme.colors.textSecondary)
               .fixedSize(horizontal: false, vertical: true)
-            switch field.value {
-            case .reading(let reading): ReadingView(reading: reading)
-            case .node(let node): NodeView(node: node)
+            if let tokens = field.tokens {
+              TokenList(tokens: tokens)
+            } else {
+              ReadingView(reading: field.reading)
             }
           }
           .modifier(SpokenField(field: field))
@@ -296,27 +264,14 @@ private struct FieldList: View {
 
 /// Reads a field as one: its label, then its value. A link keeps its own press.
 private struct SpokenField: ViewModifier {
-  let field: ShownField
+  let field: Client.ShownField
 
   func body(content: Content) -> some View {
-    if case .reading(let reading) = field.value, !reading.isLink {
+    if field.tokens == nil, field.reading.kind != .link {
       content.accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(field.label), \(reading.said)")
+        .accessibilityLabel("\(field.label), \(field.reading.text)")
     } else {
       content.accessibilityElement(children: .contain)
-    }
-  }
-}
-
-extension ShownReading {
-  fileprivate var isLink: Bool { if case .link = self { true } else { false } }
-
-  /// Its words on one line.
-  @MainActor fileprivate var said: String {
-    switch self {
-    case .none: "—"
-    case .boolean(let isYes): words(isYes ? .dataYes : .dataNo)
-    case .text(let text), .prose(let text), .link(let text): text
     }
   }
 }
@@ -355,11 +310,11 @@ private struct LabelledLayout: Layout {
 }
 
 private struct ListRowView: View {
-  let shown: ShownListRow
+  let row: Client.ShownListRow
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    if let href = shown.row.href, let url = URL(string: href) {
+    if let href = row.href, let url = URL(string: href) {
       Link(destination: url) { content(isLink: true) }.buttonStyle(PressableRowStyle())
     } else {
       content(isLink: false).accessibilityElement(children: .combine)
@@ -368,21 +323,21 @@ private struct ListRowView: View {
 
   private func content(isLink: Bool) -> some View {
     VStack(alignment: .leading, spacing: theme.space(1)) {
-      Text(verbatim: shown.row.title).typeStyle(theme.type.label)
+      Text(verbatim: row.title).typeStyle(theme.type.label)
         .foregroundStyle(isLink ? theme.colors.textAccent : theme.colors.text)
-      Text(verbatim: shown.row.description).typeStyle(theme.type.supporting)
+      Text(verbatim: row.description).typeStyle(theme.type.supporting)
         .foregroundStyle(theme.colors.textSecondary)
-      if !shown.extras.isEmpty || !shown.row.tags.isEmpty {
+      if !row.extras.isEmpty || !row.tags.isEmpty {
         FlowLayout(gap: theme.space(2), lineGap: theme.space(1)) {
-          ForEach(shown.extras) { extra in
+          ForEach(row.extras, id: \.key) { extra in
             HStack(alignment: .firstTextBaseline, spacing: theme.space(1)) {
               Text(verbatim: extra.label)
-              Text(verbatim: said(extra))
+              Text(verbatim: extra.reading.text)
             }
             .typeStyle(theme.type.supporting)
             .foregroundStyle(theme.colors.textSecondary)
           }
-          ForEach(Array(shown.row.tags.enumerated()), id: \.offset) { FileToken($1) }
+          ForEach(Array(row.tags.enumerated()), id: \.offset) { FileToken($1) }
         }
       }
     }
@@ -390,15 +345,11 @@ private struct ListRowView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(Rectangle())
   }
-
-  private func said(_ field: ShownField) -> String {
-    if case .reading(let reading) = field.value { reading.said } else { "" }
-  }
 }
 
 private struct DataTable: View {
   let headers: [String]
-  let rows: [[ShownReading]]
+  let rows: [[Client.ShownReading]]
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
@@ -432,57 +383,55 @@ private struct DataTable: View {
 
 /// A row or a section that opens on more of the data.
 private struct FoldedView: View {
-  let folded: FoldedNode
+  let fold: Client.ShownFold
   let depth: Int
   let isSection: Bool
   @State private var isOpen: Bool
-  @State private var kept = Kept<JSONValue, ShapedNode?>()
+  @State private var kept = Kept<Client.ShownFold, Client.ShownNode?>()
   @Environment(\.theoremTheme) private var theme
 
-  init(folded: FoldedNode, depth: Int, opens: Bool, isSection: Bool) {
-    self.folded = folded
+  init(fold: Client.ShownFold, depth: Int, isSection: Bool) {
+    self.fold = fold
     self.depth = depth
     self.isSection = isSection
-    _isOpen = State(initialValue: opens)
+    _isOpen = State(initialValue: fold.startsOpen)
   }
 
   var body: some View {
     let view = Disclosure(isExpanded: $isOpen) {
       Group {
-        if let node = kept(folded.value, { node }) {
-          NodeView(node: node)
-        } else {
-          JsonText((try? Client.json(folded.value)) ?? "")
-        }
+        if let node = kept(fold, { node }) { NodeView(node: node, depth: depth + 1) }
       }
       .padding(.leading, isSection ? theme.space(3) : 0)
       .padding(.bottom, theme.space(1))
     } header: {
       FlowLayout(gap: theme.space(2), lineGap: theme.space(1)) {
-        Text(verbatim: folded.title).multilineTextAlignment(.leading)
+        Text(verbatim: fold.title).multilineTextAlignment(.leading)
           .typeStyle(isSection ? theme.type.label : theme.type.body)
-        ForEach(Array(folded.tags.enumerated()), id: \.offset) { FileToken($1) }
+        ForEach(Array(fold.tags.enumerated()), id: \.offset) { FileToken($1) }
       }
     }
-    if depth == 0 { view.arrives("fold:\(folded.id)") } else { view }
+    view.arrives(atTop: depth, "fold:\(fold.key)")
   }
 
-  private var node: ShapedNode? {
-    try? ShapedNode(folded.value, depth: depth + 1, units: folded.units)
+  private var node: Client.ShownNode? {
+    shared(nil) {
+      try Client.shownNode(fold.value ?? .null, depth: Double(depth + 1), units: fold.units)
+    }
   }
 }
 
 /// A list of parts in its own order. One viewer walks every picture and video.
 private struct PartsView: View {
-  let parts: [Client.InteractionPart]
+  let parts: [Client.ShownPart]
   @State private var open: Int?
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
     let media = items
     VStack(alignment: .leading, spacing: theme.space(2)) {
-      ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-        switch part {
+      ForEach(Array(parts.enumerated()), id: \.offset) { index, shown in
+        switch shown.part {
         case .text(let part):
           MarkdownView(part.text, density: .compact, headingLevelStart: 4, labels: .screens)
         case .file(let part):
@@ -505,16 +454,11 @@ private struct PartsView: View {
 
   private var items: [MediaItem] {
     var items: [MediaItem] = []
-    for (index, part) in parts.enumerated() {
-      guard case .file(let file) = part, file.type == .image || file.type == .video else {
-        continue
-      }
-      let isImage = file.type == .image
-      let name = words(
-        isImage ? .dataImage : .dataVideo, ["index": .string(String(items.count + 1))])
+    for (index, shown) in parts.enumerated() {
+      guard case .file(let file) = shown.part, let name = shown.name else { continue }
       items.append(
         MediaItem(
-          id: String(index), kind: isImage ? .image : .video, url: source(file),
+          id: String(index), kind: file.type == .image ? .image : .video, url: source(file),
           mimeType: file.mimeType, name: name, label: name, fallback: name))
     }
     return items

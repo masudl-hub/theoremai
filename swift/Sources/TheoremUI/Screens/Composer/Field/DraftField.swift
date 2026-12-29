@@ -73,10 +73,10 @@ extension DraftPiece {
   /// Puts `text` where the caret is.
   public func insert(_ text: String) { editor?.insert([.text(text)]) }
 
-  /// Puts a ref where the caret is, which the message then carries.
+  /// Puts a ref and a space where the caret is. The message then carries the ref.
   public func insert(_ ref: Wire.PartRef) {
     guard let editor else { return }
-    editor.insert([.ref(ref, words: editor.words(ref))])
+    editor.insert([.ref(ref, words: editor.words(ref)), .text(" ")])
   }
 
   /// Puts the keyboard in the field.

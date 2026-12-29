@@ -21,4 +21,14 @@ import Testing
   func staysClosed(_ address: String) throws {
     #expect(try Client.signInPage(address) == nil)
   }
+
+  /// One answer goes at a time, and a key has to be there.
+  @Test func aButtonIsOffWhileItCanDoNothing() throws {
+    let key = Client.SignInKeyField(name: "Key", placeholder: "")
+    #expect(try !Client.signInButtons(.init(key: key), typed: " ").canSignIn)
+    #expect(try Client.signInButtons(.init(key: key), typed: "k").canSignIn)
+    #expect(try !Client.signInButtons(.init(), typed: "k").canSignIn)
+    let sending = try Client.signInButtons(.init(key: key), typed: "k", answering: .deny)
+    #expect(!sending.canSignIn && !sending.canDecline)
+  }
 }

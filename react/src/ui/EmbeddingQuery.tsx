@@ -1,5 +1,6 @@
+import { useLocale } from '@astryxdesign/core/i18n';
 import { TextArea } from '@astryxdesign/core/TextArea';
-import { base64Bytes, type EmbeddingInput } from '@theoremjs/agents';
+import type { EmbeddingInput } from '@theoremjs/agents';
 import {
   checkInputs,
   type EmbeddingFields,
@@ -9,9 +10,15 @@ import {
   readEmbeddingInput,
 } from '@theoremjs/web/client';
 import { useState } from 'react';
-import { type ConsoleView, JsonRequest, RequestCard, RunBar, useBytes } from './ConsoleFrame.tsx';
-import { type IndexState, inputIssue, searchStanding } from './console-rules.ts';
-import { EmbeddingFileDrop, FileTile, type Rules, TextBesideFile } from './EmbeddingDocuments.tsx';
+import { type ConsoleView, JsonRequest, RequestCard, RunBar } from './ConsoleFrame.tsx';
+import { type IndexState, inputFileDetail, inputIssue, searchStanding } from './console-rules.ts';
+import {
+  EmbeddingFileDrop,
+  FileTile,
+  heldBytes,
+  type Rules,
+  TextBesideFile,
+} from './EmbeddingDocuments.tsx';
 import { useLabels } from './labels-provider.tsx';
 import { textRows } from './StateFields.tsx';
 
@@ -58,15 +65,13 @@ function QueryFile({
   onChange: (change: Partial<EmbeddingFields>) => void;
 }) {
   const t = useLabels();
-  const bytes = useBytes();
+  const locale = useLocale();
   const part = fields.media[0];
   if (part) {
-    const size =
-      part.type === 'media' ? bytes(base64Bytes(part.data)) : t('@theorem.embedding.held_file');
     return (
       <FileTile
         part={part}
-        label={[part.mimeType, size].join(' · ')}
+        label={inputFileDetail(t, locale, part.mimeType, heldBytes(part))}
         onRemove={() => {
           onChange({ media: [] });
         }}
@@ -117,7 +122,7 @@ function QueryFields({
       }}
     />
   ) : null;
-  const hasFile = fields.media.length > 0 || accept !== undefined;
+  const hasFile = fields.media.length > 0 || Boolean(accept?.length);
   const file = hasFile ? <QueryFile fields={fields} accept={accept} onChange={onChange} /> : null;
   return <TextBesideFile text={text} file={file} />;
 }

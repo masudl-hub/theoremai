@@ -145,16 +145,6 @@ private func words(_ block: MarkdownBlock) -> String {
     #expect(document.sections.isEmpty)
   }
 
-  @Test(arguments: [
-    ("a **bo", "a **bo**"), ("a **", "a "), ("a [link](http", "a "), ("a ![pic", "a "),
-    ("a `co", "a `co"), ("a `", "a "), ("a ~~x", "a ~~x~~"), ("* item", "* item"),
-    ("- [ ] do", "- [ ] do"), ("a *b* *c", "a *b* *c*"), ("a [b](c) d", "a [b](c) d"),
-    ("**bold** ", "**bold** "), ("a **b ", "a **b** "), ("```\n**x", "```\n**x"),
-  ])
-  func holdsBackHalfWrittenMarks(source: String, shown: String) {
-    #expect(MarkdownTail.trimmed(source) == shown)
-  }
-
   @Test func aBlockOfMarkupShowsItsWords() {
     let page = "<answer>\n  <name>Ana & Bo</name>\n</answer>"
     #expect(whole(page) == [.paragraph(AttributedString(page))])

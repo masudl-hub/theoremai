@@ -60,18 +60,10 @@ extension HelperTests {
             "{style: 'unit', unit: '\(unit)', unitDisplay: 'narrow', maximumFractionDigits: 1}", count
           ))
       }
-      same(
-        "kilobytes", Formats.kilobytes(200),
-        number("{style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0}", 200))
-
       for moment in Self.moments {
         let at = Date(timeIntervalSince1970: moment / 1_000)
-        same("day", Formats.day(at), date("{dateStyle: 'medium', timeZone: 'UTC'}", moment))
         for name in Self.zones {
           let zone = try #require(TimeZone(identifier: name))
-          same(
-            "dayAndTime, \(name)", Formats.dayAndTime(at, in: zone),
-            date("{dateStyle: 'medium', timeStyle: 'short', timeZone: '\(name)'}", moment))
           same(
             "time, \(name)", Formats.time(at, in: zone),
             date("{timeStyle: 'medium', timeZone: '\(name)'}", moment))

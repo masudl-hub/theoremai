@@ -22,6 +22,7 @@ import {
   type RefObject,
   use,
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -349,8 +350,19 @@ export function ResponseColumn({
   );
 }
 
-/** ⌘/Ctrl+Enter runs the console's request, and Escape stops it while it runs. A second run waits for the first. */
-function runShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent) => void {
+/**
+ * ⌘/Ctrl+Enter runs the console's request, and Escape stops it while it runs. A second run waits
+ * for the first. why: A field commits what it holds at Enter (a typed number does, in Astryx), so
+ * the request runs once that has drawn, with what the person just typed.
+ */
+function useRunShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent) => void {
+  const latest = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    latest.current = stop ? null : run;
+    return () => {
+      latest.current = null;
+    };
+  });
   return (event) => {
     if (event.key === 'Escape' && stop && !event.defaultPrevented) {
       event.preventDefault();
@@ -358,7 +370,7 @@ function runShortcut(run: () => void, stop?: () => void): (event: KeyboardEvent)
     }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      if (!stop) run();
+      if (!stop) setTimeout(() => latest.current?.(), 0);
     }
   };
 }
@@ -393,8 +405,9 @@ export type RequestCardProps = {
 export function RequestCard({ title, onRun, onStop, children, ...heading }: RequestCardProps) {
   const t = useLabels();
   const framed = use(ConsoleChrome);
+  const onKeyDown = useRunShortcut(onRun, onStop);
   const body = (
-    <VStack gap={3} padding={framed ? undefined : 4} onKeyDown={runShortcut(onRun, onStop)}>
+    <VStack gap={3} padding={framed ? undefined : 4} onKeyDown={onKeyDown}>
       <HStack gap={2} hAlign="between" vAlign="center">
         <Text type="supporting" color="secondary" as="h3">
           {title}

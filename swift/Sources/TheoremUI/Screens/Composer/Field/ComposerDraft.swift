@@ -86,10 +86,10 @@ struct DraftRecall {
   private var at: Int?
   private var left = ComposerDraft()
 
-  mutating func sent(_ draft: ComposerDraft) {
+  @MainActor mutating func sent(_ draft: ComposerDraft) {
     let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
-    sent.append(ComposerDraft(text, parts: draft.parts))
+    sent.append(ComposerDraft(text, parts: shared(draft.parts) { try Client.messageParts(draft.parts) }))
     at = nil
   }
 

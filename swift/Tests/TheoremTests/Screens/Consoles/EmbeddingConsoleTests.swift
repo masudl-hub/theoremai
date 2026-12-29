@@ -87,7 +87,7 @@ import TheoremWire
     #expect(form.pieces == ["one", "two", "three"])
     form.choice = .custom
     form.separator = "t"
-    #expect(form.pieces.count == 3 && form.isReady)
+    #expect(form.pieces.count == 3 && form.standing.isReady)
     form.choice = .lines
     await form.add([
       ClientFile(data: Data("\u{FEFF}a\nb".utf8), name: "notes.md", type: "text/markdown"),
@@ -100,22 +100,22 @@ import TheoremWire
     form.show(.json)
     let json = form.json
     form.edit(json: "[")
-    #expect(form.isInvalid && form.note == words(.embeddingInvalidJson) && form.count == 6)
+    #expect(form.isInvalid && form.standing.note == words(.embeddingInvalidJson) && form.count == 6)
     form.edit(json: json)
     #expect(!form.isInvalid && form.text.isEmpty && form.added.count == 6)
     form.remove(Set(form.added.map(\.id)))
-    #expect(form.note == words(.embeddingNoDocuments) && !form.isReady)
+    #expect(form.standing.note == words(.embeddingNoDocuments) && !form.standing.isReady)
   }
 
   @Test func whatTheProfileRefusesIsNamed() async throws {
     let form = EmbeddingDocumentsForm(
       text: "fine", documents: [], rules: try rules(Self.described(files: false)))
-    #expect(form.isReady)
+    #expect(form.standing.isReady)
     await form.add([ClientFile(data: try pngPicture(), name: "sky.png", type: "image/png")])
     let name = words(.embeddingDocument, ["number": 2])
-    #expect(form.issue?.contains(name) == true && !form.isReady, "\(form.note)")
+    #expect(form.issue?.contains(name) == true && !form.standing.isReady, "\(form.standing.note)")
     form.remove([try #require(form.added.first).id])
-    #expect(form.isReady)
+    #expect(form.standing.isReady)
     let query = EmbeddingQueryForm("", rules: try rules())
     #expect(!query.wasTried)
     #expect(query.attempt() == nil && query.wasTried && query.issue != nil)

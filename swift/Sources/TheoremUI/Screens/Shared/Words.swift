@@ -64,28 +64,6 @@ import TheoremWire
   static func bytes(_ count: Double) -> String {
     shared("") { try Client.bytesText(count) }
   }
-  /// Whole kilobytes, as `200 kB`.
-  static func kilobytes(_ count: Double) -> String {
-    size(count, .kilobytes, width: .abbreviated, digits: 0...0)
-  }
-  private static func size(
-    _ value: Double, _ unit: UnitInformationStorage,
-    width: Measurement<UnitInformationStorage>.FormatStyle.UnitWidth, digits: ClosedRange<Int>
-  ) -> String {
-    Measurement(value: value, unit: unit).formatted(
-      .measurement(
-        width: width, usage: .asProvided,
-        numberFormatStyle: .number.precision(.fractionLength(digits)).rounded(rule: half)
-      ).locale(locale))
-  }
-
-  /// A day as the locale shortens it, as `Sep 21, 2026`, read at midnight UTC: a bare date is a
-  /// calendar day, and read elsewhere it slips one.
-  static func day(_ date: Date) -> String { writer(.medium, .none, in: .gmt).string(from: date) }
-  /// A day with its weekday, as `Mon, Sep 21, 2026`, read at midnight UTC.
-  static func weekday(_ date: Date) -> String {
-    read(date, "yMMMdEEE", from: Calendar(identifier: .gregorian), in: .gmt)
-  }
   /// A day of `calendar` in full, as `Monday, September 21, 2026`.
   static func fullDay(_ date: Date, in calendar: Calendar) -> String {
     read(date, "yMMMMdEEEE", from: calendar, in: calendar.timeZone)
@@ -109,10 +87,6 @@ import TheoremWire
     writer.unitsStyle = .abbreviated
     writer.dateTimeStyle = .numeric
     return writer.localizedString(from: parts)
-  }
-  /// A day and a time, as `Sep 21, 2026 at 10:13 AM`.
-  static func dayAndTime(_ date: Date, in zone: TimeZone = .current) -> String {
-    writer(.medium, .short, in: zone).string(from: date)
   }
   /// The whole of a moment, as `September 21, 2026 at 10:13:20 AM GMT+1`.
   static func moment(_ date: Date, in zone: TimeZone = .current) -> String {

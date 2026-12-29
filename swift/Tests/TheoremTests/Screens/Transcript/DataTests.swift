@@ -83,55 +83,38 @@ func parsed(_ text: String) throws -> JSONValue {
     #expect(stage.element(words(.dataJson)) == nil)
   }
 
-  @Test func manyRowsSayHowManyAreLeft() throws {
-    let node = try ShapedNode(parsed(Self.payloads.first { $0.0 == "many" }!.1), depth: 0)
-    #expect(node.more == 80 - Int(try Client.maxRows))
-  }
-
   @Test func aHugeValueShowsItsStart() throws {
     let huge = JSONValue.array((0..<9_000).map { .string("item number \($0) of a long list") })
     let start = Date()
-    let payload = ShapedPayload(huge, ledKeys: [])
-    #expect(payload.isTooLarge && payload.node == nil)
+    let payload = try Client.shownPayload(huge)
+    #expect(payload.largeNote != nil && payload.node == nil)
     #expect(Date().timeIntervalSince(start) < 3)
   }
 
   @Test func fieldsAndColumnsKeepTheHostsOrder() throws {
     let record = try parsed(
       #"{"zebra":1,"mango":2,"apple":3,"kiwi":4,"pear":{"b":1},"fig":{"a":1}}"#)
-    guard
-      case .fields(let fields, let sections) = ShapedPayload(record, ledKeys: ["mango"]).node?.shape
-    else {
+    let payload = try Client.shownPayload(record, ledKeys: ["mango"])
+    guard case .fields(let shown) = payload.node else {
       Issue.record("no fields")
       return
     }
-    #expect(fields.map(\.id) == ["zebra", "apple", "kiwi"])
-    #expect(sections.map(\.id) == ["pear", "fig"])
+    #expect(shown.fields.map(\.key) == ["zebra", "apple", "kiwi"])
+    #expect(shown.folds.map(\.key) == ["pear", "fig"])
     let table = try parsed(#"[{"z":1,"m":2,"a":3},{"z":4,"m":5,"a":6}]"#)
-    guard case .table(let headers, _) = ShapedPayload(table, ledKeys: []).node?.shape else {
+    guard case .table(let shape) = try Client.shownPayload(table).node else {
       Issue.record("no table")
       return
     }
-    #expect(headers.map { $0.lowercased() } == ["z", "m", "a"])
-    let json = ShapedPayload(record, ledKeys: []).json
+    #expect(shape.headers.map { $0.lowercased() } == ["z", "m", "a"])
     let places = ["zebra", "mango", "apple", "kiwi", "pear", "fig"].map {
-      json.range(of: "\"\($0)\"")?.lowerBound
+      payload.json.range(of: "\"\($0)\"")?.lowerBound
     }
     #expect(
       places.allSatisfy { $0 != nil }
         && places.compactMap { $0 } == places.compactMap { $0 }.sorted())
     let again = try restated(record, as: JSONObject.self)
     #expect(again.keys == ["zebra", "mango", "apple", "kiwi", "pear", "fig"])
-  }
-
-  @Test func ledFieldsAreNotSaidTwice() throws {
-    let value = try parsed(#"{"total":4,"name":"x"}"#)
-    #expect(ShapedPayload(value, ledKeys: ["total", "name"]).node == nil)
-    guard case .fields(let fields, _) = ShapedPayload(value, ledKeys: ["total"]).node?.shape else {
-      Issue.record("no fields")
-      return
-    }
-    #expect(fields.map(\.id) == ["name"])
   }
 
   @Test func aResultLeadsWithFiguresChartsAndPictures() throws {

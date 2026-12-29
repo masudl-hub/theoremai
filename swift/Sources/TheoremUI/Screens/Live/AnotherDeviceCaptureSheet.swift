@@ -73,32 +73,30 @@ public struct AnotherDeviceCaptureSheet<Mark: View>: View {
     }
   }
 
-  @ViewBuilder private func actions(_ view: Client.AnotherDeviceCaptureView) -> some View {
-    switch view {
-    case .asking:
-      button(.captureDecline) { session.decline() }
-      button(.captureConnect, .primary) { session.connect() }
-    case .connected:
-      button(.captureEnd, action: end)
-      button(.captureDone, .primary, action: onClose)
-    case .ended, .failed:
-      button(.captureClose, action: end)
-      button(.captureNewCode, .primary) { session.start() }
-    case .refused: button(.captureClose, action: end)
-    case .starting, .showing, .unknown: button(.captureCancel, action: end)
+  private func actions(_ view: Client.AnotherDeviceCaptureView) -> some View {
+    ForEach(shared([]) { try Client.captureButtons(view) }, id: \.does) { button in
+      Button {
+        press(button.does)
+      } label: {
+        Text(verbatim: button.label)
+      }
+      .buttonStyle(TheoremButtonStyle(button.isMain ? .primary : .secondary))
+    }
+  }
+
+  private func press(_ does: Client.CapturePress) {
+    switch does {
+    case .decline: session.decline()
+    case .connect: session.connect()
+    case .newCode: session.start()
+    case .done: onClose()
+    case .cancel, .close, .end, .unknown: end()
     }
   }
 
   private func end() {
     session.stop()
     onClose()
-  }
-
-  private func button(
-    _ label: LabelKey, _ kind: ActionKind = .secondary, action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) { Text(verbatim: words(label)) }
-      .buttonStyle(TheoremButtonStyle(kind))
   }
 }
 

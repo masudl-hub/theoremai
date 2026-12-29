@@ -63,9 +63,9 @@ private struct ResultLead: View {
 
   var body: some View {
     let pictures = reading.media.images.enumerated().map { index, image in
-      MediaItem(
-        id: "\(index)", url: URL(string: image.src), name: image.alt, label: image.alt,
-        fallback: image.alt)
+      let name = image.alt.isEmpty ? words(.hostImage) : image.alt
+      return MediaItem(
+        id: "\(index)", url: URL(string: image.src), name: name, label: name, fallback: name)
     }
     VStack(alignment: .leading, spacing: theme.space(3)) {
       CardWall(minWidth: 260) {

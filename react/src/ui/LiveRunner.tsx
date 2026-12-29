@@ -21,6 +21,7 @@ import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveStateLabel, liveStepLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
+import { liveControlStates } from './live-rules.ts';
 import {
   type LiveControl,
   type LiveControlId,
@@ -390,7 +391,7 @@ function LiveControls({
   slot: LiveControlsSlot | undefined;
 }) {
   const t = useLabels();
-  const inactive = !call.sessionActive;
+  const states = liveControlStates(t, call);
   const parts: Partial<Record<LiveControlId, () => ReactNode>> = {
     mic: () => <LiveMicToggle key="mic" call={call} />,
     video: () => <LiveVideoControls key="video" call={call} />,
@@ -400,7 +401,7 @@ function LiveControls({
         label={t('@theorem.live.snapshot')}
         tooltip={t('@theorem.live.snapshot')}
         variant="ghost"
-        isDisabled={inactive}
+        isDisabled={!states.isActive}
         icon={<Icon icon={Icons.camera} />}
         onClick={call.handleSnapshot}
       />
@@ -422,7 +423,7 @@ function LiveControls({
     minimize: onMinimize !== undefined,
     captions: captionsToggle !== null,
     expand: false,
-    snapshot: call.snapshotAvailable && call.isVideoOn,
+    snapshot: states.hasSnapshot,
   });
   const controls: LiveControl[] = ids.map((id) => ({ id, node: parts[id]?.() ?? null }));
 
@@ -442,27 +443,27 @@ function LiveControls({
 /** The camera toggle, and the flip control while the camera is on. */
 function LiveVideoControls({ call }: { call: LiveCall }) {
   const t = useLabels();
-  const inactive = !call.sessionActive;
+  const { camera, hasFlip, isActive } = liveControlStates(t, call);
   return (
     <>
       <ToggleButton
-        label={t('@theorem.live.camera')}
-        tooltip={t(call.isVideoOn ? '@theorem.live.camera_off' : '@theorem.live.camera_on')}
+        label={camera.label}
+        tooltip={camera.tip}
         isIconOnly
-        isPressed={call.isVideoOn}
-        isDisabled={inactive}
+        isPressed={camera.isOn}
+        isDisabled={!isActive}
         icon={<Icon icon={Icons.videoOn} />}
         pressedIcon={<Icon icon={Icons.videoOff} />}
         onPressedChange={() => {
           void call.handleToggleVideo();
         }}
       />
-      {call.isVideoOn ? (
+      {hasFlip ? (
         <IconButton
           label={t('@theorem.live.flip_camera')}
           tooltip={t('@theorem.live.flip_camera')}
           variant="ghost"
-          isDisabled={inactive}
+          isDisabled={!isActive}
           icon={<Icon icon={Icons.flipCamera} />}
           onClick={() => {
             void call.handleFlipCamera();
@@ -475,11 +476,11 @@ function LiveVideoControls({ call }: { call: LiveCall }) {
 
 /** End call while one runs; Start call once it can start again. */
 function LiveCallButton({ call }: { call: LiveCall }) {
-  const t = useLabels();
-  return call.canRestart ? (
+  const { does, label, canPress } = liveControlStates(useLabels(), call).call;
+  return does === 'start' ? (
     <IconButton
-      label={t('@theorem.live.start_call')}
-      tooltip={t('@theorem.live.start_call')}
+      label={label}
+      tooltip={label}
       variant="primary"
       icon={<Icon icon={Icons.startCall} />}
       onClick={() => {
@@ -488,10 +489,10 @@ function LiveCallButton({ call }: { call: LiveCall }) {
     />
   ) : (
     <IconButton
-      label={t('@theorem.live.end_call')}
-      tooltip={t('@theorem.live.end_call')}
+      label={label}
+      tooltip={label}
       variant="destructive"
-      isDisabled={!call.sessionActive}
+      isDisabled={!canPress}
       icon={<Icon icon={Icons.endCall} />}
       onClick={call.handleEnd}
     />

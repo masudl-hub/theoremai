@@ -1,0 +1,1242 @@
+[
+  {
+    "name": "words in every style",
+    "source": "A **bold**, *italic*, ***both***, `code`, ~~struck~~ and [a link](https://a.example/b?c=d#e).",
+    "blocks": [
+      {
+        "paragraph": [
+          "A ",
+          {
+            "text": "bold",
+            "is": ["bold"]
+          },
+          ", ",
+          {
+            "text": "italic",
+            "is": ["italic"]
+          },
+          ", ",
+          {
+            "text": "both",
+            "is": ["bold", "italic"]
+          },
+          ", ",
+          {
+            "text": "code",
+            "is": ["code"]
+          },
+          ", ",
+          {
+            "text": "struck",
+            "is": ["struck"]
+          },
+          " and ",
+          {
+            "text": "a link",
+            "link": "https://a.example/b?c=d#e"
+          },
+          "."
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a style inside another",
+    "source": "**bold with *italic* and `code` in it** and [a **bold** link](https://a.example)",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "bold with ",
+            "is": ["bold"]
+          },
+          {
+            "text": "italic",
+            "is": ["bold", "italic"]
+          },
+          {
+            "text": " and ",
+            "is": ["bold"]
+          },
+          {
+            "text": "code",
+            "is": ["bold", "code"]
+          },
+          {
+            "text": " in it",
+            "is": ["bold"]
+          },
+          " and ",
+          {
+            "text": "a ",
+            "link": "https://a.example"
+          },
+          {
+            "text": "bold",
+            "is": ["bold"],
+            "link": "https://a.example"
+          },
+          {
+            "text": " link",
+            "link": "https://a.example"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "underscores mark whole words only",
+    "source": "_one_ and __two__, but snake_case_name and __init__.py",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "one",
+            "is": ["italic"]
+          },
+          " and ",
+          {
+            "text": "two",
+            "is": ["bold"]
+          },
+          ", but snake_case_name and ",
+          {
+            "text": "init",
+            "is": ["bold"]
+          },
+          ".py"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "marks with a space inside are no marks",
+    "source": "2 * 3 * 4 and a ** b ** c",
+    "blocks": [
+      {
+        "paragraph": ["2 * 3 * 4 and a ** b ** c"]
+      }
+    ]
+  },
+  {
+    "name": "escaped marks",
+    "source": "\\*not italic\\*, \\`not code\\`, \\[not a link\\](x) and 1\\. one",
+    "blocks": [
+      {
+        "paragraph": ["*not italic*, `not code`, [not a link](x) and 1. one"]
+      }
+    ]
+  },
+  {
+    "name": "code keeps its marks",
+    "source": "`**a**` and ``a ` b``",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "**a**",
+            "is": ["code"]
+          },
+          " and ",
+          {
+            "text": "a ` b",
+            "is": ["code"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "named and numbered characters",
+    "source": "Tom &amp; Ana &lt;b&gt; &#8364;5 &copy;",
+    "blocks": [
+      {
+        "paragraph": ["Tom & Ana <b> €5 ©"]
+      }
+    ]
+  },
+  {
+    "name": "one line break is a space",
+    "source": "one\ntwo\nthree",
+    "blocks": [
+      {
+        "paragraph": ["one two three"]
+      }
+    ]
+  },
+  {
+    "name": "two spaces, a backslash or a tag break the line",
+    "source": "one  \ntwo\\\nthree<br>four<br/>five",
+    "blocks": [
+      {
+        "paragraph": ["one\ntwo\nthree<br>four<br/>five"]
+      }
+    ],
+    "swift": {
+      "why": "The web shows a <br> tag as written. Swift breaks the line.",
+      "blocks": [
+        {
+          "paragraph": ["one\ntwo\nthree\nfour\nfive"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "six levels of headings",
+    "source": "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six\n####### Seven",
+    "blocks": [
+      {
+        "heading": 1,
+        "words": ["One"]
+      },
+      {
+        "heading": 2,
+        "words": ["Two"]
+      },
+      {
+        "heading": 3,
+        "words": ["Three"]
+      },
+      {
+        "heading": 4,
+        "words": ["Four"]
+      },
+      {
+        "heading": 5,
+        "words": ["Five"]
+      },
+      {
+        "heading": 6,
+        "words": ["Six"]
+      },
+      {
+        "paragraph": ["####### Seven"]
+      }
+    ]
+  },
+  {
+    "name": "a heading with marks and closing signs",
+    "source": "## The `run` *step* ##",
+    "blocks": [
+      {
+        "heading": 2,
+        "words": [
+          "The ",
+          {
+            "text": "run",
+            "is": ["code"]
+          },
+          " ",
+          {
+            "text": "step",
+            "is": ["italic"]
+          },
+          " ##"
+        ]
+      }
+    ],
+    "swift": {
+      "why": "The web keeps the signs that close a heading.",
+      "blocks": [
+        {
+          "heading": 2,
+          "words": [
+            "The ",
+            {
+              "text": "run",
+              "is": ["code"]
+            },
+            " ",
+            {
+              "text": "step",
+              "is": ["italic"]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "underlined headings",
+    "source": "One\n===\n\nTwo\n---",
+    "blocks": [
+      {
+        "paragraph": ["One ==="]
+      },
+      {
+        "paragraph": ["Two"]
+      },
+      {
+        "rule": true
+      }
+    ],
+    "swift": {
+      "why": "The web reads no heading by the line under it.",
+      "blocks": [
+        {
+          "heading": 1,
+          "words": ["One"]
+        },
+        {
+          "heading": 2,
+          "words": ["Two"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a hash with no space is no heading",
+    "source": "#tag and #5",
+    "blocks": [
+      {
+        "paragraph": ["#tag and #5"]
+      }
+    ]
+  },
+  {
+    "name": "bullets of every sign",
+    "source": "- a\n- b\n\n* c\n\n+ d",
+    "blocks": [
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["a"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["b"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["c"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["d"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "numbers from another start",
+    "source": "3. three\n4. four\n5. five",
+    "blocks": [
+      {
+        "list": "numbers",
+        "items": [
+          {
+            "number": 3,
+            "blocks": [
+              {
+                "paragraph": ["three"]
+              }
+            ]
+          },
+          {
+            "number": 4,
+            "blocks": [
+              {
+                "paragraph": ["four"]
+              }
+            ]
+          },
+          {
+            "number": 5,
+            "blocks": [
+              {
+                "paragraph": ["five"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a list in a list",
+    "source": "1. First:\n   - a bullet\n   - another\n     - one more level\n2. Second\n   1. inner\n   2. inner too",
+    "blocks": [
+      {
+        "list": "numbers",
+        "items": [
+          {
+            "number": 1,
+            "blocks": [
+              {
+                "paragraph": ["First:"]
+              },
+              {
+                "list": "bullets",
+                "items": [
+                  {
+                    "blocks": [
+                      {
+                        "paragraph": ["a bullet"]
+                      }
+                    ]
+                  },
+                  {
+                    "blocks": [
+                      {
+                        "paragraph": ["another"]
+                      },
+                      {
+                        "list": "bullets",
+                        "items": [
+                          {
+                            "blocks": [
+                              {
+                                "paragraph": ["one more level"]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "blocks": [
+              {
+                "paragraph": ["Second"]
+              },
+              {
+                "list": "numbers",
+                "items": [
+                  {
+                    "number": 1,
+                    "blocks": [
+                      {
+                        "paragraph": ["inner"]
+                      }
+                    ]
+                  },
+                  {
+                    "number": 2,
+                    "blocks": [
+                      {
+                        "paragraph": ["inner too"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a list with space between its items",
+    "source": "- one\n\n- two\n\n  more of two\n\n- three",
+    "blocks": [
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["one"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["two"]
+              },
+              {
+                "paragraph": ["more of two"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["three"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a list right after words",
+    "source": "Steps:\n- one\n- two",
+    "blocks": [
+      {
+        "paragraph": ["Steps:"]
+      },
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["one"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["two"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a year is no list right after words",
+    "source": "It opened in\n1994. It closed later.",
+    "blocks": [
+      {
+        "paragraph": ["It opened in 1994. It closed later."]
+      }
+    ]
+  },
+  {
+    "name": "tasks",
+    "source": "- [x] Done\n- [X] Also done\n- [ ] Not done\n- [] no task\n- plain",
+    "blocks": [
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "isDone": true,
+            "blocks": [
+              {
+                "paragraph": ["Done"]
+              }
+            ]
+          },
+          {
+            "isDone": true,
+            "blocks": [
+              {
+                "paragraph": ["Also done"]
+              }
+            ]
+          },
+          {
+            "isDone": false,
+            "blocks": [
+              {
+                "paragraph": ["Not done"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["[] no task"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["plain"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "numbered tasks",
+    "source": "1. [x] Done\n2. [ ] Not done",
+    "blocks": [
+      {
+        "list": "numbers",
+        "items": [
+          {
+            "number": 1,
+            "isDone": true,
+            "blocks": [
+              {
+                "paragraph": ["Done"]
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "isDone": false,
+            "blocks": [
+              {
+                "paragraph": ["Not done"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "code in a list",
+    "source": "1. Run:\n\n   ```bash\n   npm test\n   ```\n\n2. Read it",
+    "blocks": [
+      {
+        "list": "numbers",
+        "items": [
+          {
+            "number": 1,
+            "blocks": [
+              {
+                "paragraph": ["Run:"]
+              },
+              {
+                "code": "npm test",
+                "language": "bash"
+              }
+            ]
+          },
+          {
+            "number": 2,
+            "blocks": [
+              {
+                "paragraph": ["Read it"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a quote with a list",
+    "source": "> A quote on\n> two lines.\n>\n> - with a list\n>\n> > and a quote",
+    "blocks": [
+      {
+        "quote": [
+          {
+            "paragraph": ["A quote on two lines."]
+          },
+          {
+            "list": "bullets",
+            "items": [
+              {
+                "blocks": [
+                  {
+                    "paragraph": ["with a list"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "quote": [
+              {
+                "paragraph": ["and a quote"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a quote whose lines run on",
+    "source": "> one\ntwo\n\nthree",
+    "blocks": [
+      {
+        "quote": [
+          {
+            "paragraph": ["one two"]
+          }
+        ]
+      },
+      {
+        "paragraph": ["three"]
+      }
+    ]
+  },
+  {
+    "name": "a table",
+    "source": "| Name | Count | Note |\n| :--- | ---: | :---: |\n| Alpha | 1,204 | **Fine** |\n| Beta | 7 | |",
+    "blocks": [
+      {
+        "columns": ["left", "right", "center"],
+        "header": [["Name"], ["Count"], ["Note"]],
+        "rows": [
+          [
+            ["Alpha"],
+            ["1,204"],
+            [
+              {
+                "text": "Fine",
+                "is": ["bold"]
+              }
+            ]
+          ],
+          [["Beta"], ["7"], []]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a table with no outer bars",
+    "source": "a | b\n--- | ---\n1 | 2",
+    "blocks": [
+      {
+        "columns": ["left", "left"],
+        "header": [["a"], ["b"]],
+        "rows": [[["1"], ["2"]]]
+      }
+    ]
+  },
+  {
+    "name": "a table with uneven rows",
+    "source": "| a | b |\n| --- | --- |\n| 1 |\n| 1 | 2 | 3 |",
+    "blocks": [
+      {
+        "columns": ["left", "left"],
+        "header": [["a"], ["b"]],
+        "rows": [[["1"]], [["1"], ["2"], ["3"]]]
+      }
+    ],
+    "swift": {
+      "why": "The web draws the cells a row has. Swift gives each row as many as the header has.",
+      "blocks": [
+        {
+          "columns": ["left", "left"],
+          "header": [["a"], ["b"]],
+          "rows": [[["1"], []], [["1"], ["2"]]]
+        }
+      ]
+    }
+  },
+  {
+    "name": "bars in a table cell",
+    "source": "| a | b |\n| --- | --- |\n| x \\| y | `p` |",
+    "blocks": [
+      {
+        "columns": ["left", "left"],
+        "header": [["a"], ["b"]],
+        "rows": [
+          [
+            ["x | y"],
+            [
+              {
+                "text": "p",
+                "is": ["code"]
+              }
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a table right after words",
+    "source": "Totals:\n\n| a |\n| --- |\n| 1 |\n\nDone.",
+    "blocks": [
+      {
+        "paragraph": ["Totals:"]
+      },
+      {
+        "columns": ["left"],
+        "header": [["a"]],
+        "rows": [[["1"]]]
+      },
+      {
+        "paragraph": ["Done."]
+      }
+    ]
+  },
+  {
+    "name": "code with its language",
+    "source": "```ts\nconst a = 1;\n\nconst b = \"**x**\";\n```",
+    "blocks": [
+      {
+        "code": "const a = 1;\n\nconst b = \"**x**\";",
+        "language": "ts"
+      }
+    ]
+  },
+  {
+    "name": "code with no language",
+    "source": "```\nplain\n```",
+    "blocks": [
+      {
+        "code": "plain"
+      }
+    ]
+  },
+  {
+    "name": "code fenced with tildes",
+    "source": "~~~py\n```\nprint(1)\n~~~",
+    "blocks": [
+      {
+        "code": "```\nprint(1)",
+        "language": "py"
+      }
+    ]
+  },
+  {
+    "name": "code with no end",
+    "source": "```js\nconst a = 1;",
+    "blocks": [
+      {
+        "code": "const a = 1;",
+        "language": "js"
+      }
+    ]
+  },
+  {
+    "name": "code by indent",
+    "source": "Words\n\n    a = 1\n    b = 2\n\nmore",
+    "blocks": [
+      {
+        "paragraph": ["Words"]
+      },
+      {
+        "paragraph": ["    a = 1     b = 2"]
+      },
+      {
+        "paragraph": ["more"]
+      }
+    ],
+    "swift": {
+      "why": "The web reads indented lines as words.",
+      "blocks": [
+        {
+          "paragraph": ["Words"]
+        },
+        {
+          "code": "a = 1\nb = 2"
+        },
+        {
+          "paragraph": ["more"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "code with more after its language",
+    "source": "```ts title=\"a.ts\"\nx\n```",
+    "blocks": [
+      {
+        "code": "x",
+        "language": "ts"
+      }
+    ]
+  },
+  {
+    "name": "a style in a link right after words",
+    "source": "See:[**bold**](https://a.example),[`code`](https://a.example) and **[both](https://a.example)**",
+    "blocks": [
+      {
+        "paragraph": [
+          "See:",
+          {
+            "text": "bold",
+            "is": ["bold"],
+            "link": "https://a.example"
+          },
+          ",",
+          {
+            "text": "code",
+            "is": ["code"],
+            "link": "https://a.example"
+          },
+          " and ",
+          {
+            "text": "both",
+            "is": ["bold"],
+            "link": "https://a.example"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one tilde strikes nothing, two do",
+    "source": "~5 to ~10, ~a~ and ~~b~~",
+    "blocks": [
+      {
+        "paragraph": [
+          "~5 to ~10, ~a~ and ",
+          {
+            "text": "b",
+            "is": ["struck"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "rules",
+    "source": "one\n\n---\n\ntwo\n\n***\n\n___",
+    "blocks": [
+      {
+        "paragraph": ["one"]
+      },
+      {
+        "rule": true
+      },
+      {
+        "paragraph": ["two"]
+      },
+      {
+        "rule": true
+      },
+      {
+        "rule": true
+      }
+    ]
+  },
+  {
+    "name": "a picture",
+    "source": "![A fern](https://a.example/fern.png)",
+    "blocks": [
+      {
+        "picture": "https://a.example/fern.png",
+        "alt": "A fern"
+      }
+    ]
+  },
+  {
+    "name": "a picture among words",
+    "source": "See ![A fern](https://a.example/fern.png) here",
+    "blocks": [
+      {
+        "paragraph": ["See "]
+      },
+      {
+        "picture": "https://a.example/fern.png",
+        "alt": "A fern"
+      },
+      {
+        "paragraph": [" here"]
+      }
+    ]
+  },
+  {
+    "name": "two pictures",
+    "source": "![a](https://a.example/a.png) ![b](https://a.example/b.png)",
+    "blocks": [
+      {
+        "picture": "https://a.example/a.png",
+        "alt": "a"
+      },
+      {
+        "picture": "https://a.example/b.png",
+        "alt": "b"
+      }
+    ]
+  },
+  {
+    "name": "a bare address",
+    "source": "See https://a.example/b?c=d. Or (https://a.example/e).",
+    "blocks": [
+      {
+        "paragraph": [
+          "See ",
+          {
+            "text": "https://a.example/b?c=d",
+            "link": "https://a.example/b?c=d"
+          },
+          ". Or (",
+          {
+            "text": "https://a.example/e",
+            "link": "https://a.example/e"
+          },
+          ")."
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an address in angles",
+    "source": "<https://a.example> and <ana@a.example>",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "https://a.example",
+            "link": "https://a.example"
+          },
+          " and ",
+          {
+            "text": "ana@a.example",
+            "link": "mailto:ana@a.example"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "www with no scheme",
+    "source": "See www.a.example now",
+    "blocks": [
+      {
+        "paragraph": [
+          "See ",
+          {
+            "text": "www.a.example",
+            "link": "http://www.a.example"
+          },
+          " now"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a link with a title",
+    "source": "[a](https://a.example \"The title\")",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "a",
+            "link": "https://a.example"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a link with brackets in its address",
+    "source": "[a](https://a.example/b_(c))",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "a",
+            "link": "https://a.example/b_(c)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "links to elsewhere in the app",
+    "source": "[a](/plants/1) [b](#care) [c](mailto:ana@a.example) [d](tel:+123)",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "a",
+            "link": "/plants/1"
+          },
+          " ",
+          {
+            "text": "b",
+            "link": "#care"
+          },
+          " ",
+          {
+            "text": "c",
+            "link": "mailto:ana@a.example"
+          },
+          " ",
+          {
+            "text": "d",
+            "link": "tel:+123"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "links that would run a script",
+    "source": "[a](javascript:alert(1)) [b](data:text/html,x) [c](vbscript:x) [d](JaVaScRiPt:x)",
+    "blocks": [
+      {
+        "paragraph": [
+          "[a](javascript:alert(1)) [b](data:text/html,x) [c](vbscript:x) [d](JaVaScRiPt:x)"
+        ]
+      }
+    ],
+    "swift": {
+      "why": "Neither draws a link. The web shows it as written, and Swift shows its words.",
+      "blocks": [
+        {
+          "paragraph": ["a b c d"]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a link by name",
+    "source": "See [the docs][d] and [d].\n\n[d]: https://a.example",
+    "blocks": [
+      {
+        "paragraph": [
+          "See ",
+          {
+            "text": "the docs",
+            "link": "https://a.example"
+          },
+          " and ",
+          {
+            "text": "d",
+            "link": "https://a.example"
+          },
+          "."
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a link by a name nothing has",
+    "source": "See [the docs][d] and [d].",
+    "blocks": [
+      {
+        "paragraph": ["See [the docs][d] and [d]."]
+      }
+    ]
+  },
+  {
+    "name": "a footnote mark",
+    "source": "A claim[^1].\n\n[^1]: The source.",
+    "blocks": [
+      {
+        "paragraph": ["A claim[^1]."]
+      },
+      {
+        "paragraph": ["[^1]: The source."]
+      }
+    ]
+  },
+  {
+    "name": "markup is words",
+    "source": "Before\n\n<div>one</div>\n\nafter <b>bold</b> and <script>x</script>",
+    "blocks": [
+      {
+        "paragraph": ["Before"]
+      },
+      {
+        "paragraph": ["<div>one</div>"]
+      },
+      {
+        "paragraph": ["after <b>bold</b> and <script>x</script>"]
+      }
+    ]
+  },
+  {
+    "name": "a comment in markup",
+    "source": "a <!-- b --> c\n\n<!-- d -->\n\ne",
+    "blocks": [
+      {
+        "paragraph": ["a <!-- b --> c"]
+      },
+      {
+        "paragraph": ["<!-- d -->"]
+      },
+      {
+        "paragraph": ["e"]
+      }
+    ]
+  },
+  {
+    "name": "money and carets",
+    "source": "It costs $5 to $10, 2^3 and H~2~O",
+    "blocks": [
+      {
+        "paragraph": ["It costs $5 to $10, 2^3 and H~2~O"]
+      }
+    ]
+  },
+  {
+    "name": "letters of other scripts",
+    "source": "**你好**，世界。 *مرحبا* 👩‍👩‍👧 **é**",
+    "blocks": [
+      {
+        "paragraph": [
+          {
+            "text": "你好",
+            "is": ["bold"]
+          },
+          "，世界。 ",
+          {
+            "text": "مرحبا",
+            "is": ["italic"]
+          },
+          " 👩‍👩‍👧 ",
+          {
+            "text": "é",
+            "is": ["bold"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "lines that end as on Windows",
+    "source": "# One\r\n\r\ntwo\r\nthree\r\n\r\n- a\r\n- b",
+    "blocks": [
+      {
+        "heading": 1,
+        "words": ["One"]
+      },
+      {
+        "paragraph": ["two three"]
+      },
+      {
+        "list": "bullets",
+        "items": [
+          {
+            "blocks": [
+              {
+                "paragraph": ["a"]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "paragraph": ["b"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "nothing",
+    "source": "",
+    "blocks": []
+  },
+  {
+    "name": "only space",
+    "source": "  \n\n  ",
+    "blocks": []
+  }
+]

@@ -1,0 +1,118 @@
+[
+  {
+    "name": "words in bold",
+    "source": "a **bo",
+    "shown": "a **bo**"
+  },
+  {
+    "name": "bold with no words yet",
+    "source": "a **",
+    "shown": "a "
+  },
+  {
+    "name": "a link",
+    "source": "a [link](http",
+    "shown": "a "
+  },
+  {
+    "name": "the name of a link",
+    "source": "a [li",
+    "shown": "a "
+  },
+  {
+    "name": "a picture",
+    "source": "a ![pic",
+    "shown": "a "
+  },
+  {
+    "name": "code",
+    "source": "a `co",
+    "shown": "a `co"
+  },
+  {
+    "name": "code with no words yet",
+    "source": "a `",
+    "shown": "a "
+  },
+  {
+    "name": "struck words",
+    "source": "a ~~x",
+    "shown": "a ",
+    "swift": {
+      "why": "The web holds struck words back until they end. Swift strikes them as they come.",
+      "shown": "a ~~x~~"
+    }
+  },
+  {
+    "name": "a bullet by a star",
+    "source": "* item",
+    "shown": "* item*",
+    "swift": {
+      "why": "The web closes the star of a bullet as emphasis.",
+      "shown": "* item"
+    }
+  },
+  {
+    "name": "a task",
+    "source": "- [ ] do",
+    "shown": "- ",
+    "swift": {
+      "why": "The web holds a task back as if it were a link.",
+      "shown": "- [ ] do"
+    }
+  },
+  {
+    "name": "italic words after others",
+    "source": "a *b* *c",
+    "shown": "a *b* *c*"
+  },
+  {
+    "name": "a whole link",
+    "source": "a [b](c) d",
+    "shown": "a [b](c) d"
+  },
+  {
+    "name": "whole bold words",
+    "source": "**bold** ",
+    "shown": "**bold** "
+  },
+  {
+    "name": "bold words and a space",
+    "source": "a **b ",
+    "shown": "a **b** "
+  },
+  {
+    "name": "stars in code",
+    "source": "```\n**x",
+    "shown": "```\n**x**",
+    "swift": {
+      "why": "The web closes stars in code too.",
+      "shown": "```\n**x"
+    }
+  },
+  {
+    "name": "bold and italic at once",
+    "source": "a ***x",
+    "shown": "a ***x***"
+  },
+  {
+    "name": "underscores",
+    "source": "a __bo",
+    "shown": "a __bo"
+  },
+  {
+    "name": "half a table",
+    "source": "| a | b |\n| -",
+    "shown": "| a | b |\n| -"
+  },
+  {
+    "name": "half a bare address",
+    "source": "a https://a.exa",
+    "shown": "a https://a.exa"
+  },
+  {
+    "name": "a mark with no words yet",
+    "source": "# ",
+    "shown": "# "
+  }
+]

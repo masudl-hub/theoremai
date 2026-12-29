@@ -18,3 +18,11 @@ export function approvalHeading(
     ? t('@theorem.gate.approval.title', { agent, request })
     : t('@theorem.gate.approval.title_no_agent', { request });
 }
+
+/** What an approval card shows that the tool would run with: what it prepared, else its input. */
+export function approvalInput(gate: ToolGate, input?: unknown): string {
+  const value = gate.preparedArguments ?? input;
+  if (typeof value === 'string') return value;
+  if (value === undefined || value === null) return '';
+  return JSON.stringify(value, null, 2);
+}

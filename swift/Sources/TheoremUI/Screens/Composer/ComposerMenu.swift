@@ -131,12 +131,13 @@ struct SendMenu: View {
 
   var body: some View {
     let label = words(isMain ? .composerSendMenu : .composerSendOptions)
+    let items = shared([]) { try Client.sendMenuItems(actions, phase: model.content.phase) }
     ComposerMenu(label: label, isMain: isMain) {
-      ForEach(actions, id: \.self) { action in
-        if let row = row(action) {
+      ForEach(items, id: \.action) { item in
+        if let look = look(item.action) {
           MenuRow(
-            title: words(row.title), detail: words(row.detail), icon: row.icon, shortcut: row.keys
-          ) { model.run(action) }
+            title: item.label, detail: item.description, icon: look.icon, shortcut: look.keys
+          ) { model.run(item.action) }
         }
       }
     } face: {
@@ -144,26 +145,13 @@ struct SendMenu: View {
     }
   }
 
-  private func row(
-    _ action: Client.ComposerMenuAction
-  ) -> (title: LabelKey, detail: LabelKey, icon: TheoremIcon, keys: String?)? {
-    let isGated = model.content.phase == .gated
+  private func look(_ action: Client.ComposerMenuAction) -> (icon: TheoremIcon, keys: String?)? {
     let keys = shared(nil) { try Client.composerShortcuts }
     switch action {
-    case .queue:
-      return (
-        .composerMenuQueue,
-        isGated ? .composerMenuQueueGatedDescription : .composerMenuQueueDescription, .queue,
-        keys?.queue
-      )
-    case .steer: return (.composerMenuSteer, .composerMenuSteerDescription, .steer, keys?.steer)
-    case .stash: return (.composerMenuStash, .composerMenuStashDescription, .stash, keys?.stash)
-    case .sendNow:
-      return (
-        .composerMenuSendNow,
-        isGated ? .composerMenuSendNowGatedDescription : .composerMenuSendNowDescription, .sendNow,
-        keys?.send_now
-      )
+    case .queue: return (.queue, keys?.queue)
+    case .steer: return (.steer, keys?.steer)
+    case .stash: return (.stash, keys?.stash)
+    case .sendNow: return (.sendNow, keys?.send_now)
     case .unknown: return nil
     }
   }

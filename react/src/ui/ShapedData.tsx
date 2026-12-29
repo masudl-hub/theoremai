@@ -14,34 +14,23 @@ import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { InteractionPart } from '@theoremjs/agents';
-import {
-  fieldLabel,
-  fieldReading,
-  isPlain,
-  isProse,
-  isRow,
-  json,
-  type ListRow,
-  layoutChars,
-  MAX_ROWS,
-  type PlainReading,
-  plainReading,
-  type Row,
-  rowHeading,
-  type Section,
-  type Shape,
-  shapeOf,
-  splitFields,
-  unpacked,
-  withUnit,
-} from '@theoremjs/web/client';
 import { Component, type CSSProperties, type ReactNode, useMemo, useState } from 'react';
 import { Arrive, useArrive } from './arrive.tsx';
 import { Icons } from './icons.ts';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { useMarkdownPlugins } from './markdown-plugins.tsx';
+import { MARKDOWN_READING, useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
+import {
+  type ShownField,
+  type ShownFold,
+  type ShownListRow,
+  type ShownNode,
+  type ShownPart,
+  type ShownReading,
+  shownNode,
+  shownPayload,
+} from './payload-rules.ts';
 import { keyedByContent } from './row-keys.ts';
 import { VoicePart } from './VoicePart.tsx';
 
@@ -70,138 +59,79 @@ import { VoicePart } from './VoicePart.tsx';
  * shows as JSON, and the whole payload's JSON is always one tap away.
  */
 
-type Labels = ReturnType<typeof useLabels>;
-type Formats = {
-  integer: Intl.NumberFormat;
-  decimal: Intl.NumberFormat;
-  dateTime: Intl.DateTimeFormat;
-  date: Intl.DateTimeFormat;
-};
-
-/** Each way a plain value reads, drawn. */
-function ProseReading({ text }: { text: string }) {
+function Prose({ text }: { text: string }) {
   return (
-    <Markdown density="compact" headingLevelStart={4} plugins={useMarkdownPlugins()}>
+    // why: Prose (an answer, a summary) is usually Markdown; headings start small, under the section's own.
+    <Markdown
+      {...MARKDOWN_READING}
+      density="compact"
+      headingLevelStart={4}
+      plugins={useMarkdownPlugins()}
+    >
       {text}
     </Markdown>
   );
 }
 
-const READINGS: {
-  [K in PlainReading['kind']]: (
-    reading: Extract<PlainReading, { kind: K }>,
-    formats: Formats,
-    t: Labels,
-  ) => ReactNode;
-} = {
-  none: () => <Text color="secondary">—</Text>,
-  boolean: ({ value }, _, t) => t(value ? '@theorem.data.yes' : '@theorem.data.no'),
-  number: ({ value, unit }, formats) =>
-    withUnit((Number.isInteger(value) ? formats.integer : formats.decimal).format(value), unit),
-  link: ({ href }) => (
-    <Link href={href} target="_blank" rel="noreferrer">
-      {href}
-    </Link>
-  ),
-  date: ({ date }, formats) => formats.date.format(date),
-  'date-time': ({ date }, formats) => formats.dateTime.format(date),
-  // why: Prose (an answer, a summary) is usually Markdown; headings start small, under the section's own.
-  text: ({ text }) =>
-    isProse(text) ? (
-      <ProseReading text={text} />
-    ) : (
-      <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</span>
-    ),
-};
-
-function Plain({ value, unit }: { value: unknown; unit?: string }): ReactNode {
-  const t = useLabels();
-  const locale = useLocale();
-  const formats = useMemo(
-    () => ({
-      // why: No grouping: ids and years read as written. Six significant digits: a timing reads 1.40369.
-      integer: new Intl.NumberFormat(locale, { useGrouping: false }),
-      decimal: new Intl.NumberFormat(locale, { useGrouping: false, maximumSignificantDigits: 6 }),
-      dateTime: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
-      // why: A bare date is a calendar day, parsed at UTC midnight: read it in UTC, or it slips a day west of Greenwich.
-      date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }),
-    }),
-    [locale],
-  );
-  const reading = plainReading(value, unit);
-  return (
-    READINGS[reading.kind] as (reading: PlainReading, formats: Formats, t: Labels) => ReactNode
-  )(reading, formats, t);
+function Reading({ reading: { kind, text } }: { reading: ShownReading }): ReactNode {
+  if (kind === 'none') return <Text color="secondary">{text}</Text>;
+  if (kind === 'prose') return <Prose text={text} />;
+  if (kind === 'link') {
+    return (
+      <Link href={text} target="_blank" rel="noreferrer">
+        {text}
+      </Link>
+    );
+  }
+  return <span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</span>;
 }
-
-/** JSON past this many characters isn't laid out or highlighted in full: the page stays responsive however big the payload. */
-const LARGE_JSON_CHARS = 200_000;
 
 function Json({ text }: { text: string }) {
-  const code = text.length > LARGE_JSON_CHARS ? `${text.slice(0, LARGE_JSON_CHARS)}\n…` : text;
-  return <CodeBlock code={code} language="json" hasLanguageLabel={false} size="sm" width="100%" />;
+  return <CodeBlock code={text} language="json" hasLanguageLabel={false} size="sm" width="100%" />;
 }
 
-/** Past MAX_ROWS, a note that the rest are in the JSON view. */
-function More({ total }: { total: number }) {
-  const t = useLabels();
-  if (total <= MAX_ROWS) return null;
+function Tokens({ tokens }: { tokens: readonly string[] }) {
   return (
-    <Text type="supporting" color="secondary">
-      {t('@theorem.data.more', { count: String(total - MAX_ROWS) })}
-    </Text>
+    <HStack gap={1} wrap="wrap">
+      {keyedByContent(tokens, (token) => token).map(({ item, key }) => (
+        <Token key={key} label={item} size="sm" />
+      ))}
+    </HStack>
   );
 }
 
-type TableRow = { id: string; cells: Row };
+type TableRow = { id: string; cells: readonly ShownReading[] };
 
-function DataTable({
-  columns,
-  rows,
-  units,
-}: {
-  columns: readonly string[];
-  rows: readonly Row[];
-  units?: Row;
-}) {
-  const nameOf = keyNamer(useLabels());
-  const tableColumns: TableColumn<TableRow>[] = columns.map((key, index) => {
-    const { label, unit } = fieldLabel(key, units, nameOf);
-    return {
-      key: `c${String(index)}`,
-      header: unit ? `${label} (${unit})` : label,
-      renderCell: (row) => <Plain value={row.cells[key]} />,
-    };
-  });
-  const data = rows.slice(0, MAX_ROWS).map((cells, index) => ({ id: String(index), cells }));
+function DataTable({ headers, rows }: { headers: readonly string[]; rows: ShownReading[][] }) {
+  const columns: TableColumn<TableRow>[] = headers.map((header, index) => ({
+    key: `c${String(index)}`,
+    header,
+    renderCell: ({ cells }) => {
+      const reading = cells[index];
+      return reading && <Reading reading={reading} />;
+    },
+  }));
   return (
-    <VStack gap={1}>
-      <Table
-        data={data}
-        columns={tableColumns}
-        idKey="id"
-        density="compact"
-        textOverflow="truncate"
-      />
-      <More total={rows.length} />
-    </VStack>
+    <Table
+      data={rows.map((cells, index) => ({ id: String(index), cells }))}
+      columns={columns}
+      idKey="id"
+      density="compact"
+      textOverflow="truncate"
+    />
   );
 }
 
 /** A list row's extra fields and tags, at its end. */
-function ListRowEnd({ row }: { row: ListRow }) {
-  const nameOf = keyNamer(useLabels());
+function ListRowEnd({ row }: { row: ShownListRow }) {
   if (row.tags.length + row.extras.length === 0) return undefined;
   return (
     <HStack gap={2} vAlign="center">
-      {row.extras.map(([key, value]) => {
-        const { label, unit } = fieldReading(key, value, undefined, nameOf);
-        return (
-          <Text key={key} type="supporting" color="secondary">
-            {label} <Plain value={value} unit={unit} />
-          </Text>
-        );
-      })}
+      {row.extras.map(({ key, label, reading }) => (
+        <Text key={key} type="supporting" color="secondary">
+          {label} <Reading reading={reading} />
+        </Text>
+      ))}
       {row.tags.map((tag) => (
         <Token key={tag} label={tag} size="sm" />
       ))}
@@ -209,7 +139,7 @@ function ListRowEnd({ row }: { row: ListRow }) {
   );
 }
 
-function dataListItem(row: ListRow) {
+function dataListItem(row: ShownListRow) {
   return {
     label: row.title,
     description: row.description,
@@ -221,177 +151,117 @@ function dataListItem(row: ListRow) {
 }
 
 /** A top-level row eases in with the rest of a returned result. Nested rows stay put. */
-function ArrivingDataRow({ row }: { row: ListRow }) {
+function ArrivingDataRow({ row }: { row: ShownListRow }) {
   const arrive = useArrive();
   return <ListItem className={arrive?.className} style={arrive?.style} {...dataListItem(row)} />;
 }
 
-function DataList({ rows, depth }: { rows: readonly ListRow[]; depth: number }) {
+function DataList({ rows, depth }: { rows: readonly ShownListRow[]; depth: number }) {
   return (
-    <VStack gap={1}>
-      <List hasDividers density="compact">
-        {keyedByContent(rows.slice(0, MAX_ROWS), (row) => row.title).map(({ item: row, key }) =>
-          depth === 0 ? (
-            <ArrivingDataRow key={key} row={row} />
-          ) : (
-            <ListItem key={key} {...dataListItem(row)} />
-          ),
-        )}
-      </List>
-      <More total={rows.length} />
-    </VStack>
+    <List hasDividers density="compact">
+      {keyedByContent(rows, (row) => row.title).map(({ item: row, key }) =>
+        depth === 0 ? (
+          <ArrivingDataRow key={key} row={row} />
+        ) : (
+          <ListItem key={key} {...dataListItem(row)} />
+        ),
+      )}
+    </List>
   );
 }
 
-function ObjectRow({
-  item,
-  index,
+type FoldProps = { fold: ShownFold; depth: number; isSection: boolean };
+
+/** A row or a section that opens on more of the data. */
+function Fold({
+  fold,
   depth,
+  isSection,
   className,
   style,
-}: {
-  item: unknown;
-  index: number;
-  depth: number;
-  className?: string;
-  style?: CSSProperties;
-}) {
-  const t = useLabels();
-  const heading = rowHeading(item);
+}: FoldProps & { className?: string; style?: CSSProperties }) {
+  const inside = <Node value={fold.value} depth={depth + 1} units={fold.units} />;
   return (
     <Collapsible
       className={className}
       style={style}
-      value={String(index)}
+      value={fold.key}
       trigger={
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <Text type="body">
-            {heading.title ?? t('@theorem.data.item', { index: String(index + 1) })}
-          </Text>
-          {heading.tags.map((tag) => (
-            <Token key={tag} label={tag} size="sm" />
-          ))}
-        </HStack>
+        isSection ? (
+          <Text type="label">{fold.title}</Text>
+        ) : (
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Text type="body">{fold.title}</Text>
+            {fold.tags.map((tag) => (
+              <Token key={tag} label={tag} size="sm" />
+            ))}
+          </HStack>
+        )
       }
     >
-      <Node value={heading.rest} depth={depth + 1} />
+      {isSection ? <VStack paddingInlineStart={3}>{inside}</VStack> : inside}
     </Collapsible>
   );
 }
 
-/** A top-level object row eases in with the result. One nested under it does not. */
-function ArrivingObjectRow({
-  item,
-  index,
-  depth,
-}: {
-  item: unknown;
-  index: number;
-  depth: number;
-}) {
+/** A top-level row or section eases in with the result. One nested under it does not. */
+function ArrivingFold(props: FoldProps) {
   const arrive = useArrive();
-  return (
-    <ObjectRow
-      item={item}
-      index={index}
-      depth={depth}
-      className={arrive?.className}
-      style={arrive?.style}
-    />
-  );
+  return <Fold {...props} className={arrive?.className} style={arrive?.style} />;
 }
 
-function Rows({ items, depth }: { items: readonly unknown[]; depth: number }) {
-  return (
-    <VStack gap={1}>
-      <CollapsibleGroup type="multiple" hasDividers density="compact">
-        {keyedByContent(items.slice(0, MAX_ROWS), (item) => JSON.stringify(item) ?? '').map(
-          ({ item, index, key }) =>
-            depth === 0 ? (
-              <ArrivingObjectRow key={key} item={item} index={index} depth={depth} />
-            ) : (
-              <ObjectRow key={key} item={item} index={index} depth={depth} />
-            ),
-        )}
-      </CollapsibleGroup>
-      <More total={items.length} />
-    </VStack>
-  );
-}
-
-function FieldSection({
-  shown,
+function Folds({
+  folds,
   depth,
-  className,
-  style,
+  isSection,
 }: {
-  shown: Section;
+  folds: readonly ShownFold[];
   depth: number;
-  className?: string;
-  style?: CSSProperties;
+  isSection: boolean;
 }) {
+  const One = depth === 0 ? ArrivingFold : Fold;
+  // why: A row is told apart by what it holds, so rows that move do not ease in again.
+  const keyOf = ({ key, title, value }: ShownFold) =>
+    isSection ? key : `${title}:${JSON.stringify(value) ?? ''}`;
   return (
-    <Collapsible
-      className={className}
-      style={style}
-      value={shown.key}
-      trigger={<Text type="label">{shown.title}</Text>}
+    <CollapsibleGroup
+      type="multiple"
+      hasDividers
+      density="compact"
+      defaultValue={folds.filter((fold) => fold.startsOpen).map((fold) => fold.key)}
     >
-      <VStack paddingInlineStart={3}>
-        <Node value={shown.value} depth={depth + 1} units={shown.units} />
-      </VStack>
-    </Collapsible>
+      {keyedByContent(folds, keyOf).map(({ item: fold, key }) => (
+        <One key={key} fold={fold} depth={depth} isSection={isSection} />
+      ))}
+    </CollapsibleGroup>
   );
 }
 
-function ArrivingFieldSection({ shown, depth }: { shown: Section; depth: number }) {
-  const arrive = useArrive();
+function FieldList({ fields }: { fields: readonly ShownField[] }) {
   return (
-    <FieldSection shown={shown} depth={depth} className={arrive?.className} style={arrive?.style} />
-  );
-}
-
-function Fields({ row, depth, units }: { row: Row; depth: number; units?: Row }) {
-  const nameOf = keyNamer(useLabels());
-  const { plain, sections } = splitFields(row, nameOf);
-  const fields = plain.length > 0 && (
     <MetadataList label={{ position: 'start', width: '40%' }}>
-      {plain.map(([key, value]) => {
-        const { label, unit } = fieldReading(key, value, units, nameOf);
-        return (
-          <MetadataListItem key={key} label={label}>
-            {Array.isArray(unpacked(value)) ? (
-              <Node value={value} depth={depth + 1} />
-            ) : (
-              <Plain value={value} unit={unit} />
-            )}
-          </MetadataListItem>
-        );
-      })}
+      {fields.map(({ key, label, reading, tokens }) => (
+        <MetadataListItem key={key} label={label}>
+          {tokens ? <Tokens tokens={tokens} /> : <Reading reading={reading} />}
+        </MetadataListItem>
+      ))}
     </MetadataList>
   );
+}
+
+function Fields({
+  node: { fields, folds, leadsWithFolds },
+  depth,
+}: {
+  node: Extract<ShownNode, { kind: 'fields' }>;
+  depth: number;
+}) {
+  const list = fields.length > 0 && <FieldList fields={fields} />;
   return (
     <VStack gap={2}>
-      {/* why: Beside a top-level section, plain fields are usually request echo (coordinates, timings): the section leads. */}
-      {depth > 0 && fields}
-      {sections.length > 0 && (
-        <CollapsibleGroup
-          type="multiple"
-          hasDividers
-          density="compact"
-          // why: The top level's first section starts open: it's usually the payload. The rest wait to be asked for.
-          defaultValue={depth === 0 ? sections.slice(0, 1).map((shown) => shown.key) : []}
-        >
-          {sections.map((shown) =>
-            depth === 0 ? (
-              <ArrivingFieldSection key={shown.key} shown={shown} depth={depth} />
-            ) : (
-              <FieldSection key={shown.key} shown={shown} depth={depth} />
-            ),
-          )}
-        </CollapsibleGroup>
-      )}
-      {depth === 0 && fields ? <Arrive>{fields}</Arrive> : null}
+      {!leadsWithFolds && list}
+      {folds.length > 0 && <Folds folds={folds} depth={depth} isSection />}
+      {leadsWithFolds && list ? <Arrive>{list}</Arrive> : null}
     </VStack>
   );
 }
@@ -403,31 +273,22 @@ function partSrc(part: MediaPart): string {
   return 'uri' in part ? part.uri : `data:${part.mimeType};base64,${part.data}`;
 }
 
-function viewable(part: InteractionPart): part is MediaPart & { type: 'image' | 'video' } {
-  return part.type === 'image' || part.type === 'video';
-}
-
 /** A list of parts in its own order; every image and video opens in one viewer, so the arrows walk them all. */
-function Parts({ parts }: { parts: readonly InteractionPart[] }) {
-  const t = useLabels();
-  const shown = parts.slice(0, MAX_ROWS);
+function Parts({ parts }: { parts: readonly ShownPart[] }) {
   const media: MediaViewerItem[] = [];
-  /** Each viewable part's place in the viewer, by its place in the list. */
+  /** Each named part's place in the viewer, by its place in the list. */
   const slides = new Map<number, number>();
-  shown.forEach((part, index) => {
-    if (!viewable(part)) return;
+  parts.forEach(({ part, name }, index) => {
+    if (part.type !== 'image' && part.type !== 'video') return;
     slides.set(index, media.length);
-    const alt = t(part.type === 'image' ? '@theorem.data.image' : '@theorem.data.video', {
-      index: String(media.length + 1),
-    });
-    media.push({ src: partSrc(part), alt, type: part.type });
+    media.push({ src: partSrc(part), alt: name ?? '', type: part.type });
   });
   const lightbox = useMediaViewer(media);
   return (
     <VStack gap={2}>
-      {shown.map((part, index) => {
+      {parts.map(({ part }, index) => {
         const key = String(index);
-        if (part.type === 'text') return <ProseReading key={key} text={part.text} />;
+        if (part.type === 'text') return <Prose key={key} text={part.text} />;
         const slide = slides.get(index);
         const item = slide === undefined ? undefined : media[slide];
         if (slide !== undefined && item) {
@@ -448,67 +309,66 @@ function Parts({ parts }: { parts: readonly InteractionPart[] }) {
         }
         return <Token key={key} label={part.mimeType} size="sm" />;
       })}
-      <More total={parts.length} />
       {lightbox.element}
     </VStack>
   );
 }
 
-type NodeProps = { value: unknown; depth: number; units?: Row; t: Labels };
-
 /** Each shape a value takes, drawn. */
 const SHAPES: {
-  [K in Shape['kind']]: (shape: Extract<Shape, { kind: K }>, props: NodeProps) => ReactNode;
+  [K in ShownNode['kind']]: (node: Extract<ShownNode, { kind: K }>, depth: number) => ReactNode;
 } = {
-  json: (_, { value }) => <Json text={json(value)} />,
-  none: (_, { t }) => <Text color="secondary">{t('@theorem.data.none')}</Text>,
-  plain: (_, { value }) => (
+  json: ({ text }) => <Json text={text} />,
+  none: ({ text }) => <Text color="secondary">{text}</Text>,
+  plain: ({ reading }) => (
     <Text type="body">
-      <Plain value={value} />
+      <Reading reading={reading} />
     </Text>
   ),
-  tokens: ({ items }) => (
-    <VStack gap={1}>
-      <HStack gap={1} wrap="wrap">
-        {keyedByContent(items.slice(0, MAX_ROWS), (item) => String(item)).map(({ item, key }) => (
-          <Token key={key} label={item === null ? '—' : String(item)} size="sm" />
-        ))}
-      </HStack>
-      <More total={items.length} />
-    </VStack>
-  ),
-  list: ({ rows }, { depth }) => <DataList rows={rows} depth={depth} />,
-  table: ({ columns, rows }, { units }) => (
-    <DataTable columns={columns} rows={rows} units={units} />
-  ),
-  rows: ({ items }, { depth }) => <Rows items={items} depth={depth} />,
-  fields: ({ row }, { depth, units }) => <Fields row={row} depth={depth} units={units} />,
+  tokens: ({ tokens }) => <Tokens tokens={tokens} />,
+  list: ({ rows }, depth) => <DataList rows={rows} depth={depth} />,
+  table: ({ headers, rows }) => <DataTable headers={headers} rows={rows} />,
+  rows: ({ folds }, depth) => <Folds folds={folds} depth={depth} isSection={false} />,
+  fields: (node, depth) => <Fields node={node} depth={depth} />,
   parts: ({ parts }) => <Parts parts={parts} />,
 };
 
+function NodeShape({ node, depth }: { node: ShownNode; depth: number }): ReactNode {
+  const shape = (SHAPES[node.kind] as (node: ShownNode, depth: number) => ReactNode)(node, depth);
+  const more = 'more' in node ? node.more : undefined;
+  const body = more ? (
+    <VStack gap={1}>
+      {shape}
+      <Text type="supporting" color="secondary">
+        {more}
+      </Text>
+    </VStack>
+  ) : (
+    shape
+  );
+  // why: A list, a set of rows, or an object's sections stagger their own children. Anything else at the top of a result is one arrival.
+  if (depth !== 0 || node.kind === 'list' || node.kind === 'rows' || node.kind === 'fields') {
+    return body;
+  }
+  return <Arrive>{body}</Arrive>;
+}
+
 function Node({
-  value: raw,
+  value,
   depth,
   units,
 }: {
   value: unknown;
   depth: number;
-  units?: Row;
+  units?: Record<string, unknown>;
 }): ReactNode {
   const t = useLabels();
-  const value = unpacked(raw);
-  const shape = shapeOf(value, depth);
-  const body = (SHAPES[shape.kind] as (shape: Shape, props: NodeProps) => ReactNode)(shape, {
-    value,
-    depth,
-    units,
-    t,
-  });
-  // why: A list, a set of rows, or an object's sections stagger their own children. Anything else at the top of a result is one arrival.
-  if (depth !== 0 || shape.kind === 'list' || shape.kind === 'rows' || shape.kind === 'fields') {
-    return body;
-  }
-  return <Arrive>{body}</Arrive>;
+  const locale = useLocale();
+  const node = useMemo(
+    () => shownNode(t, keyNamer(t), locale, value, depth, units),
+    [t, locale, value, depth, units],
+  );
+  return <NodeShape node={node} depth={depth} />;
 }
 
 /** A render the rules didn't foresee throws into the JSON, never into the transcript. */
@@ -541,38 +401,25 @@ export type ShapedDataProps = {
 };
 
 /** A tool call's input, output or failure, or a structured reply, with a switch to its JSON. */
-export function ShapedData({ value: raw, title, lead, ledKeys = [] }: ShapedDataProps) {
+export function ShapedData({ value, title, lead, ledKeys }: ShapedDataProps) {
   const t = useLabels();
   const locale = useLocale();
   const [view, setView] = useState<'data' | 'json'>('data');
-  const value = unpacked(raw);
-  const structured = !isPlain(value);
-  const text = useMemo(() => (structured ? json(value) : ''), [structured, value]);
-  const rest = useMemo(() => {
-    if (!ledKeys.length || !isRow(value)) return value;
-    const left = Object.entries(value).filter(([key]) => !ledKeys.includes(key));
-    return left.length ? Object.fromEntries(left) : undefined;
-  }, [value, ledKeys]);
-  // why: Base64 media draws as a picture or a player, not as text, so only the rest counts toward the limit.
-  const tooLarge = useMemo(
-    () => text.length > LARGE_JSON_CHARS && layoutChars(value) > LARGE_JSON_CHARS,
-    [text, value],
+  const payload = useMemo(
+    () => shownPayload(t, keyNamer(t), locale, value, ledKeys),
+    [t, locale, value, ledKeys],
   );
-  if (tooLarge) {
-    const size = new Intl.NumberFormat(locale, {
-      style: 'unit',
-      unit: 'kilobyte',
-      maximumFractionDigits: 0,
-    }).format(LARGE_JSON_CHARS / 1000);
+  const canSwitch = payload.isStructured && !payload.isBroken;
+  if (payload.largeNote) {
     return (
       <VStack gap={2}>
         <Text type="supporting" color="secondary">
           {title}
         </Text>
         <Text type="supporting" color="secondary">
-          {t('@theorem.data.large', { size })}
+          {payload.largeNote}
         </Text>
-        <Json text={text} />
+        <Json text={payload.json} />
       </VStack>
     );
   }
@@ -582,7 +429,7 @@ export function ShapedData({ value: raw, title, lead, ledKeys = [] }: ShapedData
         <Text type="supporting" color="secondary">
           {title}
         </Text>
-        {structured && (
+        {canSwitch && (
           <ToggleButton
             label={t('@theorem.data.json')}
             tooltip={t(view === 'json' ? '@theorem.data.shaped' : '@theorem.data.json')}
@@ -597,13 +444,13 @@ export function ShapedData({ value: raw, title, lead, ledKeys = [] }: ShapedData
           />
         )}
       </HStack>
-      {view === 'json' && structured ? (
-        <Json text={text} />
+      {payload.isBroken || (view === 'json' && canSwitch) ? (
+        <Json text={payload.json} />
       ) : (
-        <ShapeBoundary fallback={<Json text={text} />} onFallback={() => setView('json')}>
+        <ShapeBoundary fallback={<Json text={payload.json} />} onFallback={() => setView('json')}>
           <VStack gap={3}>
             {lead}
-            {rest === undefined ? null : <Node value={rest} depth={0} />}
+            {payload.node && <NodeShape node={payload.node} depth={0} />}
           </VStack>
         </ShapeBoundary>
       )}

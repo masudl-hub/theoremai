@@ -1,0 +1,117 @@
+[
+  {
+    "name": "the start",
+    "text": "@fe",
+    "query": "@fe"
+  },
+  {
+    "name": "after a space",
+    "text": "see @fe",
+    "query": "@fe"
+  },
+  {
+    "name": "after a tab",
+    "text": "see\t@fe",
+    "query": "@fe"
+  },
+  {
+    "name": "on a new line, with no words yet",
+    "text": "see\n@",
+    "query": "@"
+  },
+  {
+    "name": "inside a word",
+    "text": "me@fern",
+    "query": null
+  },
+  {
+    "name": "after a bracket",
+    "text": "(@fern",
+    "query": null
+  },
+  {
+    "name": "after a space that does not break",
+    "text": "see @fe",
+    "query": null
+  },
+  {
+    "name": "one word ends at a space",
+    "text": "@fern is",
+    "query": null
+  },
+  {
+    "name": "one word ends at a tab",
+    "text": "@fern\tis",
+    "query": null
+  },
+  {
+    "name": "one word ends at a line",
+    "text": "@fern\nis",
+    "query": null
+  },
+  {
+    "name": "other signs inside one word",
+    "text": "@fern/@a",
+    "query": "@fern/@a"
+  },
+  {
+    "name": "many words",
+    "text": "/water the fern",
+    "query": "/water the fern"
+  },
+  {
+    "name": "many words end at a line",
+    "text": "/water\nthe fern",
+    "query": null
+  },
+  {
+    "name": "as many letters as there may be",
+    "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "query": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "name": "one letter too many",
+    "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "query": null
+  },
+  {
+    "name": "another list after one too long",
+    "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa @fe",
+    "query": "@fe"
+  },
+  {
+    "name": "the same sign again starts anew",
+    "text": "/water /feed",
+    "query": "/feed"
+  },
+  {
+    "name": "the other sign inside many words",
+    "text": "/water @fern",
+    "query": "/water @fern"
+  },
+  {
+    "name": "after an emoji",
+    "text": "🌿 @fe",
+    "query": "@fe"
+  },
+  {
+    "name": "no sign",
+    "text": "fern",
+    "query": null
+  },
+  {
+    "name": "two signs in a row",
+    "text": "@@fe",
+    "query": "@@fe"
+  },
+  {
+    "name": "a sign and a space",
+    "text": "@ ",
+    "query": null
+  },
+  {
+    "name": "many words that start with a space",
+    "text": "/ water",
+    "query": "/ water"
+  }
+]

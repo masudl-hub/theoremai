@@ -28,9 +28,8 @@ struct HeldDocument: Identifiable {
 
   /// What a list calls the document: its text, or the name of its file, or its number.
   @MainActor func name(_ number: Int) -> String {
-    let text = text
-    if media == nil || !text.isEmpty { return text }
-    return from ?? words(.embeddingDocument, ["number": .int(number)])
+    let document = Client.NamedDocument(words: text, hasFile: media != nil, from: from)
+    return shared(document.words) { try Client.documentName(document, number: Double(number)) }
   }
 }
 
@@ -60,8 +59,8 @@ struct HeldMedia {
 
   @MainActor private init(mimeType: String, data: String?) {
     self.mimeType = mimeType
-    let size = data.map { Formats.bytes(Double(Self.byteCount($0))) } ?? words(.embeddingHeldFile)
-    detail = "\(mimeType) · \(size)"
+    let size = data.map { Double(Self.byteCount($0)) }
+    detail = shared(mimeType) { try Client.inputFileDetail(mimeType, byteLength: size) }
     url =
       mimeType.hasPrefix("image/")
       ? data.flatMap { URL(string: "data:\(mimeType);base64,\($0)") }
@@ -142,6 +141,8 @@ enum SplitChoice: String, CaseIterable {
   var separator = "" { didSet { if separator != oldValue { splitSoon() } } }
   private(set) var pieces: [String] = []
   private(set) var added: [HeldDocument] = []
+  /// The added documents that are words, by where they came from. The typed text is on screen.
+  private(set) var groups: [Client.DocumentGroup] = []
   private(set) var form = RequestForm.fields
   private(set) var isInvalid = false
   private(set) var issue: String?
@@ -155,6 +156,7 @@ enum SplitChoice: String, CaseIterable {
   /// The added documents that the profile takes. A check sends the whole file to the shared core.
   @ObservationIgnored private var passed: Set<Int> = []
   @ObservationIgnored private var counted: [Int]?
+  @ObservationIgnored private var grouped: [Int] = []
   @ObservationIgnored private var waiting: Task<Void, Never>?
 
   init(
@@ -175,14 +177,12 @@ enum SplitChoice: String, CaseIterable {
     }
       + added
   }
-  var isReady: Bool { !isInvalid && count > 0 && issue == nil }
-
-  /// What the documents still need, or how many requests they make.
-  var note: String {
-    if isInvalid { return words(.embeddingInvalidJson) }
-    if count == 0 { return words(.embeddingNoDocuments) }
-    return issue
-      ?? words(.embeddingReady, ["count": .int(count), "requests": .int(requests)])
+  /// Whether the documents can be embedded, and what they still need or how many requests they make.
+  var standing: Client.DocumentsStanding {
+    shared(.init(isReady: false, note: "")) {
+      try Client.documentsStanding(
+        .init(isInvalid: isInvalid, count: count, requests: Double(requests), issue: issue))
+    }
   }
 
   func show(_ next: RequestForm) {
@@ -272,6 +272,7 @@ enum SplitChoice: String, CaseIterable {
   }
 
   private func check() {
+    group()
     issue = findIssue()
     // why: The number of requests follows how many texts there are and which files, not the words.
     let shape = [pieces.count] + added.map(\.id)
@@ -279,6 +280,16 @@ enum SplitChoice: String, CaseIterable {
     counted = shape
     let inputs = pieces.map { _ in Client.EmbeddingInput.text("x") } + added.map(\.input)
     requests = shared(0) { try Client.embeddingBatches(inputs, rules: rules).count }
+  }
+
+  private func group() {
+    let ids = added.map(\.id)
+    guard ids != grouped else { return }
+    grouped = ids
+    let words = added.enumerated().filter { $0.element.media == nil }.map {
+      Client.AddedWords(index: $0.offset, from: $0.element.from)
+    }
+    groups = shared([]) { try Client.documentGroups(words) }
   }
 
   private func findIssue() -> String? {
@@ -364,11 +375,16 @@ enum SplitChoice: String, CaseIterable {
     }
   }
 
-  /// Marks a try, and gives the input when it can go.
+  /// Marks a try, and gives the input when nothing is wrong with it.
   func attempt() -> Client.EmbeddingInput? {
     if waiting != nil { settle() }
     wasTried = true
     return issue == nil ? input : nil
+  }
+
+  /// What stands between the query and a search of `index`.
+  func standing(against index: Client.IndexState) -> Client.RequestStanding {
+    shared(.init(isReady: false)) { try Client.searchStanding(index, issue: issue) }
   }
 
   private func settle() {

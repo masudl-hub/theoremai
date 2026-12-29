@@ -24,6 +24,7 @@ import * as consoleRules from '../../react/src/ui/console-rules.ts';
 import * as detectedLanguage from '../../react/src/ui/detected-language.ts';
 import * as labels from '../../react/src/ui/labels.ts';
 import * as liveRules from '../../react/src/ui/live-rules.ts';
+import * as payloadRules from '../../react/src/ui/payload-rules.ts';
 import * as replyRows from '../../react/src/ui/reply-rows.ts';
 import * as signInRules from '../../react/src/ui/sign-in-rules.ts';
 import * as toolMediaShown from '../../react/src/ui/tool-media-shown.ts';
@@ -54,6 +55,7 @@ const NAMED: Readonly<Record<string, unknown>> = {
   ...consoleRules,
   ...traceRules,
   ...chartRules,
+  ...payloadRules,
   ...labels,
   ...imageOutput,
   ...voiceLabel,

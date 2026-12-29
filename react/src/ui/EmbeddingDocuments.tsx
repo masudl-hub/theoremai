@@ -2,6 +2,7 @@ import { FileInput } from '@astryxdesign/core/FileInput';
 import { Grid, GridSpan } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { IconButton } from '@astryxdesign/core/IconButton';
+import { useLocale } from '@astryxdesign/core/i18n';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
@@ -23,8 +24,17 @@ import {
   splitText,
 } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type ConsoleView, JsonRequest, RequestCard, RunBar, useBytes } from './ConsoleFrame.tsx';
-import { inputIssue } from './console-rules.ts';
+import { type ConsoleView, JsonRequest, RequestCard, RunBar } from './ConsoleFrame.tsx';
+import {
+  type DocumentGroup,
+  documentFileTypes,
+  documentGroups,
+  documentName,
+  documentsStanding,
+  inputFileDetail,
+  inputIssue,
+  type NamedDocument,
+} from './console-rules.ts';
 import { Icons } from './icons.ts';
 import type { LabelText } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -112,6 +122,13 @@ export function useEmbeddingDocuments(
   };
 
   return {
+    /** Whether the documents can be embedded, and the line that says so. */
+    standing: documentsStanding(t, {
+      isInvalid: jsonInvalid,
+      count: inputs.length,
+      requests,
+      issue: issue ?? undefined,
+    }),
     text,
     setText,
     choice,
@@ -120,8 +137,6 @@ export function useEmbeddingDocuments(
     setSeparator,
     documents,
     inputs,
-    issue,
-    requests,
     view,
     setView: (next: ConsoleView) => {
       setJson(null);
@@ -157,25 +172,16 @@ function textOf(input: EmbeddingInput): string {
   return input.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(' ');
 }
 
-/** What a document reads as in a list: its text, or its file's name, type, and size. */
-export function documentLabel(
-  t: LabelText,
-  bytes: (count: number) => string,
-  document: EmbeddingDocument,
-  number: number,
-): { label: string; detail: string | null } {
-  const media = mediaOf(document.input);
-  const words = textOf(document.input);
-  if (!media) return { label: words, detail: null };
-  const size =
-    media.type === 'media' ? bytes(base64Bytes(media.data)) : t('@theorem.embedding.held_file');
-  return {
-    label: words || (document.from ?? t('@theorem.embedding.document', { number })),
-    detail: `${media.mimeType} · ${size}`,
-  };
+/** The document as `documentName` reads it. */
+export function namedDocument({ input, from }: EmbeddingDocument): NamedDocument {
+  return { words: textOf(input), hasFile: mediaOf(input) !== undefined, from };
 }
 
-/** Where the text is cut, and the separator when it is one of the user's own. */
+/** A file's bytes, where the input holds them. */
+export function heldBytes(part: EmbeddingMediaPart): number | undefined {
+  return part.type === 'media' ? base64Bytes(part.data) : undefined;
+}
+
 /** A file field that reads what is dropped or chosen, and says which files it could not read. */
 export function EmbeddingFileDrop({
   label,
@@ -216,6 +222,7 @@ export function EmbeddingFileDrop({
   );
 }
 
+/** Where the text is cut, and the separator when it is one of the user's own. */
 function SplitFields({ form }: { form: EmbeddingDocumentsForm }) {
   const t = useLabels();
   return (
@@ -256,25 +263,14 @@ function SplitFields({ form }: { form: EmbeddingDocumentsForm }) {
   );
 }
 
-/** How many pieces of a text a group previews; the rest are counted. */
-const PREVIEWED = 3;
-
-type DocumentGroup = { source: string; at: number[] };
-
 /** The added documents that are words, grouped by where they came from; the pasted text is already on screen. */
-function groupDocuments(form: EmbeddingDocumentsForm, t: LabelText): DocumentGroup[] {
-  const groups = new Map<string, DocumentGroup>();
-  for (const [at, document] of form.documents.entries()) {
-    if (mediaOf(document.input)) continue;
-    if (at < form.fromText) continue;
-    const source = document.from
-      ? t('@theorem.embedding.from_file', { name: document.from })
-      : t('@theorem.embedding.from_json');
-    const group = groups.get(source) ?? { source, at: [] };
-    group.at.push(at);
-    groups.set(source, group);
-  }
-  return [...groups.values()];
+function addedWords(form: EmbeddingDocumentsForm, t: LabelText): DocumentGroup[] {
+  return documentGroups(
+    t,
+    form.documents.flatMap(({ input, from }, index) =>
+      index < form.fromText || mediaOf(input) ? [] : [{ index, from }],
+    ),
+  );
 }
 
 /** The first few pieces of one source, with the source and how many it made. */
@@ -285,7 +281,7 @@ function TextGroup({ group, form }: { group: DocumentGroup; form: EmbeddingDocum
       <HStack gap={1} vAlign="center">
         <StackItem size="fill">
           <Text type="supporting" color="secondary">
-            {t('@theorem.embedding.group', { source: group.source, count: group.at.length })}
+            {group.label}
           </Text>
         </StackItem>
         <IconButton
@@ -294,19 +290,19 @@ function TextGroup({ group, form }: { group: DocumentGroup; form: EmbeddingDocum
           variant="ghost"
           icon={<Icons.remove size={14} />}
           onClick={() => {
-            form.remove(group.at);
+            form.remove(group.documents.map(({ index }) => index));
           }}
         />
       </HStack>
-      {group.at.slice(0, PREVIEWED).map((at) => (
+      {group.shown.map(({ index }) => (
         // why: Documents have no ids; the text's pieces re-split on every keystroke, so place is identity.
-        <Text key={String(at)} maxLines={2}>
-          {textOf(form.documents[at]?.input ?? '')}
+        <Text key={String(index)} maxLines={2}>
+          {textOf(form.documents[index]?.input ?? '')}
         </Text>
       ))}
-      {group.at.length > PREVIEWED ? (
+      {group.more ? (
         <Text type="supporting" color="secondary">
-          {t('@theorem.embedding.more', { count: group.at.length - PREVIEWED })}
+          {group.more}
         </Text>
       ) : null}
     </VStack>
@@ -369,7 +365,7 @@ function documentKey(document: EmbeddingDocument): string {
 /** Each file as a tile in a scrolling row. */
 function FileTiles({ form }: { form: EmbeddingDocumentsForm }) {
   const t = useLabels();
-  const bytes = useBytes();
+  const locale = useLocale();
   const files = form.documents.flatMap((document, at) => {
     const part = mediaOf(document.input);
     return part ? [{ document, part, at }] : [];
@@ -378,13 +374,14 @@ function FileTiles({ form }: { form: EmbeddingDocumentsForm }) {
   return (
     <HStack gap={2} wrap="nowrap" style={{ overflowX: 'auto' }}>
       {files.map(({ document, part, at }) => {
-        const { label, detail } = documentLabel(t, bytes, document, at + 1);
+        const name = documentName(t, namedDocument(document), at + 1);
+        const detail = inputFileDetail(t, locale, part.mimeType, heldBytes(part));
         return (
           <FileTile
             key={documentKey(document)}
             name={document.from}
             part={part}
-            label={[label, detail].filter(Boolean).join(' · ')}
+            label={`${name} · ${detail}`}
             onRemove={() => {
               form.remove([at]);
             }}
@@ -398,7 +395,7 @@ function FileTiles({ form }: { form: EmbeddingDocumentsForm }) {
 /** A preview of the documents: a few pieces per source, and every file as a tile. */
 function DocumentList({ form }: { form: EmbeddingDocumentsForm }) {
   const t = useLabels();
-  const groups = groupDocuments(form, t);
+  const groups = addedWords(form, t);
   if (groups.length === 0 && form.documents.length === 0) return null;
   return (
     <VStack gap={3}>
@@ -419,12 +416,6 @@ export function TextBesideFile({ text, file }: { text: ReactNode; file: ReactNod
       <GridSpan columns={1}>{file}</GridSpan>
     </Grid>
   );
-}
-
-/** The file types the documents take: the profile's attachments, and text files when it takes text. */
-function acceptedFiles(rules: Rules): string[] {
-  const text = rules.text ? ['text/*', '.md', '.csv', '.json'] : [];
-  return [...(rules.attachments?.accept ?? []), ...text];
 }
 
 /** The text to split, and how it splits. */
@@ -448,7 +439,7 @@ function DocumentText({ form }: { form: EmbeddingDocumentsForm }) {
 /** Text to split, files to add, and the documents they make. */
 function DocumentFields({ form, rules }: { form: EmbeddingDocumentsForm; rules: Rules }) {
   const t = useLabels();
-  const accept = acceptedFiles(rules);
+  const accept = documentFileTypes(rules.text, rules.attachments?.accept);
   const drop =
     accept.length > 0 ? (
       <EmbeddingFileDrop
@@ -467,16 +458,6 @@ function DocumentFields({ form, rules }: { form: EmbeddingDocumentsForm; rules: 
   );
 }
 
-/** What the documents still lack, or how many requests they make and the shortcut. */
-function documentsNote(t: LabelText, form: EmbeddingDocumentsForm): string {
-  if (form.jsonInvalid) return t('@theorem.embedding.invalid_json');
-  if (form.inputs.length === 0) return t('@theorem.embedding.no_documents');
-  return (
-    form.issue ??
-    t('@theorem.embedding.ready', { count: form.inputs.length, requests: form.requests })
-  );
-}
-
 /** The documents card: text and files as fields, or the inputs as JSON, and Index. */
 export function EmbeddingDocuments({
   form,
@@ -492,7 +473,6 @@ export function EmbeddingDocuments({
   onStop: () => void;
 }) {
   const t = useLabels();
-  const isReady = !form.jsonInvalid && form.inputs.length > 0 && form.issue === null;
   return (
     <RequestCard
       title={t('@theorem.embedding.documents')}
@@ -513,8 +493,8 @@ export function EmbeddingDocuments({
         />
       )}
       <RunBar
-        note={documentsNote(t, form)}
-        isReady={isReady}
+        note={form.standing.note}
+        isReady={form.standing.isReady}
         isRunning={isRunning}
         runLabel={t('@theorem.embedding.index')}
         runningLabel={t('@theorem.embedding.indexing')}

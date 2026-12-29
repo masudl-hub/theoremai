@@ -136,7 +136,7 @@ private struct EmbeddingConsole: View {
 
   private func embed() {
     documents.settle()
-    guard documents.isReady else { return }
+    guard documents.standing.isReady else { return }
     indexed = documents.documents
     pointed = nil
     let inputs = documents.inputs

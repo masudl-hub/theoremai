@@ -166,70 +166,69 @@ private struct PendingRow: View {
 
   var body: some View {
     let side = 24 * max(1, min(growth, 2))
-    let kind = kind
+    let moves = shared(Client.ComposerPendingMoves(up: false, down: false)) {
+      try Client.composerPendingMoves(all, id: message.id)
+    }
+    let plan = shared(
+      Client.PendingPlan(state: .queue, label: "", description: "", buttons: [])
+    ) { try Client.pendingPlan(message, moves: moves) }
+    let isSteer = plan.state == .steer
     let text = shared("") { try Client.composerPendingPreview(message) }
     HStack(spacing: theme.space(1)) {
-      IconView(kind.icon, size: 14)
-        .foregroundStyle(message.kind == .steer ? theme.colors.info : theme.colors.iconSecondary)
+      IconView(icon(plan.state), size: 14)
+        .foregroundStyle(isSteer ? theme.colors.info : theme.colors.iconSecondary)
         .frame(width: side, height: side)
         .background(
-          message.kind == .steer ? theme.colors.infoMuted : theme.colors.neutral,
+          isSteer ? theme.colors.infoMuted : theme.colors.neutral,
           in: RoundedRectangle(cornerRadius: theme.radius.inner)
         )
-        .help(words(kind.detail))
+        .help(plan.description)
       Text(verbatim: text)
         .typeStyle(theme.type.supporting)
         .lineLimit(1)
         .truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(text)
-        .accessibilityLabel("\(words(kind.label)), \(text)")
-        .accessibilityHint(words(kind.detail))
-      // The host has a saved message already, so nothing here can change it.
-      if message.saved == nil { actions }
+        .accessibilityLabel("\(plan.label), \(text)")
+        .accessibilityHint(plan.description)
+      HStack(spacing: 0) {
+        ForEach(plan.buttons, id: \.does) { row in
+          if let press = press(row.does) { button(press.icon, row.label, action: press.action) }
+        }
+      }
     }
     .accessibilityElement(children: .contain)
   }
 
-  private var kind: (icon: TheoremIcon, label: LabelKey, detail: LabelKey) {
-    if message.saved != nil {
-      return (.send, .composerPendingSaved, .composerPendingSavedDescription)
-    }
-    return switch message.kind {
-    case .steer: (.steer, .composerPendingSteer, .composerPendingSteerDescription)
-    case .stash: (.stash, .composerPendingStash, .composerPendingStashDescription)
-    case .queue, .unknown: (.queue, .composerPendingQueue, .composerPendingQueueDescription)
+  private func icon(_ state: Client.PendingPlanState) -> TheoremIcon {
+    switch state {
+    case .saved: .send
+    case .steer: .steer
+    case .stash: .stash
+    case .queue, .unknown: .queue
     }
   }
 
-  private var actions: some View {
-    let moves = shared(Client.ComposerPendingMoves(up: false, down: false)) {
-      try Client.composerPendingMoves(all, id: message.id)
-    }
+  /// Nil for a button that the app gives nothing to do.
+  private func press(
+    _ does: Client.PendingPress
+  ) -> (icon: TheoremIcon, action: () -> Void)? {
     let act = model.act
-    return HStack(spacing: 0) {
-      if let edit = act.editMessage {
-        button(.edit, .composerPendingEdit) { edit(message.id) }
-      }
-      if message.kind == .stash, let queue = act.queueMessage {
-        button(.queueStashed, .composerPendingQueueAction) { queue(message.id) }
-      }
-      if let send = act.sendMessage {
-        button(.send, .composerPendingSendNow) { send(message) }
-      }
-      if let move = act.moveMessage {
-        if moves.up { button(.moveUp, .composerPendingMoveUp) { move(message.id, true) } }
-        if moves.down { button(.moveDown, .composerPendingMoveDown) { move(message.id, false) } }
-      }
-      if let remove = act.removeMessage {
-        button(.remove, .composerPendingRemove) { remove(message.id) }
-      }
+    let id = message.id
+    switch does {
+    case .edit: return act.editMessage.map { edit in (.edit, { edit(id) }) }
+    case .queue: return act.queueMessage.map { queue in (.queueStashed, { queue(id) }) }
+    case .sendNow: return act.sendMessage.map { [message] send in (.send, { send(message) }) }
+    case .moveUp: return act.moveMessage.map { move in (.moveUp, { move(id, true) }) }
+    case .moveDown: return act.moveMessage.map { move in (.moveDown, { move(id, false) }) }
+    case .remove: return act.removeMessage.map { remove in (.remove, { remove(id) }) }
+    case .unknown: return nil
     }
   }
 
   private func button(
-    _ icon: TheoremIcon, _ label: LabelKey, action: @escaping () -> Void
+    _ icon: TheoremIcon, _ label: String, action: @escaping () -> Void
   ) -> some View {
-    IconButton(icon, label: words(label), size: 14, action: action)
+    IconButton(icon, label: label, size: 14, action: action)
   }
 }

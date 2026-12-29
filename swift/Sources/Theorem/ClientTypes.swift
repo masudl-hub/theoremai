@@ -33,6 +33,19 @@ extension Client {
     }
   }
 
+  public struct AddedWords: Codable, Hashable, Sendable {
+    public var index: Int
+    public var from: String?
+
+    public init(
+      index: Int,
+      from: String? = nil
+    ) {
+      self.index = index
+      self.from = from
+    }
+  }
+
   public struct AllocationQuestion: Codable, Hashable, Sendable {
     public var options: [LiveLineRefNamed]
     public var total: Double
@@ -587,6 +600,19 @@ extension Client {
       case .mediaUpload(let value): value.questionId
       case .unknown(let value): value["questionId"]?.string
       }
+    }
+  }
+
+  public struct AskAnswered: Codable, Hashable, Sendable {
+    public var question: AskQuestion
+    public var answer: AskAnswer
+
+    public init(
+      question: AskQuestion,
+      answer: AskAnswer
+    ) {
+      self.question = question
+      self.answer = answer
     }
   }
 
@@ -1590,6 +1616,19 @@ extension Client {
     }
   }
 
+  public struct Button: Codable, Hashable, Sendable {
+    public var does: PendingPress
+    public var label: String
+
+    public init(
+      does: PendingPress,
+      label: String
+    ) {
+      self.does = does
+      self.label = label
+    }
+  }
+
   public struct Camera: Codable, Hashable, Sendable {
     public var width: Double?
     public var height: Double?
@@ -1600,6 +1639,60 @@ extension Client {
     ) {
       self.width = width
       self.height = height
+    }
+  }
+
+  public struct CaptureButton: Codable, Hashable, Sendable {
+    public var does: CapturePress
+    public var label: String
+    public var isMain: Bool
+
+    public init(
+      does: CapturePress,
+      label: String,
+      isMain: Bool
+    ) {
+      self.does = does
+      self.label = label
+      self.isMain = isMain
+    }
+  }
+
+  public enum CapturePress: RawRepresentable, Codable, Hashable, Sendable {
+    case cancel
+    case done
+    case end
+    case decline
+    case connect
+    case close
+    case newCode
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "cancel": self = .cancel
+      case "done": self = .done
+      case "end": self = .end
+      case "decline": self = .decline
+      case "connect": self = .connect
+      case "close": self = .close
+      case "new_code": self = .newCode
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .cancel: "cancel"
+      case .done: "done"
+      case .end: "end"
+      case .decline: "decline"
+      case .connect: "connect"
+      case .close: "close"
+      case .newCode: "new_code"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -3265,6 +3358,83 @@ extension Client {
       case .error: "error"
       case .done: "done"
       case .deciding: "deciding"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public struct DocumentGroup: Codable, Hashable, Sendable {
+    public var source: String
+    public var label: String
+    public var documents: [AddedWords]
+    public var shown: [AddedWords]
+    public var more: String?
+
+    public init(
+      source: String,
+      label: String,
+      documents: [AddedWords],
+      shown: [AddedWords],
+      more: String? = nil
+    ) {
+      self.source = source
+      self.label = label
+      self.documents = documents
+      self.shown = shown
+      self.more = more
+    }
+  }
+
+  public struct DocumentsRead: Codable, Hashable, Sendable {
+    public var isInvalid: Bool
+    public var count: Int
+    public var requests: Double
+    public var issue: String?
+
+    public init(
+      isInvalid: Bool,
+      count: Int,
+      requests: Double,
+      issue: String? = nil
+    ) {
+      self.isInvalid = isInvalid
+      self.count = count
+      self.requests = requests
+      self.issue = issue
+    }
+  }
+
+  public struct DocumentsStanding: Codable, Hashable, Sendable {
+    public var isReady: Bool
+    public var note: String
+
+    public init(
+      isReady: Bool,
+      note: String
+    ) {
+      self.isReady = isReady
+      self.note = note
+    }
+  }
+
+  public enum Does: RawRepresentable, Codable, Hashable, Sendable {
+    case start
+    case end
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "start": self = .start
+      case "end": self = .end
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .start: "start"
+      case .end: "end"
       case .unknown(let value): value
       }
     }
@@ -6751,6 +6921,22 @@ extension Client {
     }
   }
 
+  public struct LiveCallPress: Codable, Hashable, Sendable {
+    public var does: Does
+    public var label: String
+    public var canPress: Bool
+
+    public init(
+      does: Does,
+      label: String,
+      canPress: Bool
+    ) {
+      self.does = does
+      self.label = label
+      self.canPress = canPress
+    }
+  }
+
   public struct LiveCallSettings: Codable, Hashable, Sendable {
     public var iface: Wire.ProfileInterface
     public var options: [String: String]?
@@ -7014,6 +7200,35 @@ extension Client {
     }
   }
 
+  public struct LiveClockStartCall: Codable, Hashable, Sendable {
+    public var sessionActive: Bool
+    public var connectedAt: Double?
+
+    public init(
+      sessionActive: Bool,
+      connectedAt: Double?
+    ) {
+      self.sessionActive = sessionActive
+      self.connectedAt = connectedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case sessionActive, connectedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.sessionActive = try values.decode(Bool.self, forKey: .sessionActive)
+      self.connectedAt = try values.decode(Double?.self, forKey: .connectedAt)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(sessionActive, forKey: .sessionActive)
+      try values.encode(connectedAt, forKey: .connectedAt)
+    }
+  }
+
   public enum LiveControlId: RawRepresentable, Codable, Hashable, Sendable {
     case video
     case captions
@@ -7081,6 +7296,53 @@ extension Client {
       self.captions = captions
       self.expand = expand
       self.snapshot = snapshot
+    }
+  }
+
+  public struct LiveControlStates: Codable, Hashable, Sendable {
+    public var isActive: Bool
+    public var mic: LiveToggle
+    public var camera: LiveToggle
+    public var hasFlip: Bool
+    public var hasSnapshot: Bool
+    public var call: LiveCallPress
+
+    public init(
+      isActive: Bool,
+      mic: LiveToggle,
+      camera: LiveToggle,
+      hasFlip: Bool,
+      hasSnapshot: Bool,
+      call: LiveCallPress
+    ) {
+      self.isActive = isActive
+      self.mic = mic
+      self.camera = camera
+      self.hasFlip = hasFlip
+      self.hasSnapshot = hasSnapshot
+      self.call = call
+    }
+  }
+
+  public struct LiveControlStatesCall: Codable, Hashable, Sendable {
+    public var sessionActive: Bool
+    public var isMuted: Bool
+    public var isVideoOn: Bool
+    public var snapshotAvailable: Bool
+    public var canRestart: Bool
+
+    public init(
+      sessionActive: Bool,
+      isMuted: Bool,
+      isVideoOn: Bool,
+      snapshotAvailable: Bool,
+      canRestart: Bool
+    ) {
+      self.sessionActive = sessionActive
+      self.isMuted = isMuted
+      self.isVideoOn = isVideoOn
+      self.snapshotAvailable = snapshotAvailable
+      self.canRestart = canRestart
     }
   }
 
@@ -7355,6 +7617,22 @@ extension Client {
     }
   }
 
+  public struct LiveToggle: Codable, Hashable, Sendable {
+    public var isOn: Bool
+    public var label: String
+    public var tip: String
+
+    public init(
+      isOn: Bool,
+      label: String,
+      tip: String
+    ) {
+      self.isOn = isOn
+      self.label = label
+      self.tip = tip
+    }
+  }
+
   public struct LiveToolGatePrompt: Codable, Hashable, Sendable {
     public var callId: String
     public var toolName: String
@@ -7624,6 +7902,41 @@ extension Client {
       case .withContent: "with-content"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct NamedDocument: Codable, Hashable, Sendable {
+    public var words: String
+    public var hasFile: Bool
+    public var from: String?
+
+    public init(
+      words: String,
+      hasFile: Bool,
+      from: String? = nil
+    ) {
+      self.words = words
+      self.hasFile = hasFile
+      self.from = from
+    }
+  }
+
+  public struct NamedFile: Codable, Hashable, Sendable {
+    public var mimeType: String
+    public var description: String?
+    public var fromTool: Bool?
+    public var sent: Bool?
+
+    public init(
+      mimeType: String,
+      description: String? = nil,
+      fromTool: Bool? = nil,
+      sent: Bool? = nil
+    ) {
+      self.mimeType = mimeType
+      self.description = description
+      self.fromTool = fromTool
+      self.sent = sent
     }
   }
 
@@ -8000,6 +8313,89 @@ extension Client {
     }
   }
 
+  public struct PendingPlan: Codable, Hashable, Sendable {
+    public var state: PendingPlanState
+    public var label: String
+    public var description: String
+    public var buttons: [Button]
+
+    public init(
+      state: PendingPlanState,
+      label: String,
+      description: String,
+      buttons: [Button]
+    ) {
+      self.state = state
+      self.label = label
+      self.description = description
+      self.buttons = buttons
+    }
+  }
+
+  public enum PendingPlanState: RawRepresentable, Codable, Hashable, Sendable {
+    case steer
+    case queue
+    case stash
+    case saved
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "steer": self = .steer
+      case "queue": self = .queue
+      case "stash": self = .stash
+      case "saved": self = .saved
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .steer: "steer"
+      case .queue: "queue"
+      case .stash: "stash"
+      case .saved: "saved"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public enum PendingPress: RawRepresentable, Codable, Hashable, Sendable {
+    case queue
+    case sendNow
+    case edit
+    case moveUp
+    case moveDown
+    case remove
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "queue": self = .queue
+      case "send_now": self = .sendNow
+      case "edit": self = .edit
+      case "move_up": self = .moveUp
+      case "move_down": self = .moveDown
+      case "remove": self = .remove
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .queue: "queue"
+      case .sendNow: "send_now"
+      case .edit: "edit"
+      case .moveUp: "move_up"
+      case .moveDown: "move_down"
+      case .remove: "remove"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public struct PerInput: Codable, Hashable, Sendable {
     public var accept: [String]
     public var max: Double
@@ -8236,6 +8632,22 @@ extension Client {
       case .textOff: "text_off"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct ReplyFileName: Codable, Hashable, Sendable {
+    public var name: String
+    public var kind: String
+    public var openLabel: String?
+
+    public init(
+      name: String,
+      kind: String,
+      openLabel: String? = nil
+    ) {
+      self.name = name
+      self.kind = kind
+      self.openLabel = openLabel
     }
   }
 
@@ -9226,6 +9638,22 @@ extension Client {
     }
   }
 
+  public struct SendMenuItem: Codable, Hashable, Sendable {
+    public var action: ComposerMenuAction
+    public var label: String
+    public var description: String
+
+    public init(
+      action: ComposerMenuAction,
+      label: String,
+      description: String
+    ) {
+      self.action = action
+      self.label = label
+      self.description = description
+    }
+  }
+
   public struct SendTextOptions: Codable, Hashable, Sendable {
     public var files: [ClientFile]?
     public var voice: [ClientFile]?
@@ -9505,6 +9933,342 @@ extension Client {
     }
   }
 
+  public struct ShownField: Codable, Hashable, Sendable {
+    public var key: String
+    public var label: String
+    public var reading: ShownReading
+    public var tokens: [String]?
+
+    public init(
+      key: String,
+      label: String,
+      reading: ShownReading,
+      tokens: [String]? = nil
+    ) {
+      self.key = key
+      self.label = label
+      self.reading = reading
+      self.tokens = tokens
+    }
+  }
+
+  public struct ShownFold: Codable, Hashable, Sendable {
+    public var key: String
+    public var title: String
+    public var tags: [String]
+    public var value: JSONValue?
+    public var units: JSONValue?
+    public var startsOpen: Bool
+
+    public init(
+      key: String,
+      title: String,
+      tags: [String],
+      value: JSONValue? = nil,
+      units: JSONValue? = nil,
+      startsOpen: Bool
+    ) {
+      self.key = key
+      self.title = title
+      self.tags = tags
+      self.value = value
+      self.units = units
+      self.startsOpen = startsOpen
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case key, title, tags, value, units, startsOpen
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.key = try values.decode(String.self, forKey: .key)
+      self.title = try values.decode(String.self, forKey: .title)
+      self.tags = try values.decode([String].self, forKey: .tags)
+      self.value = values.contains(.value) ? try values.decode(JSONValue.self, forKey: .value) : nil
+      self.units = values.contains(.units) ? try values.decode(JSONValue.self, forKey: .units) : nil
+      self.startsOpen = try values.decode(Bool.self, forKey: .startsOpen)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(key, forKey: .key)
+      try values.encode(title, forKey: .title)
+      try values.encode(tags, forKey: .tags)
+      try values.encodeIfPresent(value, forKey: .value)
+      try values.encodeIfPresent(units, forKey: .units)
+      try values.encode(startsOpen, forKey: .startsOpen)
+    }
+  }
+
+  public struct ShownListRow: Codable, Hashable, Sendable {
+    public var title: String
+    public var description: String
+    public var href: String?
+    public var tags: [String]
+    public var extras: [ShownField]
+
+    public init(
+      title: String,
+      description: String,
+      href: String? = nil,
+      tags: [String],
+      extras: [ShownField]
+    ) {
+      self.title = title
+      self.description = description
+      self.href = href
+      self.tags = tags
+      self.extras = extras
+    }
+  }
+
+  /// Told apart by `kind`.
+  public enum ShownNode: Codable, Hashable, Sendable {
+    case json(Wire.UserTextPartText)
+    case none(Wire.UserTextPartText)
+    case plain(ShownNodePlain)
+    case tokens(ShownNodeTokens)
+    case list(ShownNodeList)
+    case table(ShownNodeTable)
+    case rows(ShownNodeRows)
+    case fields(ShownNodeFields)
+    case parts(ShownNodeParts)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "json": self = .json(try Wire.UserTextPartText(from: decoder))
+      case "none": self = .none(try Wire.UserTextPartText(from: decoder))
+      case "plain": self = .plain(try ShownNodePlain(from: decoder))
+      case "tokens": self = .tokens(try ShownNodeTokens(from: decoder))
+      case "list": self = .list(try ShownNodeList(from: decoder))
+      case "table": self = .table(try ShownNodeTable(from: decoder))
+      case "rows": self = .rows(try ShownNodeRows(from: decoder))
+      case "fields": self = .fields(try ShownNodeFields(from: decoder))
+      case "parts": self = .parts(try ShownNodeParts(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .json(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("json", forKey: .key)
+        try value.encode(to: encoder)
+      case .none(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("none", forKey: .key)
+        try value.encode(to: encoder)
+      case .plain(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("plain", forKey: .key)
+        try value.encode(to: encoder)
+      case .tokens(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("tokens", forKey: .key)
+        try value.encode(to: encoder)
+      case .list(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("list", forKey: .key)
+        try value.encode(to: encoder)
+      case .table(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("table", forKey: .key)
+        try value.encode(to: encoder)
+      case .rows(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("rows", forKey: .key)
+        try value.encode(to: encoder)
+      case .fields(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("fields", forKey: .key)
+        try value.encode(to: encoder)
+      case .parts(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("parts", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct ShownNodeFields: Codable, Hashable, Sendable {
+    public var fields: [ShownField]
+    public var folds: [ShownFold]
+    public var leadsWithFolds: Bool
+
+    public init(
+      fields: [ShownField],
+      folds: [ShownFold],
+      leadsWithFolds: Bool
+    ) {
+      self.fields = fields
+      self.folds = folds
+      self.leadsWithFolds = leadsWithFolds
+    }
+  }
+
+  public struct ShownNodeList: Codable, Hashable, Sendable {
+    public var rows: [ShownListRow]
+    public var more: String?
+
+    public init(
+      rows: [ShownListRow],
+      more: String? = nil
+    ) {
+      self.rows = rows
+      self.more = more
+    }
+  }
+
+  public struct ShownNodeParts: Codable, Hashable, Sendable {
+    public var parts: [ShownPart]
+    public var more: String?
+
+    public init(
+      parts: [ShownPart],
+      more: String? = nil
+    ) {
+      self.parts = parts
+      self.more = more
+    }
+  }
+
+  public struct ShownNodePlain: Codable, Hashable, Sendable {
+    public var reading: ShownReading
+
+    public init(
+      reading: ShownReading
+    ) {
+      self.reading = reading
+    }
+  }
+
+  public struct ShownNodeRows: Codable, Hashable, Sendable {
+    public var folds: [ShownFold]
+    public var more: String?
+
+    public init(
+      folds: [ShownFold],
+      more: String? = nil
+    ) {
+      self.folds = folds
+      self.more = more
+    }
+  }
+
+  public struct ShownNodeTable: Codable, Hashable, Sendable {
+    public var headers: [String]
+    public var rows: [[ShownReading]]
+    public var more: String?
+
+    public init(
+      headers: [String],
+      rows: [[ShownReading]],
+      more: String? = nil
+    ) {
+      self.headers = headers
+      self.rows = rows
+      self.more = more
+    }
+  }
+
+  public struct ShownNodeTokens: Codable, Hashable, Sendable {
+    public var tokens: [String]
+    public var more: String?
+
+    public init(
+      tokens: [String],
+      more: String? = nil
+    ) {
+      self.tokens = tokens
+      self.more = more
+    }
+  }
+
+  public struct ShownPart: Codable, Hashable, Sendable {
+    public var part: InteractionPart
+    public var name: String?
+
+    public init(
+      part: InteractionPart,
+      name: String? = nil
+    ) {
+      self.part = part
+      self.name = name
+    }
+  }
+
+  public struct ShownPayload: Codable, Hashable, Sendable {
+    public var isStructured: Bool
+    public var json: String
+    public var largeNote: String?
+    public var isBroken: Bool?
+    public var node: ShownNode?
+
+    public init(
+      isStructured: Bool,
+      json: String,
+      largeNote: String? = nil,
+      isBroken: Bool? = nil,
+      node: ShownNode? = nil
+    ) {
+      self.isStructured = isStructured
+      self.json = json
+      self.largeNote = largeNote
+      self.isBroken = isBroken
+      self.node = node
+    }
+  }
+
+  public struct ShownReading: Codable, Hashable, Sendable {
+    public var kind: ShownReadingKind
+    public var text: String
+
+    public init(
+      kind: ShownReadingKind,
+      text: String
+    ) {
+      self.kind = kind
+      self.text = text
+    }
+  }
+
+  public enum ShownReadingKind: RawRepresentable, Codable, Hashable, Sendable {
+    case text
+    case none_
+    case prose
+    case link
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "text": self = .text
+      case "none": self = .none_
+      case "prose": self = .prose
+      case "link": self = .link
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .text: "text"
+      case .none_: "none"
+      case .prose: "prose"
+      case .link: "link"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public enum Shows: RawRepresentable, Codable, Hashable, Sendable {
     case empty
     case send
@@ -9531,6 +10295,76 @@ extension Client {
       case .menu: "menu"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct SignInButtons: Codable, Hashable, Sendable {
+    public var canSignIn: Bool
+    public var canDecline: Bool
+
+    public init(
+      canSignIn: Bool,
+      canDecline: Bool
+    ) {
+      self.canSignIn = canSignIn
+      self.canDecline = canDecline
+    }
+  }
+
+  public struct SignInButtonsForm: Codable, Hashable, Sendable {
+    public var key: SignInKeyField?
+    public var page: String?
+
+    public init(
+      key: SignInKeyField? = nil,
+      page: String? = nil
+    ) {
+      self.key = key
+      self.page = page
+    }
+  }
+
+  public struct SignInForm: Codable, Hashable, Sendable {
+    public var tag: String?
+    public var detail: String
+    public var resource: String?
+    public var scopes: [String]
+    public var key: SignInKeyField?
+    public var page: String?
+    public var unavailable: String?
+
+    public init(
+      tag: String? = nil,
+      detail: String,
+      resource: String? = nil,
+      scopes: [String],
+      key: SignInKeyField? = nil,
+      page: String? = nil,
+      unavailable: String? = nil
+    ) {
+      self.tag = tag
+      self.detail = detail
+      self.resource = resource
+      self.scopes = scopes
+      self.key = key
+      self.page = page
+      self.unavailable = unavailable
+    }
+  }
+
+  public struct SignInKeyField: Codable, Hashable, Sendable {
+    public var name: String
+    public var placeholder: String
+    public var note: String?
+
+    public init(
+      name: String,
+      placeholder: String,
+      note: String? = nil
+    ) {
+      self.name = name
+      self.placeholder = placeholder
+      self.note = note
     }
   }
 
@@ -9749,99 +10583,6 @@ extension Client {
     ) {
       self.workedMs = workedMs
       self.endedAt = endedAt
-    }
-  }
-
-  /// Told apart by `phase`.
-  public enum State: Codable, Hashable, Sendable {
-    case running(Wire.StateRunning)
-    case gate(StateGate)
-    case cancel(Wire.StateCancel)
-    case background(Wire.StateBackground)
-    case complete(StateComplete)
-    case error(StateError)
-    /// One this app does not know, from a newer host.
-    case unknown(JSONValue)
-
-    private enum Key: String, CodingKey { case key = "phase" }
-
-    public init(from decoder: any Decoder) throws {
-      let key = try decoder.container(keyedBy: Key.self)
-      switch try key.decode(String.self, forKey: .key) {
-      case "running": self = .running(try Wire.StateRunning(from: decoder))
-      case "gate": self = .gate(try StateGate(from: decoder))
-      case "cancel": self = .cancel(try Wire.StateCancel(from: decoder))
-      case "background": self = .background(try Wire.StateBackground(from: decoder))
-      case "complete": self = .complete(try StateComplete(from: decoder))
-      case "error": self = .error(try StateError(from: decoder))
-      default: self = .unknown(try JSONValue(from: decoder))
-      }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-      switch self {
-      case .running(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("running", forKey: .key)
-        try value.encode(to: encoder)
-      case .gate(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("gate", forKey: .key)
-        try value.encode(to: encoder)
-      case .cancel(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("cancel", forKey: .key)
-        try value.encode(to: encoder)
-      case .background(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("background", forKey: .key)
-        try value.encode(to: encoder)
-      case .complete(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("complete", forKey: .key)
-        try value.encode(to: encoder)
-      case .error(let value):
-        var key = encoder.container(keyedBy: Key.self)
-        try key.encode("error", forKey: .key)
-        try value.encode(to: encoder)
-      case .unknown(let value): try value.encode(to: encoder)
-      }
-    }
-
-    public var at: Double? {
-      switch self {
-      case .running(let value): value.at
-      case .gate(let value): value.at
-      case .cancel(let value): value.at
-      case .background(let value): value.at
-      case .complete(let value): value.at
-      case .error(let value): value.at
-      case .unknown: nil
-      }
-    }
-
-    public var name: String? {
-      switch self {
-      case .running(let value): value.name
-      case .gate(let value): value.name
-      case .cancel(let value): value.name
-      case .background(let value): value.name
-      case .complete(let value): value.name
-      case .error(let value): value.name
-      case .unknown(let value): value["name"]?.string
-      }
-    }
-
-    public var callId: String? {
-      switch self {
-      case .running(let value): value.callId
-      case .gate(let value): value.callId
-      case .cancel(let value): value.callId
-      case .background(let value): value.callId
-      case .complete(let value): value.callId
-      case .error(let value): value.callId
-      case .unknown(let value): value["callId"]?.string
-      }
     }
   }
 
@@ -10494,7 +11235,7 @@ extension Client {
     public var activityPast: String?
     public var access: Wire.Access?
     public var outputDraft: String?
-    public var state: State?
+    public var state: ToolCallState?
     public var startedAt: Double?
     public var endedAt: Double?
     public var detached: Wire.Detached?
@@ -10515,7 +11256,7 @@ extension Client {
       activityPast: String? = nil,
       access: Wire.Access? = nil,
       outputDraft: String? = nil,
-      state: State? = nil,
+      state: ToolCallState? = nil,
       startedAt: Double? = nil,
       endedAt: Double? = nil,
       detached: Wire.Detached? = nil,
@@ -10904,6 +11645,99 @@ extension Client {
       case .complete: "complete"
       case .pending: "pending"
       case .unknown(let value): value
+      }
+    }
+  }
+
+  /// Told apart by `phase`.
+  public enum ToolCallState: Codable, Hashable, Sendable {
+    case running(Wire.StateRunning)
+    case gate(StateGate)
+    case cancel(Wire.StateCancel)
+    case background(Wire.StateBackground)
+    case complete(StateComplete)
+    case error(StateError)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "phase" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "running": self = .running(try Wire.StateRunning(from: decoder))
+      case "gate": self = .gate(try StateGate(from: decoder))
+      case "cancel": self = .cancel(try Wire.StateCancel(from: decoder))
+      case "background": self = .background(try Wire.StateBackground(from: decoder))
+      case "complete": self = .complete(try StateComplete(from: decoder))
+      case "error": self = .error(try StateError(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .running(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("running", forKey: .key)
+        try value.encode(to: encoder)
+      case .gate(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("gate", forKey: .key)
+        try value.encode(to: encoder)
+      case .cancel(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("cancel", forKey: .key)
+        try value.encode(to: encoder)
+      case .background(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("background", forKey: .key)
+        try value.encode(to: encoder)
+      case .complete(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("complete", forKey: .key)
+        try value.encode(to: encoder)
+      case .error(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("error", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+
+    public var at: Double? {
+      switch self {
+      case .running(let value): value.at
+      case .gate(let value): value.at
+      case .cancel(let value): value.at
+      case .background(let value): value.at
+      case .complete(let value): value.at
+      case .error(let value): value.at
+      case .unknown: nil
+      }
+    }
+
+    public var name: String? {
+      switch self {
+      case .running(let value): value.name
+      case .gate(let value): value.name
+      case .cancel(let value): value.name
+      case .background(let value): value.name
+      case .complete(let value): value.name
+      case .error(let value): value.name
+      case .unknown(let value): value["name"]?.string
+      }
+    }
+
+    public var callId: String? {
+      switch self {
+      case .running(let value): value.callId
+      case .gate(let value): value.callId
+      case .cancel(let value): value.callId
+      case .background(let value): value.callId
+      case .complete(let value): value.callId
+      case .error(let value): value.callId
+      case .unknown(let value): value["callId"]?.string
       }
     }
   }
@@ -14706,10 +15540,20 @@ extension Client {
     try Helpers.call("approvalHeading", .filled("words"), .value(gate), .value(toolName), .optional(agent))
   }
 
+  /// What an approval card shows that the tool would run with: what it prepared, else its input.
+  @MainActor public static func approvalInput(_ gate: Wire.ToolGate, input: JSONValue? = nil) throws -> String {
+    try Helpers.call("approvalInput", .value(gate), .optional(input))
+  }
+
   /// One answer in words, as the model reads it. A Swift app sends a split of points with no order,
   /// so its parts come in the order of the question's options.
   @MainActor public static func askAnswerText(_ question: AskQuestion, answer: AskAnswer, labels: Labels? = nil) throws -> String {
     try Helpers.call("askAnswerText", .value(question), .value(answer), .optional(labels))
+  }
+
+  /// The answers in the card's own order. A question with no answer is left out.
+  @MainActor public static func askAnswered(_ card: AskCard, answers: [AskAnswer]) throws -> [AskAnswered] {
+    try Helpers.call("askAnswered", .value(card), .value(answers))
   }
 
   /// The row of a call that asked the person. While its card waits (`isWaiting`) it says what it asks
@@ -14726,6 +15570,16 @@ extension Client {
   /// The main button: goes on, leaves the question to the agent, or sends the card.
   @MainActor public static func askCardPress(_ asked: AskAsked, draft: AskDraft, invalid: [String]) throws -> AskCardPress {
     try Helpers.call("askCardPress", .value(asked), .value(draft), .value(invalid))
+  }
+
+  /// A day with no clock, such as `2026-03-14`, as people read one.
+  @MainActor public static func askDayText(_ day: String) throws -> String {
+    try Helpers.call("askDayText", .filled("locale"), .value(day))
+  }
+
+  /// The days a person picked, in words: one, or the first to the last. `said` is how each reads.
+  @MainActor public static func askDaysText(_ days: Wire.DateValue, said: Wire.DateValue) throws -> String {
+    try Helpers.call("askDaysText", .filled("words"), .value(days), .value(said))
   }
 
   /// What the main button does on the question on screen: with no answer yet, leave it to the model
@@ -14945,6 +15799,11 @@ extension Client {
     try Helpers.call("canStageVoice", .fields(["fileCount": .value(fileCount), "maxFiles": .optional(maxFiles)]))
   }
 
+  /// The dialog's buttons for where the session stands, in order. The second of two is the main one.
+  @MainActor public static func captureButtons(_ view: AnotherDeviceCaptureView) throws -> [CaptureButton] {
+    try Helpers.call("captureButtons", .filled("words"), .value(view))
+  }
+
   /// The request's JSON as the inputs it sends, held to the profile's rules.
   @MainActor public static func checkEmbeddingInputs(_ text: String, rules: EmbeddingRules) throws -> EmbeddingInputCheck {
     try Helpers.call("checkEmbeddingInputs", .value(text), .value(rules))
@@ -15071,6 +15930,11 @@ extension Client {
     try Helpers.call("cosineSimilarity", .value(a), .value(b))
   }
 
+  /// A folded part's title, with how many it holds.
+  @MainActor public static func countedTitle(_ title: String, count: Double? = nil) throws -> String {
+    try Helpers.call("countedTitle", .filled("locale"), .value(title), .optional(count))
+  }
+
   /// The part of an image a box takes, as the frame's size and the image's place inside it, in percent.
   @MainActor public static func cropOf(_ box: DecisionBox) throws -> CropOf {
     try Helpers.call("cropOf", .value(box))
@@ -15090,6 +15954,26 @@ extension Client {
   /// The language of untagged code, or `nil` when the detector is unsure or the language would not be coloured.
   @MainActor public static func detectedCodeLanguage(_ code: String) throws -> String? {
     try Helpers.call("detectedCodeLanguage", .value(code))
+  }
+
+  /// The file types the documents take: the profile's attachments, and text files where it takes text.
+  @MainActor public static func documentFileTypes(_ takesText: Bool, attachments: [String]? = nil) throws -> [String] {
+    try Helpers.call("documentFileTypes", .value(takesText), .optional(attachments))
+  }
+
+  /// Documents that are words, by the file each came from, in the order each file first appears.
+  @MainActor public static func documentGroups(_ added: [AddedWords]) throws -> [DocumentGroup] {
+    try Helpers.call("documentGroups", .filled("words"), .value(added))
+  }
+
+  /// What a list calls a document: its words, else its file's name, else its number.
+  @MainActor public static func documentName(_ document: NamedDocument, number: Double) throws -> String {
+    try Helpers.call("documentName", .filled("words"), .value(document), .value(number))
+  }
+
+  /// Whether the documents can be embedded, and what they lack or how many requests they make.
+  @MainActor public static func documentsStanding(_ documents: DocumentsRead) throws -> DocumentsStanding {
+    try Helpers.call("documentsStanding", .filled("words"), .value(documents))
   }
 
   /// The images and state after files are dropped, each file with the image read from it.
@@ -15314,6 +16198,11 @@ extension Client {
     try Helpers.call("inputFields", .value(input))
   }
 
+  /// A file's type and size. One the provider holds has no size here.
+  @MainActor public static func inputFileDetail(_ mimeType: String, byteLength: Double? = nil) throws -> String {
+    try Helpers.call("inputFileDetail", .filled("words"), .filled("locale"), .value(mimeType), .optional(byteLength))
+  }
+
   /// What the check says is wrong, about the input it names.
   @MainActor public static func inputIssue(_ check: EmbeddingInputCheck, name: String) throws -> String? {
     try Helpers.call("inputIssue", .filled("words"), .value(check), .value(name))
@@ -15444,9 +16333,18 @@ extension Client {
     try Helpers.call("liveCaptionTranscript", .value(pastCalls), .value(captions))
   }
 
+  /// When the call's clock started, or `nil` while a step or the call's state shows in its place.
+  @MainActor public static func liveClockStart(_ call: LiveClockStartCall, step: String?) throws -> Double? {
+    try Helpers.call("liveClockStart", .value(call), .value(step))
+  }
+
   /// The controls a call shows, in Theorem's order.
   @MainActor public static func liveControlIds(_ call: LiveControlIdsCall, has: LiveControlIdsHas) throws -> [LiveControlId] {
     try Helpers.call("liveControlIds", .value(call), .value(has))
+  }
+
+  @MainActor public static func liveControlStates(_ call: LiveControlStatesCall) throws -> LiveControlStates {
+    try Helpers.call("liveControlStates", .filled("words"), .value(call))
   }
 
   /// Whole seconds, as a turn's ticker and a live call's time read: "0s", "12s", "1m 5s".
@@ -15570,6 +16468,11 @@ extension Client {
     try Helpers.call("pendingAttachmentsToFiles", .value(attachments))
   }
 
+  /// A waiting message's row. One that the host saved has no buttons: nothing here can change it.
+  @MainActor public static func pendingPlan(_ message: ComposerPendingMessage, moves: ComposerPendingMoves) throws -> PendingPlan {
+    try Helpers.call("pendingPlan", .filled("words"), .value(message), .value(moves))
+  }
+
   /// The trailing user group while its reply has not started streaming back.
   @MainActor public static func pendingPromptOf(_ groups: [TranscriptTurnGroup]) throws -> TranscriptTurnGroup? {
     try Helpers.call("pendingPromptOf", .value(groups))
@@ -15656,6 +16559,11 @@ extension Client {
     try Helpers.call("referencesIn", .value(parts))
   }
 
+  /// The reply's picture or video by its description, else by its kind and whether a model made it.
+  @MainActor public static func replyFileName(_ file: NamedFile) throws -> ReplyFileName {
+    try Helpers.call("replyFileName", .filled("words"), .value(file))
+  }
+
   /// The key of the assistant group at `index`: its prompt's, so the reply keeps
   /// one identity from "Working…" through commit. Block ids restart every reply.
   @MainActor public static func replyKey(_ groups: [TranscriptTurnGroup], index: Double) throws -> String {
@@ -15712,6 +16620,11 @@ extension Client {
     try Helpers.call("searchStanding", .filled("words"), .value(index), .optional(issue))
   }
 
+  /// What the send menu offers. While a step waits, queue and send now are about the step.
+  @MainActor public static func sendMenuItems(_ actions: [ComposerMenuAction], phase: ComposerRunPhase) throws -> [SendMenuItem] {
+    try Helpers.call("sendMenuItems", .filled("words"), .value(actions), .value(phase))
+  }
+
   /// The session once a reply's events are in: a reply that waits on a gate
   /// keeps its events beside the transcript until the gate settles; any other is over.
   @MainActor public static func sessionAfter(_ session: JSONValue, events: [Wire.ChatLine]) throws -> JSONValue {
@@ -15723,9 +16636,34 @@ extension Client {
     try Helpers.call("shapeOf", .value(value), .value(depth))
   }
 
+  /// One value of a payload as it is drawn. `depth` is how many values it is inside of.
+  @MainActor public static func shownNode(_ raw: JSONValue, depth: Double, units: JSONValue? = nil) throws -> ShownNode {
+    try Helpers.call("shownNode", .filled("words"), .filled("keyName"), .filled("locale"), .value(raw), .value(depth), .optional(units))
+  }
+
+  /// A payload as it is drawn. `ledKeys` are the top fields that something above it already shows.
+  @MainActor public static func shownPayload(_ raw: JSONValue, ledKeys: [String]? = nil) throws -> ShownPayload {
+    try Helpers.call("shownPayload", .filled("words"), .filled("keyName"), .filled("locale"), .value(raw), .optional(ledKeys))
+  }
+
   /// Whether a file of this type shows in a gallery: a picture or a video.
   @MainActor public static func showsInGallery(_ mimeType: String) throws -> Bool {
     try Helpers.call("showsInGallery", .value(mimeType))
+  }
+
+  /// Which buttons of the form can be pressed. One answer goes at a time.
+  @MainActor public static func signInButtons(_ form: SignInButtonsForm, typed: String, answering: Answering? = nil) throws -> SignInButtons {
+    try Helpers.call("signInButtons", .value(form), .value(typed), .optional(answering))
+  }
+
+  /// Once the person `isSubmitted`, a form with no page to open has nothing more to say about it.
+  @MainActor public static func signInForm(_ challenge: Wire.AuthChallenge, isSubmitted: Bool? = nil) throws -> SignInForm {
+    try Helpers.call("signInForm", .filled("words"), .value(challenge), .optional(isSubmitted))
+  }
+
+  /// The key to send for what was typed, or `nil` while there is none.
+  @MainActor public static func signInKey(_ typed: String) throws -> String? {
+    try Helpers.call("signInKey", .value(typed))
   }
 
   /// `address` when a sign-in may open it, else `nil`. A tool's server gives the address, so only a
@@ -15733,6 +16671,11 @@ extension Client {
   /// another app. Plain `http` can be read on its way, so it counts only on this device.
   @MainActor public static func signInPage(_ address: String? = nil) throws -> String? {
     try Helpers.call("signInPage", .optional(address))
+  }
+
+  /// The title of the card that asks for a tool's sign-in.
+  @MainActor public static func signInTitle(_ toolName: String) throws -> String {
+    try Helpers.call("signInTitle", .filled("words"), .value(toolName))
   }
 
   /// The lines for those of `blocks`' calls that went on after the person signed in.
@@ -16176,5 +17119,9 @@ extension Client {
 
   @MainActor public static var workingHoldMs: Double {
     get throws { try Helpers.value("WORKING_HOLD_MS") }
+  }
+
+  @MainActor public static var quietWaitMs: Double {
+    get throws { try Helpers.value("QUIET_WAIT_MS") }
   }
 }

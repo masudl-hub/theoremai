@@ -3,12 +3,17 @@ import {
   bytesText,
   choiceShares,
   decisionStanding,
+  documentFileTypes,
+  documentGroups,
+  documentName,
+  documentsStanding,
   hostCallActivity,
   hostCallStanding,
   hostFinishedLine,
   hostRequestStanding,
   indexingLine,
   indexStanding,
+  inputFileDetail,
   inputIssue,
   readDecisionState,
   scoreReading,
@@ -121,4 +126,52 @@ Deno.test('indexingLine - counts the document it is on, up to the last', () => {
   const last = t('@theorem.embedding.indexing_progress', { done: 4, total: 4 });
   assertEquals(indexingLine(t, { done: 4, total: 4 }), last);
   assertEquals(indexingLine(t, { done: 3, total: 4 }), last);
+});
+
+Deno.test('documentFileTypes - what the profile attaches, then text where it takes text', () => {
+  assertEquals(documentFileTypes(false, ['image/*']), ['image/*']);
+  assertEquals(documentFileTypes(true), ['text/*', '.md', '.csv', '.json']);
+});
+
+Deno.test('documentsStanding - the first thing the documents lack, else what they make', () => {
+  const ready = { isInvalid: false, count: 2, requests: 1 };
+  assertEquals(documentsStanding(t, ready), {
+    isReady: true,
+    note: t('@theorem.embedding.ready', { count: 2, requests: 1 }),
+  });
+  const note = (over: object) => documentsStanding(t, { ...ready, issue: 'Too long', ...over });
+  assertEquals(note({}), { isReady: false, note: 'Too long' });
+  assertEquals(note({ count: 0 }).note, t('@theorem.embedding.no_documents'));
+  assertEquals(note({ count: 0, isInvalid: true }).note, t('@theorem.embedding.invalid_json'));
+});
+
+Deno.test('documentName - its words, else its file, else its number', () => {
+  assertEquals(documentName(t, { words: 'Fern', hasFile: true, from: 'a.png' }, 1), 'Fern');
+  assertEquals(documentName(t, { words: '', hasFile: true, from: 'a.png' }, 1), 'a.png');
+  assertEquals(
+    documentName(t, { words: '', hasFile: true }, 3),
+    t('@theorem.embedding.document', { number: 3 }),
+  );
+  assertEquals(documentName(t, { words: '', hasFile: false }, 3), '');
+});
+
+Deno.test('inputFileDetail - a file with no size here is one the provider holds', () => {
+  assertEquals(inputFileDetail(t, 'en', 'image/png', 1536), 'image/png · 1.5kB');
+  assertEquals(
+    inputFileDetail(t, 'en', 'image/png'),
+    `image/png · ${t('@theorem.embedding.held_file')}`,
+  );
+});
+
+Deno.test('documentGroups - by file as each first appears, with three shown', () => {
+  const from = (name: string, ...at: number[]) => at.map((index) => ({ index, from: name }));
+  const added = [...from('a.md', 0), { index: 1 }, ...from('a.md', 2, 3, 4)];
+  const [first, second] = documentGroups(t, added);
+  assertEquals(first?.documents.length, 4);
+  assertEquals(
+    first?.shown.map(({ index }) => index),
+    [0, 2, 3],
+  );
+  assertEquals(first?.more, t('@theorem.embedding.more', { count: 1 }));
+  assertEquals([second?.source, second?.more], [t('@theorem.embedding.from_json'), undefined]);
 });

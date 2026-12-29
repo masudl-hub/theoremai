@@ -25,9 +25,9 @@ import {
 } from '@theoremjs/web/client';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
-import { useBytes } from './ConsoleFrame.tsx';
+import { documentName } from './console-rules.ts';
 import { ResultStack, Share, useNumbers } from './DecisionAnswers.tsx';
-import { documentLabel, type EmbeddingDocument } from './EmbeddingDocuments.tsx';
+import { type EmbeddingDocument, namedDocument } from './EmbeddingDocuments.tsx';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
 import { keyedByContent } from './row-keys.ts';
@@ -73,8 +73,8 @@ function useDocumentName(
   documents: readonly EmbeddingDocument[],
 ): (at: number) => string {
   const t = useLabels();
-  const bytes = useBytes();
-  return (at) => documentLabel(t, bytes, documents[at] ?? { input: inputs[at] }, at + 1).label;
+  return (at) =>
+    documentName(t, namedDocument(documents[at] ?? { input: inputs[at] ?? '' }), at + 1);
 }
 
 /** The documents most like the query, each with its cosine similarity, best first. */

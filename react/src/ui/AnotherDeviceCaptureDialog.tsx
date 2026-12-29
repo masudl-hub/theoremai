@@ -13,7 +13,11 @@ import {
   startAnotherDeviceCapture,
 } from '../client/another-device-capture.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
-import { anotherDeviceStatusWords } from './another-device-status.ts';
+import {
+  anotherDeviceStatusWords,
+  type CapturePress,
+  captureButtons,
+} from './another-device-status.ts';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
 import { type AppMark, QrCode, type QrCodeLook } from './QrCode.tsx';
@@ -268,42 +272,23 @@ function DialogActions({
     capture.stop();
     onClose();
   };
-  switch (view.phase) {
-    case 'asking':
-      return (
-        <>
-          <Button label={t('@theorem.capture.decline')} onClick={capture.decline} />
-          <Button
-            label={t('@theorem.capture.connect')}
-            variant="primary"
-            onClick={capture.connect}
-          />
-        </>
-      );
-    case 'connected':
-      return (
-        <>
-          <Button label={t('@theorem.capture.end')} onClick={endAndClose} />
-          <Button label={t('@theorem.capture.done')} variant="primary" onClick={onClose} />
-        </>
-      );
-    case 'ended':
-    case 'failed':
-      return (
-        <>
-          <Button label={t('@theorem.capture.close')} onClick={endAndClose} />
-          <Button
-            label={t('@theorem.capture.new_code')}
-            variant="primary"
-            onClick={capture.start}
-          />
-        </>
-      );
-    case 'refused':
-      return <Button label={t('@theorem.capture.close')} onClick={endAndClose} />;
-    default:
-      return <Button label={t('@theorem.capture.cancel')} onClick={endAndClose} />;
-  }
+  const press: Record<CapturePress, () => void> = {
+    cancel: endAndClose,
+    decline: capture.decline,
+    connect: capture.connect,
+    end: endAndClose,
+    done: onClose,
+    close: endAndClose,
+    new_code: capture.start,
+  };
+  return captureButtons(t, view).map(({ does, label, isMain }) => (
+    <Button
+      key={does}
+      label={label}
+      {...(isMain ? { variant: 'primary' } : {})}
+      onClick={press[does]}
+    />
+  ));
 }
 
 export type AnotherDeviceCaptureDialogProps = {

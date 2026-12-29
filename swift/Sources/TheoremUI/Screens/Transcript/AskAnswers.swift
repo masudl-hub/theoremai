@@ -61,16 +61,14 @@ struct AskAnswersList: View {
   }
 
   private func read(_ answers: [Wire.Answer]) -> [Said] {
-    var byQuestion: [String: Client.AskAnswer] = [:]
-    for answer in answers {
-      let asked = Client.AskAnswer(answer)
-      if let id = asked.questionId { byQuestion[id] = asked }
-    }
-    return card.questions.compactMap { question in
-      guard let id = question.id, let answer = byQuestion[id] else { return nil }
+    let given = answers.map { Client.AskAnswer($0) }
+    return shared([]) { try Client.askAnswered(card, answers: given) }.compactMap { row in
+      guard let id = row.question.id else { return nil }
       return Said(
-        id: id, question: question, answer: answer,
-        words: shared("") { try Client.askAnswerText(question, answer: answer, labels: labels) })
+        id: id, question: row.question, answer: row.answer,
+        words: shared("") {
+          try Client.askAnswerText(row.question, answer: row.answer, labels: labels)
+        })
     }
   }
 
@@ -78,10 +76,11 @@ struct AskAnswersList: View {
     guard case .date(let date) = answer, date.mode == .answered, let value = date.value else {
       return nil
     }
-    let start = read(day: value.start)
-    if value.start == value.end { return start }
-    return words(
-      .askAnswerDateRange, ["start": .string(start), "end": .string(read(day: value.end))])
+    let (start, end) = (read(day: value.start), read(day: value.end))
+    return shared(start) {
+      try Client.askDaysText(
+        .init(start: value.start, end: value.end), said: .init(start: start, end: end))
+    }
   }
 
   private func read(day: String) -> String { dateText?(day) ?? CalendarDay.text(day) }
@@ -90,8 +89,7 @@ struct AskAnswersList: View {
 /// A day with no clock, such as `2026-03-14`, as people read one.
 enum CalendarDay {
   @MainActor static func text(_ day: String) -> String {
-    guard let date = try? Date(day, strategy: .iso8601.year().month().day()) else { return day }
-    return Formats.weekday(date)
+    shared(day) { try Client.askDayText(day) }
   }
 }
 

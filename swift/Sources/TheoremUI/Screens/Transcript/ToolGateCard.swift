@@ -80,7 +80,7 @@ struct ToolApproval: View {
         title: shared(toolName) {
           try Client.approvalHeading(gate, toolName: toolName, agent: agent)
         },
-        input: written(gate.preparedArguments.map(JSONValue.object) ?? input))
+        input: shared("") { try Client.approvalInput(gate, input: input) })
     }
     if takesAnswers { card(said) } else { note(said.title) }
   }
@@ -111,34 +111,22 @@ struct ToolApproval: View {
     case .unknown, nil: nil
     }
   }
-
-  private func written(_ value: JSONValue?) -> String {
-    switch value {
-    case nil, .null: ""
-    case .string(let text): text
-    case .some(let value): shared("") { try Client.json(value) }
-    }
-  }
 }
 
 /// What a sign-in is for: the service, the resource, and what it asks to do there.
 private struct SignInDetails: View {
-  let challenge: Wire.AuthChallenge
+  let form: Client.SignInForm
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    SignInLine(text: words(.gateAuthDetail, ["service": .string(challenge.service)]), isBody: true)
-    if let resource = challenge.resource, !resource.isEmpty {
-      SignInLine(text: words(.gateAuthResource, ["resource": .string(resource)]))
-    }
-    if let scopes = challenge.requiredScopes, !scopes.isEmpty {
+    SignInLine(text: form.detail, isBody: true)
+    if let resource = form.resource { SignInLine(text: resource) }
+    if !form.scopes.isEmpty {
       FlowLayout(gap: theme.space(1), lineGap: theme.space(1)) {
-        ForEach(Array(scopes.enumerated()), id: \.offset) { FileToken($1) }
+        ForEach(Array(form.scopes.enumerated()), id: \.offset) { FileToken($1) }
       }
     }
-    if challenge.authType == .oauth2, challenge.signInPage == nil {
-      SignInLine(text: words(.gateAuthNoOauth), isBody: true)
-    }
+    if let unavailable = form.unavailable { SignInLine(text: unavailable, isBody: true) }
   }
 }
 
@@ -155,18 +143,35 @@ private struct SignInLine: View {
 }
 
 @MainActor extension Wire.AuthChallenge {
-  fileprivate var signInPage: SignInRequest? {
-    // A tool's server gives the address, so it opens no other app.
-    shared(nil) { try Client.signInPage(authorizationUrl) }.flatMap(URL.init(string:))
-      .map { SignInRequest(url: $0, service: service, slot: slot) }
+  /// The form that asks for this sign-in.
+  fileprivate func form(isSubmitted: Bool = false) -> Client.SignInForm {
+    shared(Client.SignInForm(detail: service, scopes: [])) {
+      try Client.signInForm(self, isSubmitted: isSubmitted)
+    }
   }
 
-  fileprivate var takesKey: Bool { authType != .oauth2 }
+  fileprivate func request(_ form: Client.SignInForm) -> SignInRequest? {
+    form.page.flatMap(URL.init(string:)).map {
+      SignInRequest(url: $0, service: service, slot: slot)
+    }
+  }
+}
+
+@MainActor extension Client.SignInForm {
+  /// Which of the form's buttons can be pressed.
+  fileprivate func buttons(
+    typed: String, answering: Client.Answering? = nil
+  ) -> Client.SignInButtons {
+    shared(Client.SignInButtons(canSignIn: false, canDecline: answering == nil)) {
+      try Client.signInButtons(
+        Client.SignInButtonsForm(key: key, page: page), typed: typed, answering: answering)
+    }
+  }
 }
 
 /// Takes a key. It never shows, and leaves with the view.
 private struct KeyField: View {
-  let challenge: Wire.AuthChallenge
+  let field: Client.SignInKeyField
   @Binding var secret: String
   let onSubmit: () -> Void
   @Environment(\.theoremTheme) private var theme
@@ -174,23 +179,20 @@ private struct KeyField: View {
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    let name = words(challenge.authType == .apiKey ? .gateAuthApiKey : .gateAuthBearer)
-    let placeholder = words(.gateAuthSecretPlaceholder, ["slot": .string(challenge.slot)])
-    let note = words(.gateAuthSecretNote).trimmingCharacters(in: .whitespacesAndNewlines)
     let shape = RoundedRectangle(cornerRadius: theme.radius.element)
     VStack(alignment: .leading, spacing: theme.space(1.5)) {
-      Text(verbatim: name).typeStyle(theme.type.label).accessibilityHidden(true)
+      Text(verbatim: field.name).typeStyle(theme.type.label).accessibilityHidden(true)
       Group {
         if isStill {
-          Text(verbatim: placeholder).foregroundStyle(theme.colors.textDisabled)
+          Text(verbatim: field.placeholder).foregroundStyle(theme.colors.textDisabled)
         } else {
-          SecureField(placeholder, text: $secret)
+          SecureField(field.placeholder, text: $secret)
             .textFieldStyle(.plain)
             .autocorrectionDisabled()
             .submitLabel(.done)
             .onSubmit(onSubmit)
-            .accessibilityLabel(name)
-            .accessibilityHint(note)
+            .accessibilityLabel(field.name)
+            .accessibilityHint(field.note ?? "")
             #if os(iOS)
               .textInputAutocapitalization(.never)
             #endif
@@ -202,7 +204,7 @@ private struct KeyField: View {
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .background(theme.colors.body, in: shape)
       .overlay(shape.strokeBorder(theme.colors.borderControl))
-      if !note.isEmpty { SignInLine(text: note).accessibilityHidden(true) }
+      if let note = field.note { SignInLine(text: note).accessibilityHidden(true) }
     }
   }
 }
@@ -210,12 +212,10 @@ private struct KeyField: View {
 /// Holds a typed key until it is sent, once.
 @MainActor private struct KeyDraft {
   var text = ""
-  var isEmpty: Bool { trimmed.isEmpty }
-  private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   mutating func take() -> String? {
-    let key = trimmed
-    guard !key.isEmpty else { return nil }
+    let typed = text
+    guard let key = shared(nil, { try Client.signInKey(typed) }) else { return nil }
     text = ""
     return key
   }
@@ -226,31 +226,34 @@ public struct AuthChallengeCard: View {
   private let challenge: Wire.AuthChallenge
   private let toolName: String
   private let isSubmitted: Bool
+  private let onDecline: (() -> Void)?
   private let onSignedIn: (String?) -> Void
   @State private var draft = KeyDraft()
   @Environment(\.theoremTheme) private var theme
 
   /// `onSignedIn` gets the key the person typed, once, or nil after a sign-in on the service's
-  /// page. The card does not keep the key.
+  /// page. The card does not keep the key. With `onDecline` the card has a Not now button.
   public init(
     _ challenge: Wire.AuthChallenge, toolName: String, isSubmitted: Bool = false,
-    onSignedIn: @escaping (String?) -> Void
+    onDecline: (() -> Void)? = nil, onSignedIn: @escaping (String?) -> Void
   ) {
     self.challenge = challenge
     self.toolName = toolName
     self.isSubmitted = isSubmitted
+    self.onDecline = onDecline
     self.onSignedIn = onSignedIn
   }
 
   public var body: some View {
-    SignInAction(request: challenge.signInPage, onSignedIn: { onSignedIn(nil) }) {
+    let form = challenge.form(isSubmitted: isSubmitted)
+    SignInAction(request: challenge.request(form), onSignedIn: { onSignedIn(nil) }) {
       isOpen, open in
       ActionCard(title: title) {
-        if let tag {
-          Text(verbatim: words(tag)).typeStyle(theme.type.supporting)
+        if let tag = form.tag {
+          Text(verbatim: tag).typeStyle(theme.type.supporting)
         }
       } content: {
-        SignInDetails(challenge: challenge)
+        SignInDetails(form: form)
         if isSubmitted {
           HStack(spacing: theme.space(1.5)) {
             IconView(.success, size: 14).accessibilityHidden(true)
@@ -258,19 +261,24 @@ public struct AuthChallengeCard: View {
               .typeStyle(theme.type.supporting)
           }
           .foregroundStyle(theme.colors.textSuccess)
-        } else if challenge.takesKey {
-          KeyField(challenge: challenge, secret: $draft.text, onSubmit: submit)
+        } else if let key = form.key {
+          KeyField(field: key, secret: $draft.text, onSubmit: submit)
         }
       } actions: {
         if !isSubmitted {
-          if challenge.takesKey {
+          let canSignIn = form.buttons(typed: draft.text).canSignIn
+          if form.key != nil {
             Button(action: submit) { Text(verbatim: words(.gateAuthSubmit)) }
               .buttonStyle(TheoremButtonStyle(.primary))
-              .disabled(draft.isEmpty)
-          } else if challenge.signInPage != nil {
+              .disabled(!canSignIn)
+          } else if form.page != nil {
             Button(action: open) { Text(verbatim: words(.gateAuthAuthorize)) }
               .buttonStyle(TheoremButtonStyle(.primary, isLoading: isOpen))
-              .disabled(isOpen)
+              .disabled(!canSignIn || isOpen)
+          }
+          if let onDecline {
+            Button(action: onDecline) { Text(verbatim: words(.gateAuthNotNow)) }
+              .buttonStyle(TheoremButtonStyle(.secondary))
           }
         }
       }
@@ -278,21 +286,7 @@ public struct AuthChallengeCard: View {
     .onDisappear { draft.text = "" }
   }
 
-  private var title: String {
-    let name = shared(toolName) {
-      try Client.toolNameLabel(toolName, words: Client.humanize(toolName).lowercased())
-    }
-    return words(.gateAuthTitle, ["tool": .string(name)])
-  }
-
-  private var tag: LabelKey? {
-    switch challenge.authType {
-    case .bearer: .gateTagBearer
-    case .apiKey: .gateTagApiKey
-    case .oauth2: .gateTagOauth2
-    case .unknown: nil
-    }
-  }
+  private var title: String { shared(toolName) { try Client.signInTitle(toolName) } }
 
   private func submit() {
     if let key = draft.take() { onSignedIn(key) }
@@ -311,28 +305,30 @@ struct SignInQuestion: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    SignInAction(request: challenge.signInPage, onSignedIn: { onAnswer(.signedIn()) }) {
+    let form = challenge.form()
+    let buttons = form.buttons(typed: draft.text, answering: onItsWay)
+    SignInAction(request: challenge.request(form), onSignedIn: { onAnswer(.signedIn()) }) {
       isOpen, open in
       VStack(alignment: .leading, spacing: theme.space(2)) {
-        SignInDetails(challenge: challenge)
-        if challenge.takesKey, takesAnswers {
-          KeyField(challenge: challenge, secret: $draft.text, onSubmit: submit)
+        SignInDetails(form: form)
+        if let key = form.key, takesAnswers {
+          KeyField(field: key, secret: $draft.text, onSubmit: submit)
             .disabled(answering != nil)
         }
         if takesAnswers {
           FlowLayout(gap: theme.space(2), lineGap: theme.space(2)) {
-            Button(action: challenge.takesKey ? submit : open) {
+            Button(action: form.key != nil ? submit : open) {
               Text(verbatim: words(.gateAuthContinue))
             }
             .buttonStyle(TheoremButtonStyle(.primary, isLoading: answering == .signIn || isOpen))
-            .disabled(!canContinue || answering != nil || isOpen)
+            .disabled(!buttons.canSignIn || isOpen)
             Button {
               onAnswer(.deny)
             } label: {
               Text(verbatim: words(.gateAuthNotNow))
             }
             .buttonStyle(TheoremButtonStyle(.secondary, isLoading: answering == .notNow))
-            .disabled(answering != nil)
+            .disabled(!buttons.canDecline)
           }
         }
       }
@@ -340,8 +336,12 @@ struct SignInQuestion: View {
     .onDisappear { draft.text = "" }
   }
 
-  private var canContinue: Bool {
-    challenge.takesKey ? !draft.isEmpty : challenge.signInPage != nil
+  private var onItsWay: Client.Answering? {
+    switch answering {
+    case .signIn: .auth
+    case .notNow: .deny
+    case nil: nil
+    }
   }
 
   private func submit() {

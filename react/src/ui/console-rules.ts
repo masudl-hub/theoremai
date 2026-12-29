@@ -261,3 +261,93 @@ export function indexingLine(t: LabelText, progress?: { done: number; total: num
     total: progress.total,
   });
 }
+
+/** The file types the documents take: the profile's attachments, and text files where it takes text. */
+export function documentFileTypes(takesText: boolean, attachments?: readonly string[]): string[] {
+  return [...(attachments ?? []), ...(takesText ? ['text/*', '.md', '.csv', '.json'] : [])];
+}
+
+/** What the documents card holds: whether its JSON reads, and how many documents and requests it makes. */
+export type DocumentsRead = { isInvalid: boolean; count: number; requests: number; issue?: string };
+
+/** Whether the documents can be embedded, and what they lack or how many requests they make. */
+export function documentsStanding(
+  t: LabelText,
+  documents: DocumentsRead,
+): Required<RequestStanding> {
+  if (documents.isInvalid) return { isReady: false, note: t('@theorem.embedding.invalid_json') };
+  if (documents.count === 0) return { isReady: false, note: t('@theorem.embedding.no_documents') };
+  if (documents.issue !== undefined) return { isReady: false, note: documents.issue };
+  const { count, requests } = documents;
+  return { isReady: true, note: t('@theorem.embedding.ready', { count, requests }) };
+}
+
+/** A document as a list names it. */
+export type NamedDocument = { words: string; hasFile: boolean; from?: string };
+
+/** What a list calls a document: its words, else its file's name, else its number. */
+export function documentName(t: LabelText, document: NamedDocument, number: number): string {
+  if (!document.hasFile || document.words) return document.words;
+  return document.from || t('@theorem.embedding.document', { number });
+}
+
+/** A file's type and size. One the provider holds has no size here. */
+export function inputFileDetail(
+  t: LabelText,
+  locale: string,
+  mimeType: string,
+  byteLength?: number,
+): string {
+  const size =
+    byteLength === undefined ? t('@theorem.embedding.held_file') : bytesText(locale, byteLength);
+  return `${mimeType} · ${size}`;
+}
+
+/** How many of a source's pieces its group shows. */
+const PREVIEWED = 3;
+
+/** An added document that is words: its place among the documents, and the file it came from. */
+export type AddedWords = { index: number; from?: string };
+
+/** The added documents that came from one file, or from the JSON. */
+export type DocumentGroup = {
+  source: string;
+  label: string;
+  documents: AddedWords[];
+  /** The few it shows. */
+  shown: AddedWords[];
+  /** How many more there are, in words. */
+  more?: string;
+};
+
+/** Documents that are words, by the file each came from, in the order each file first appears. */
+export function documentGroups(t: LabelText, added: readonly AddedWords[]): DocumentGroup[] {
+  const groups = new Map<string, AddedWords[]>();
+  for (const document of added) {
+    const source = document.from
+      ? t('@theorem.embedding.from_file', { name: document.from })
+      : t('@theorem.embedding.from_json');
+    const held = groups.get(source);
+    if (held) held.push(document);
+    else groups.set(source, [document]);
+  }
+  return [...groups].map(([source, documents]) => {
+    const count = documents.length;
+    return {
+      source,
+      label: t('@theorem.embedding.group', { source, count }),
+      documents,
+      shown: documents.slice(0, PREVIEWED),
+      ...(count > PREVIEWED
+        ? { more: t('@theorem.embedding.more', { count: count - PREVIEWED }) }
+        : {}),
+    };
+  });
+}
+
+/**
+ * How long a wait stays blank before it says so, in milliseconds. Most waits (a profile describing
+ * itself, a switch to another agent) end sooner, and the place changes straight to what it waited
+ * for.
+ */
+export const QUIET_WAIT_MS = 300;

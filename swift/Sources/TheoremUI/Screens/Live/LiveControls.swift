@@ -91,18 +91,35 @@ struct CallToggle: View {
   }
 }
 
+extension Client.LiveControlStates {
+  /// What the controls of `call` do now.
+  @MainActor static func now(_ call: LiveCallController) -> Client.LiveControlStates {
+    let state = call.state
+    let off = Client.LiveToggle(isOn: false, label: "", tip: "")
+    let none = Client.LiveControlStates(
+      isActive: false, mic: off, camera: off, hasFlip: false, hasSnapshot: false,
+      call: Client.LiveCallPress(does: .end, label: "", canPress: false))
+    return shared(none) {
+      try Client.liveControlStates(
+        Client.LiveControlStatesCall(
+          sessionActive: state.sessionActive, isMuted: state.isMuted, isVideoOn: state.isVideoOn,
+          snapshotAvailable: state.snapshotAvailable, canRestart: state.canRestart))
+    }
+  }
+}
+
 /// Turns the microphone of a call off and on. A slash on the icon means that a press mutes.
 public struct LiveMicToggle: View {
   private let call: LiveCallController
   public init(_ call: LiveCallController) { self.call = call }
 
   public var body: some View {
-    let isMuted = call.state.isMuted
-    CallToggle(
-      icon: isMuted ? .micOn : .micOff, label: words(.liveMicrophone),
-      tip: words(isMuted ? .liveUnmute : .liveMute), isOn: !isMuted
-    ) { call.toggleMic() }
-    .disabled(!call.state.sessionActive)
+    let states = Client.LiveControlStates.now(call)
+    let mic = states.mic
+    CallToggle(icon: mic.isOn ? .micOff : .micOn, label: mic.label, tip: mic.tip, isOn: mic.isOn) {
+      call.toggleMic()
+    }
+    .disabled(!states.isActive)
   }
 }
 
@@ -111,19 +128,20 @@ struct LiveCameraControls: View {
   let call: LiveCallController
 
   var body: some View {
-    let isOn = call.state.isVideoOn
+    let states = Client.LiveControlStates.now(call)
+    let camera = states.camera
     Group {
       CallToggle(
-        icon: isOn ? .videoOff : .videoOn, label: words(.liveCamera),
-        tip: words(isOn ? .liveCameraOff : .liveCameraOn), isOn: isOn
+        icon: camera.isOn ? .videoOff : .videoOn, label: camera.label, tip: camera.tip,
+        isOn: camera.isOn
       ) { Task { await call.toggleVideo() } }
-      if isOn {
+      if states.hasFlip {
         CallButton(icon: .flipCamera, label: words(.liveFlipCamera)) {
           Task { await call.flipCamera() }
         }
       }
     }
-    .disabled(!call.state.sessionActive)
+    .disabled(!states.isActive)
   }
 }
 
@@ -132,7 +150,7 @@ struct LiveEndButton: View {
 
   var body: some View {
     CallButton(icon: .endCall, label: words(.liveEndCall), kind: .destructive) { call.end() }
-      .disabled(!call.state.sessionActive)
+      .disabled(!Client.LiveControlStates.now(call).isActive)
   }
 }
 
@@ -141,12 +159,16 @@ struct LiveCallButton: View {
   let call: LiveCallController
 
   var body: some View {
-    if call.state.canRestart {
-      CallButton(icon: .startCall, label: words(.liveStartCall), kind: .primary) {
+    let button = Client.LiveControlStates.now(call).call
+    switch button.does {
+    case .start:
+      CallButton(icon: .startCall, label: button.label, kind: .primary) {
         Task { await call.restart() }
       }
-    } else {
-      LiveEndButton(call: call)
+      .disabled(!button.canPress)
+    case .end, .unknown:
+      CallButton(icon: .endCall, label: button.label, kind: .destructive) { call.end() }
+        .disabled(!button.canPress)
     }
   }
 }

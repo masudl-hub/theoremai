@@ -86,7 +86,10 @@ import {
   effortChoice,
   modelChoice,
   optionTitle,
+  type PendingPress,
   type PickerChoice,
+  pendingPlan,
+  sendMenuItems,
 } from './composer-rules.ts';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
 import type { ToolLabelCase } from './labels.ts';
@@ -383,19 +386,34 @@ type PendingRowProps = {
   onSendNow: ChatComposerBarProps['onPendingSendNow'];
 };
 
+const PENDING_ICON: Record<PendingPress, TheoremIconGlyph> = {
+  edit: Icons.edit,
+  queue: Icons.queueStashed,
+  send_now: Icons.send,
+  move_up: Icons.moveUp,
+  move_down: Icons.moveDown,
+  remove: Icons.remove,
+};
+
 function PendingRow(props: PendingRowProps) {
   const { message } = props;
-  const t = useLabels();
-  // why: The host saved the message, so the page has no action left on it.
-  const state = message.saved ? 'saved' : message.kind;
-  const Kind = message.saved ? Icons.send : SEND_ICON[message.kind];
+  const row = pendingPlan(useLabels(), message, props.moves);
+  const Kind = row.state === 'saved' ? Icons.send : SEND_ICON[row.state];
+  const press: Record<PendingPress, () => void> = {
+    edit: () => props.onRestore(message.id),
+    queue: () => props.onQueue(message.id),
+    send_now: () => props.onSendNow(message.id),
+    move_up: () => props.onMove(message.id, 'up'),
+    move_down: () => props.onMove(message.id, 'down'),
+    remove: () => props.onRemove(message.id),
+  };
   return (
     <HStack gap={1} align="center" width="100%">
-      <HoverTip content={t(`@theorem.composer.pending.${state}.description`)}>
+      <HoverTip content={row.description}>
         <Token
-          label={t(`@theorem.composer.pending.${state}`)}
+          label={row.label}
           isLabelHidden
-          color={message.kind === 'steer' ? 'blue' : 'default'}
+          color={row.state === 'steer' ? 'blue' : 'default'}
           icon={<Kind size={14} />}
         />
       </HoverTip>
@@ -405,78 +423,24 @@ function PendingRow(props: PendingRowProps) {
           {composerPendingPreview(message)}
         </Text>
       </StackItem>
-      {message.saved ? null : <PendingActions {...props} />}
-    </HStack>
-  );
-}
-
-/** A waiting message's actions. A message the host saved has none. */
-function PendingActions(props: PendingRowProps) {
-  const { message } = props;
-  const t = useLabels();
-  const icon = (Glyph: TheoremIconGlyph) => <Glyph size={14} />;
-  const edit = t('@theorem.composer.pending.edit');
-  const queue = t('@theorem.composer.pending.queue_action');
-  const sendNow = t('@theorem.composer.pending.send_now');
-  const moveUp = t('@theorem.composer.pending.move_up');
-  const moveDown = t('@theorem.composer.pending.move_down');
-  const remove = t('@theorem.composer.pending.remove');
-  return (
-    <HStack gap={0.5}>
-      <IconButton
-        label={edit}
-        tooltip={edit}
-        size="sm"
-        variant="ghost"
-        icon={icon(Icons.edit)}
-        onClick={() => props.onRestore(message.id)}
-      />
-      {message.kind === 'stash' ? (
-        <IconButton
-          label={queue}
-          tooltip={queue}
-          size="sm"
-          variant="ghost"
-          icon={icon(Icons.queueStashed)}
-          onClick={() => props.onQueue(message.id)}
-        />
+      {row.buttons.length > 0 ? (
+        <HStack gap={0.5}>
+          {row.buttons.map(({ does, label }) => {
+            const Glyph = PENDING_ICON[does];
+            return (
+              <IconButton
+                key={does}
+                label={label}
+                tooltip={label}
+                size="sm"
+                variant="ghost"
+                icon={<Glyph size={14} />}
+                onClick={press[does]}
+              />
+            );
+          })}
+        </HStack>
       ) : null}
-      <IconButton
-        label={sendNow}
-        tooltip={sendNow}
-        size="sm"
-        variant="ghost"
-        icon={icon(Icons.send)}
-        onClick={() => props.onSendNow(message.id)}
-      />
-      {props.moves.up ? (
-        <IconButton
-          label={moveUp}
-          tooltip={moveUp}
-          size="sm"
-          variant="ghost"
-          icon={icon(Icons.moveUp)}
-          onClick={() => props.onMove(message.id, 'up')}
-        />
-      ) : null}
-      {props.moves.down ? (
-        <IconButton
-          label={moveDown}
-          tooltip={moveDown}
-          size="sm"
-          variant="ghost"
-          icon={icon(Icons.moveDown)}
-          onClick={() => props.onMove(message.id, 'down')}
-        />
-      ) : null}
-      <IconButton
-        label={remove}
-        tooltip={remove}
-        size="sm"
-        variant="ghost"
-        icon={icon(Icons.remove)}
-        onClick={() => props.onRemove(message.id)}
-      />
     </HStack>
   );
 }
@@ -817,13 +781,6 @@ function useAnotherDeviceParts(props: ChatComposerBarProps, stageFiles: (files: 
   };
 }
 
-/** What a send-menu item says it does; while a step waits, queue and send now are about the step. */
-function menuDescriptionKey(action: ComposerMenuAction, phase: ComposerRunPhase) {
-  if (phase === 'gated' && (action === 'queue' || action === 'send_now'))
-    return `@theorem.composer.menu.${action}.gated.description` as const;
-  return `@theorem.composer.menu.${action}.description` as const;
-}
-
 function SendMenu({
   actions,
   phase,
@@ -858,12 +815,12 @@ function SendMenu({
       hasChevron={false}
       placement="above"
       alignment="end"
-      items={actions.map((action) => {
+      items={sendMenuItems(t, actions, phase).map(({ action, label, description }) => {
         const Glyph = SEND_ICON[action];
         return {
           id: action,
-          label: t(`@theorem.composer.menu.${action}`),
-          description: t(menuDescriptionKey(action, phase)),
+          label,
+          description,
           icon: <Glyph size={16} />,
           endContent: <ShortcutKeys keys={COMPOSER_SHORTCUTS[action]} />,
           onClick: () => onAction(action),

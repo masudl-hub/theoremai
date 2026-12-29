@@ -25,6 +25,7 @@ import {
   type ToolLabelCase,
 } from './labels.ts';
 import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
+import { liveClockStart, liveControlStates } from './live-rules.ts';
 import {
   type LiveControl,
   type LiveControlId,
@@ -189,7 +190,7 @@ function TileTime({ call, steps }: { call: LiveCall; steps: boolean }) {
   const step = steps
     ? liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase)
     : null;
-  const since = call.sessionActive && step === null ? call.connectedAt : null;
+  const since = liveClockStart(call, step);
   const now = useSecondTicker(since !== null);
   return (
     <Text type="supporting" hasTabularNumbers maxLines={1}>
@@ -220,7 +221,7 @@ function TileControls({
         tooltip={t('@theorem.live.end_call')}
         variant="destructive"
         size="sm"
-        isDisabled={!call.sessionActive}
+        isDisabled={!liveControlStates(t, call).isActive}
         icon={<Icon icon={Icons.endCall} />}
         onClick={call.handleEnd}
       />

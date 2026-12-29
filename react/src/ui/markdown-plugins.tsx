@@ -4,6 +4,9 @@ import { codeLanguagePlugin } from './code-language.ts';
 
 const PLUGINS: readonly MarkdownPluginEntry[] = [codeLanguagePlugin];
 
+/** How a Markdown text reads here: a bare address is a link. */
+export const MARKDOWN_READING = { autolink: 'gfm' } as const;
+
 const MarkdownPluginsContext = createContext<readonly MarkdownPluginEntry[] | undefined>(undefined);
 
 /** The Markdown plugins the host asked for, or none: one array, so every `Markdown` below shares it. */

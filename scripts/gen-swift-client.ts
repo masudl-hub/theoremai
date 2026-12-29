@@ -53,7 +53,7 @@ const ENTRIES = [
   ),
   ...inReact(
     'ui',
-    'transcript-calls reply-rows transcript-rows labels approval-heading another-device-status transcript-copy-text wall-columns tool-media-shown detected-language ask-rules composer-rules live-rules sign-in-rules console-rules trace-rules chart-rules',
+    'transcript-calls reply-rows transcript-rows labels approval-heading another-device-status transcript-copy-text wall-columns tool-media-shown detected-language ask-rules composer-rules live-rules sign-in-rules console-rules trace-rules chart-rules payload-rules',
   ),
 ];
 

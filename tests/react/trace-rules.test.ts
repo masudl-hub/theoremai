@@ -2,6 +2,7 @@ import { assertEquals } from '@std/assert';
 import {
   checkLine,
   checkMarkLabel,
+  countedTitle,
   hitLine,
   passLine,
   slowStepName,
@@ -118,4 +119,10 @@ Deno.test('passLine - one entry per kind, with its count and time, and empty whe
     line,
     t('@theorem.panel.trace.guardrails.passed', { checks: 'Input check, Result check ×3' }),
   );
+});
+
+Deno.test('countedTitle - counts as the locale writes numbers', () => {
+  assertEquals(countedTitle('en', 'Messages', 1200), 'Messages · 1,200');
+  assertEquals(countedTitle('en', 'Messages', 0), 'Messages · 0');
+  assertEquals(countedTitle('en', 'Messages'), 'Messages');
 });

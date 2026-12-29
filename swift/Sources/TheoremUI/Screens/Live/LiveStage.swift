@@ -167,7 +167,7 @@ struct LiveStage: View {
   private var list: [LiveControl] {
     let shown = Client.LiveControlIdsHas(
       minimize: onMinimize != nil, captions: captions != nil, expand: false,
-      snapshot: call.state.snapshotAvailable && call.state.isVideoOn)
+      snapshot: Client.LiveControlStates.now(call).hasSnapshot)
     return shown.ids(voice: call.state.voiceAvailable, video: call.state.videoAvailable)
       .map { LiveControl(id: $0, view: AnyView(control($0))) }
   }
@@ -178,7 +178,7 @@ struct LiveStage: View {
     case .video: LiveCameraControls(call: call)
     case .snapshot:
       CallButton(icon: .camera, label: words(.liveSnapshot)) { call.snapshot() }
-        .disabled(!call.state.sessionActive)
+        .disabled(!Client.LiveControlStates.now(call).isActive)
     case .minimize:
       if let onMinimize {
         CallButton(icon: .minimizeCall, label: words(.liveMinimize), action: onMinimize)

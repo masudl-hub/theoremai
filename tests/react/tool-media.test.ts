@@ -2,8 +2,10 @@ import { assertEquals } from '@std/assert';
 import {
   mediaFileName,
   modelGenerated,
+  replyFileName,
   toolMediaShows,
 } from '../../react/src/ui/tool-media-shown.ts';
+import { defaultLabels as t } from './default-labels.ts';
 
 Deno.test('under sent a chat shows only what a tool sent; under all, everything', () => {
   const read = { fromTool: true as const };
@@ -32,4 +34,22 @@ Deno.test('a reference nothing resolves reads as the file it names', () => {
   assertEquals(mediaFileName('s3://bucket/dir/'), 'dir');
   assertEquals(mediaFileName('urn:media:42'), 'urn:media:42');
   assertEquals(mediaFileName('gs://bucket/%E0%A4%A.png'), '%E0%A4%A.png');
+});
+
+Deno.test('a file of a reply is called by its description, else by its kind and who made it', () => {
+  const kind = t('@theorem.transcript.generated_image');
+  assertEquals(replyFileName(t, { mimeType: 'image/png', description: ' A fern ' }), {
+    name: 'A fern',
+    kind,
+  });
+  assertEquals(replyFileName(t, { mimeType: 'image/png', description: ' ' }), {
+    name: kind,
+    kind,
+    openLabel: t('@theorem.transcript.open_generated_image'),
+  });
+  const video = t('@theorem.transcript.video');
+  assertEquals(replyFileName(t, { mimeType: 'video/mp4', fromTool: true }), {
+    name: video,
+    kind: video,
+  });
 });

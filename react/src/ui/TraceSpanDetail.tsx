@@ -5,6 +5,7 @@ import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Item } from '@astryxdesign/core/Item';
+import { useLocale } from '@astryxdesign/core/i18n';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
@@ -32,6 +33,7 @@ import { ShapedData } from './ShapedData.tsx';
 import { PanePanel, Prose } from './SidePanel.tsx';
 import { ActorMark } from './TraceStory.tsx';
 import { TraceEntryList, useTraceFormat } from './TraceValues.tsx';
+import { countedTitle } from './trace-rules.ts';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -199,12 +201,11 @@ function Folded({
   count?: number;
   children: ReactNode;
 }) {
+  const locale = useLocale();
   return (
     <Collapsible
       defaultIsOpen={false}
-      trigger={
-        <Text weight="medium">{count === undefined ? title : `${title} · ${String(count)}`}</Text>
-      }
+      trigger={<Text weight="medium">{countedTitle(locale, title, count)}</Text>}
     >
       <Card padding={3} variant="muted" style={{ background: 'var(--color-background-surface)' }}>
         {children}

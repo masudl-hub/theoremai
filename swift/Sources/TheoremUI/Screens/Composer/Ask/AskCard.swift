@@ -66,6 +66,7 @@ public struct AskComposer: View {
   private let asked: Client.AskAsked
   private let accept: [String]
   private let slots: AskSlots
+  private let draft: Client.AskDraft?
   private let onDraftChange: ((Client.AskDraft) -> Void)?
   private let onAnswer: (Client.AskSend) async -> [Client.AskIssue]
   @State private var model: AskModel
@@ -84,6 +85,7 @@ public struct AskComposer: View {
     self.asked = asked
     self.accept = accept
     self.slots = slots
+    self.draft = draft
     self.onDraftChange = onDraftChange
     self.onAnswer = onAnswer
     _model = State(initialValue: AskModel(asked, draft: draft))
@@ -102,7 +104,7 @@ public struct AskComposer: View {
         ComposerStatusRow(status: status, dismiss: nil, layout: .stacked, draw: nil)
       }
     }
-    .onChange(of: asked.callId) { model = AskModel(asked) }
+    .onChange(of: asked.callId) { model = AskModel(asked, draft: draft) }
   }
 
   private func update() {

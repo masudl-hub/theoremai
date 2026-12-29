@@ -333,3 +333,8 @@ export function passLine(t: LabelText, passes: readonly TracePassKind[]): string
     .join(', ');
   return t('@theorem.panel.trace.guardrails.passed', { checks });
 }
+
+/** A folded part's title, with how many it holds. */
+export function countedTitle(locale: string, title: string, count?: number): string {
+  return count === undefined ? title : `${title} · ${traceNumbers(locale).number.format(count)}`;
+}

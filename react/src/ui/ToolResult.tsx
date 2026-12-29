@@ -86,7 +86,10 @@ function ResultLead({
         ))}
         {images.map((image, index) => (
           <Arrive key={`image:${image.src}`}>
-            <ViewerCard label={image.alt || 'Open image'} onClick={() => setOpen(index)}>
+            <ViewerCard
+              label={image.alt || t('@theorem.host.image')}
+              onClick={() => setOpen(index)}
+            >
               <AspectRatio ratio={4 / 3} fit="cover">
                 <img src={image.src} alt={image.alt} loading="lazy" />
               </AspectRatio>

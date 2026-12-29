@@ -8,7 +8,10 @@ import {
   startAnotherDeviceCapture,
 } from '../../react/src/client/another-device-capture.ts';
 import { qrShape } from '../../react/src/client/qr-code.ts';
-import { anotherDeviceStatusWords } from '../../react/src/ui/another-device-status.ts';
+import {
+  anotherDeviceStatusWords,
+  captureButtons,
+} from '../../react/src/ui/another-device-status.ts';
 import { defaultLabels } from './default-labels.ts';
 
 type Step = AnotherDeviceSession | Error;
@@ -355,4 +358,20 @@ Deno.test('the dialog says where each session stands, with its minutes and shots
   assertEquals(words({ phase: 'failed' }), {
     line: "Couldn't reach your phone's page. Try a new code.",
   });
+});
+
+Deno.test('the dialog has the buttons that fit where the session stands, and the second leads', () => {
+  const does = (view: AnotherDeviceCaptureView) =>
+    captureButtons(defaultLabels, view).map((button) => [button.does, button.isMain]);
+  assertEquals(does({ phase: 'starting' }), [['cancel', false]]);
+  assertEquals(does({ phase: 'asking', device: 'iPhone' }), [
+    ['decline', false],
+    ['connect', true],
+  ]);
+  assertEquals(does({ phase: 'failed' }), [
+    ['close', false],
+    ['new_code', true],
+  ]);
+  // why: The host makes no code until later, so asking for one again would only fail.
+  assertEquals(does({ phase: 'refused', retryAt: 0 }), [['close', false]]);
 });

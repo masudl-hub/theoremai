@@ -70,10 +70,12 @@ enum MarkdownReader {
 
   static func blocks(of source: String) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(
-      interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-    guard let text = try? AttributedString(markdown: source, options: options) else {
+      interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible,
+      appliesSourcePositionAttributes: true)
+    guard let parsed = try? AttributedString(markdown: source, options: options) else {
       return [.paragraph(AttributedString(source))]
     }
+    let text = MarkdownMarks.restored(parsed, from: source)
     let root = Node(kind: nil, identity: 0)
     for (intent, range) in text.runs[\.presentationIntent] {
       guard let intent else {

@@ -4,6 +4,7 @@ import { Spinner } from '@astryxdesign/core/Spinner';
 import { VStack } from '@astryxdesign/core/VStack';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { QUIET_WAIT_MS } from './console-rules.ts';
 import { Icons } from './icons.ts';
 import { liveDuration } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
@@ -55,13 +56,6 @@ export function PaneLoading({ label, since }: { label: string; since?: number | 
     />
   );
 }
-
-/**
- * How long a wait stays blank before its spinner shows. Most waits (a profile
- * describing itself, a switch to another agent) end sooner, and the pane
- * changes straight to what it waited for instead of flashing a spinner.
- */
-const QUIET_WAIT_MS = 300;
 
 /** Whether a wait has gone on long enough to say so. */
 function useLongWait(): boolean {

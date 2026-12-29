@@ -1,4 +1,6 @@
 import SwiftUI
+import Theorem
+import TheoremWire
 
 /// An icon, a title and a line of text in the middle of an empty place.
 public struct PaneState<Actions: View>: View {
@@ -126,9 +128,10 @@ public struct PaneLoading: View {
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.updatesFrequently)
     .task(id: since) {
-      let left = 0.3 - Date.now.timeIntervalSince(since)
+      let quiet = shared(300) { try Client.quietWaitMs } / 1000
+      let left = quiet - Date.now.timeIntervalSince(since)
       isShown = left <= 0
-      if left > 0 { try? await Task.sleep(for: .seconds(min(left, 0.3))) }
+      if left > 0 { try? await Task.sleep(for: .seconds(min(left, quiet))) }
       if !Task.isCancelled { isShown = true }
     }
   }

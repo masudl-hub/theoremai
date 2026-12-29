@@ -178,10 +178,10 @@ private struct MediaPart: View {
         file: .saved(
           media.type, or: .document, media.mimeType, uri, media.metadata,
           description: media.description))
-    } else if media.mimeType.hasPrefix("audio/") {
-      VoicePart(
-        url: MediaSource.url(mimeType: media.mimeType, data: media.data, uri: nil),
-        mimeType: media.mimeType, from: .assistant)
+    } else if media.mimeType.hasPrefix("audio/"),
+      let url = MediaSource.url(mimeType: media.mimeType, data: media.data, uri: nil)
+    {
+      VoicePart(url: url, mimeType: media.mimeType, from: .assistant)
     } else {
       Text(verbatim: media.mimeType).typeStyle(theme.type.body)
         .foregroundStyle(theme.colors.textSecondary)
@@ -238,9 +238,7 @@ private struct GeneratedGallery: View {
   /// The card's button says what it opens. In the viewer the picture has only its name.
   private func opener(_ item: MediaItem, of file: GalleryFile) -> MediaItem {
     var item = item
-    if file.isGenerated, file.description == nil {
-      item.label = words(.transcriptOpenGeneratedImage)
-    }
+    if let label = file.called.openLabel { item.label = label }
     return item
   }
 }

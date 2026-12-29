@@ -118,8 +118,13 @@ private struct LiveTileTime: View {
           state.liveState, tool: state.activeTool, held: state.heldStep,
           labelCase: TheoremLabels.shared.toolLabelCase)
       } : nil
+    let since: Double? = shared(nil) {
+      try Client.liveClockStart(
+        Client.LiveClockStartCall(
+          sessionActive: state.sessionActive, connectedAt: state.connectedAt), step: step)
+    }
     Group {
-      if step == nil, state.sessionActive, let since = state.connectedAt {
+      if let since {
         TimelineView(.periodic(from: Date(timeIntervalSince1970: since / 1000), by: 1)) { at in
           Text(
             verbatim: shared("") {

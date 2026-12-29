@@ -73,7 +73,7 @@ import { useFarRows } from './far-rows.ts';
 import { Icons, useCitationIcons } from './icons.ts';
 import { type LabelText, type ToolLabelCase, usageLine, workStatusLabel } from './labels.ts';
 import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
-import { useMarkdownPlugins } from './markdown-plugins.tsx';
+import { MARKDOWN_READING, useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import {
   type AssistantRow,
@@ -105,10 +105,10 @@ import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './Tool
 import {
   MediaFileToken,
   type MediaReference,
-  modelGenerated,
   useResolvedMedia,
   useToolMedia,
 } from './tool-media.tsx';
+import { replyFileName } from './tool-media-shown.ts';
 import type {
   ApprovalRow,
   AskSent,
@@ -270,10 +270,11 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
 /** Whether a tool call's row opens on its detail (`ChatTranscriptProps.showToolData`). */
 const ShowToolData = createContext(true);
 
-/** What Retry and Edit on a Not sent message do; no `retry` while nothing can be sent. */
-const NotSentActions = createContext<{ retry?: (id: string) => void; edit(id: string): void }>({
-  edit: () => {},
-});
+/** What Retry and Edit on a Not sent message do. No `retry` while nothing can be sent. */
+const NotSentActions = createContext<{
+  retry?: (id: string) => void;
+  edit?: (id: string) => void;
+}>({});
 
 /** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
 const AppSlots = createContext<
@@ -467,15 +468,15 @@ function NotSent({ id, reason, isEditable: editable }: NotSentNotice) {
             <Link type="supporting" isDisabled={!actions.retry} onClick={() => actions.retry?.(id)}>
               {t('@theorem.transcript.retry')}
             </Link>
-            {editable ? (
-              <Link type="supporting" onClick={() => actions.edit(id)}>
+            {editable && actions.edit ? (
+              <Link type="supporting" onClick={() => actions.edit?.(id)}>
                 {t('@theorem.transcript.edit')}
               </Link>
             ) : null}
           </HStack>
         }
       />
-      <ChatMessageMetadata footer={<span>{reason}</span>} />
+      {reason ? <ChatMessageMetadata footer={<span>{reason}</span>} /> : null}
     </>
   );
 }
@@ -704,7 +705,7 @@ function UserAfterPart(props: { block: TranscriptBlock; message: readonly Transc
 type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & {
   named: ReactNode;
   /** What the button of a large image is called; its `alt` without one. */
-  openLabel?: string;
+  openLabel?: string | undefined;
 };
 
 /** One file of a gallery: `src` is `undefined` while it is found, `null` when there is none. */
@@ -794,14 +795,6 @@ function UserFileView({ block, src }: { block: UserFileBlock; src: string | unde
 
 type MediaTranscriptBlock = Extract<TranscriptBlock, { kind: 'media' }>;
 
-/** What a reply's picture or video is called without a description: by its kind, and whether a model generated it. */
-function replyFileLabel(file: ChatFile, isImage: boolean) {
-  if (modelGenerated(file)) {
-    return isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video';
-  }
-  return isImage ? '@theorem.transcript.image' : '@theorem.transcript.video';
-}
-
 /**
  * The reply's pictures and videos as a gallery, each named by its description, or by its kind
  * without one. A saved one goes by its file name until it shows.
@@ -809,16 +802,12 @@ function replyFileLabel(file: ChatFile, isImage: boolean) {
 function useReplyGallery(files: readonly ChatFile[]) {
   const t = useLabels();
   return useFileGallery(files, (file, reference) => {
-    const isImage = file.mimeType.startsWith('image/');
-    const kindName = t(replyFileLabel(file, isImage));
-    const description = file.description?.trim();
+    const { name, kind, openLabel } = replyFileName(t, file);
     return {
-      type: isImage ? 'image' : 'video',
-      alt: description || kindName,
-      ...(isImage && !description && modelGenerated(file)
-        ? { openLabel: t('@theorem.transcript.open_generated_image') }
-        : {}),
-      named: reference ? <MediaFileToken reference={reference} /> : <Token label={kindName} />,
+      type: file.mimeType.startsWith('image/') ? 'image' : 'video',
+      alt: name,
+      openLabel,
+      named: reference ? <MediaFileToken reference={reference} /> : <Token label={kind} />,
     };
   });
 }
@@ -1073,7 +1062,7 @@ function StreamedMarkdown({
   const plugins = useMarkdownPlugins();
   const draw = useContext(AppSlots).markdown;
   const markdown = { isStreaming: streaming, density, components, plugins, children: text };
-  return draw ? draw(markdown) : <Markdown {...markdown} />;
+  return draw ? draw(markdown) : <Markdown {...MARKDOWN_READING} {...markdown} />;
 }
 
 function BodyBlock({ block, streaming }: { block: TranscriptBlock; streaming: boolean }) {
@@ -1126,7 +1115,7 @@ function toolDetail(t: LabelText, { tool, steps }: ToolCallRow): ReactNode {
         {tool.name}
       </Text>
       {input}
-      {steps ? <ToolSteps steps={steps} /> : null}
+      {steps?.length ? <ToolSteps steps={steps} /> : null}
       {toolResult(t, tool)}
     </VStack>
   );
@@ -1752,7 +1741,7 @@ function useNotSentActions(
   onEdit: ((id: string) => void) | undefined,
 ) {
   return useMemo(
-    () => ({ ...(onRetry ? { retry: onRetry } : {}), edit: (id: string) => onEdit?.(id) }),
+    () => ({ ...(onRetry ? { retry: onRetry } : {}), ...(onEdit ? { edit: onEdit } : {}) }),
     [onRetry, onEdit],
   );
 }

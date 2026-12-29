@@ -21,6 +21,7 @@ struct EmbeddingDocumentsCard: View {
 
   var body: some View {
     let label = words(.embeddingDocuments)
+    let standing = form.standing
     RequestCard(title: label) {
       RequestFormPicker(
         Binding {
@@ -43,7 +44,7 @@ struct EmbeddingDocumentsCard: View {
           isInvalid: form.isInvalid)
       }
       RunBar(
-        note: form.note, isReady: form.isReady, isRunning: isRunning,
+        note: standing.note, isReady: standing.isReady, isRunning: isRunning,
         runLabel: words(.embeddingIndex), runningLabel: words(.embeddingIndexing),
         stopLabel: words(.embeddingStop), hasShortcuts: focused != .query, onRun: onRun,
         onStop: onStop)
@@ -62,8 +63,10 @@ struct EmbeddingDocumentsCard: View {
         ) { files in Task { await form.add(files) } }
       }
     }
-    ForEach(groups) { group in
-      TextGroup(group: group) { form.remove(Set(group.documents.map(\.id))) }
+    ForEach(form.groups, id: \.source) { group in
+      TextGroup(group: group, added: form.added) {
+        form.remove(Set(group.documents.map { form.added[$0.index].id }))
+      }
     }
     AddedFiles(form: form)
   }
@@ -124,26 +127,10 @@ struct EmbeddingDocumentsCard: View {
     }
   }
 
-  /// The types that the profile takes, and text files when it takes text.
   private var accept: [String] {
-    (form.rules.attachments?.accept ?? [])
-      + (form.rules.text ? ["text/*", ".md", ".csv", ".json"] : [])
-  }
-
-  /// The added documents that are words, by where they came from. The typed text is on screen.
-  private var groups: [TextGroup.Group] {
-    var groups: [TextGroup.Group] = []
-    for document in form.added where document.media == nil {
-      let source =
-        document.from.map { words(.embeddingFromFile, ["name": .string($0)]) }
-        ?? words(.embeddingFromJson)
-      if let at = groups.firstIndex(where: { $0.id == source }) {
-        groups[at].documents.append(document)
-      } else {
-        groups.append(.init(id: source, documents: [document]))
-      }
+    shared([]) {
+      try Client.documentFileTypes(form.rules.text, attachments: form.rules.attachments?.accept)
     }
-    return groups
   }
 }
 
@@ -170,40 +157,28 @@ extension SplitChoice {
 
 /// The first few pieces of one source, with how many it made.
 private struct TextGroup: View {
-  struct Group: Identifiable {
-    let id: String
-    var documents: [HeldDocument]
-  }
-
-  private static let mostPieces = 3
-  let group: Group
+  let group: Client.DocumentGroup
+  let added: [HeldDocument]
   let onRemove: () -> Void
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
     VStack(alignment: .leading, spacing: theme.space(1)) {
       HStack(spacing: theme.space(1)) {
-        quiet(
-          words(
-            .embeddingGroup,
-            ["source": .string(group.id), "count": .int(group.documents.count)])
-        )
+        quiet(group.label)
         .frame(maxWidth: .infinity, alignment: .leading)
-        IconButton(.remove, label: words(.embeddingRemove, ["name": .string(group.id)]), size: 14) {
+        IconButton(.remove, label: words(.embeddingRemove, ["name": .string(group.source)]), size: 14) {
           onRemove()
         }
       }
-      ForEach(group.documents.prefix(Self.mostPieces)) { document in
-        Text(verbatim: document.text)
+      ForEach(group.shown, id: \.index) { document in
+        Text(verbatim: added.indices.contains(document.index) ? added[document.index].text : "")
           .typeStyle(theme.type.body)
           .foregroundStyle(theme.colors.text)
           .lineLimit(2)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
-      if group.documents.count > Self.mostPieces {
-        quiet(
-          words(.embeddingMore, ["count": .int(group.documents.count - Self.mostPieces)]))
-      }
+      if let more = group.more { quiet(more) }
     }
   }
 
@@ -271,9 +246,7 @@ struct EmbeddingQueryCard: View {
 
   var body: some View {
     let label = words(.embeddingQuery)
-    let standing = shared(Client.RequestStanding(isReady: false)) {
-      try Client.searchStanding(index, issue: form.issue)
-    }
+    let standing = form.standing(against: index)
     RequestCard(title: label) {
       RequestFormPicker(
         Binding {
@@ -301,7 +274,9 @@ struct EmbeddingQueryCard: View {
         isRunning: isRunning, runLabel: words(.embeddingSearch),
         runningLabel: words(.embeddingSearching), stopLabel: words(.embeddingStop),
         hasShortcuts: focused == .query,
-        onRun: { if let input = form.attempt(), index == .fresh { onRun(input) } },
+        onRun: {
+          if let input = form.attempt(), form.standing(against: index).isReady { onRun(input) }
+        },
         onStop: onStop)
     }
     .focusedValue(\.embeddingCard, .query)

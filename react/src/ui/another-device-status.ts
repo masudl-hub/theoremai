@@ -51,3 +51,27 @@ export function anotherDeviceStatusWords(
       return { line: t('@theorem.capture.failed') };
   }
 }
+
+/** What a button of the dialog does. */
+export type CapturePress = 'cancel' | 'decline' | 'connect' | 'end' | 'done' | 'close' | 'new_code';
+
+export type CaptureButton = { does: CapturePress; label: string; isMain: boolean };
+
+const CAPTURE_BUTTONS: Record<AnotherDeviceCaptureView['phase'], readonly CapturePress[]> = {
+  starting: ['cancel'],
+  showing: ['cancel'],
+  asking: ['decline', 'connect'],
+  connected: ['end', 'done'],
+  ended: ['close', 'new_code'],
+  failed: ['close', 'new_code'],
+  refused: ['close'],
+};
+
+/** The dialog's buttons for where the session stands, in order. The second of two is the main one. */
+export function captureButtons(t: LabelText, view: AnotherDeviceCaptureView): CaptureButton[] {
+  return CAPTURE_BUTTONS[view.phase].map((does, index) => ({
+    does,
+    label: t(`@theorem.capture.${does}`),
+    isMain: index > 0,
+  }));
+}

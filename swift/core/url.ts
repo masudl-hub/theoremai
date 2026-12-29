@@ -1,6 +1,7 @@
 /** @module `URL` and `URLSearchParams`, as the URL standard has them. */
 
 import { encodeUtf8 } from './bytes.ts';
+import { Pairs } from './pairs.ts';
 import { hostOf, percentDecode, percentEncode } from './url-host.ts';
 
 /** The ports a scheme needs no word of; these schemes are the special ones. */
@@ -404,11 +405,12 @@ function pairsOf(init: unknown): [string, string][] {
   });
 }
 
-export class URLSearchParams {
+export class URLSearchParams extends Pairs {
   #pairs: [name: string, value: string][];
   #changed: (query: string) => void = () => {};
 
   constructor(init: unknown = '') {
+    super();
     this.#pairs = pairsOf(init);
   }
 
@@ -479,18 +481,6 @@ export class URLSearchParams {
 
   *entries(): Generator<[string, string], void, void> {
     for (let at = 0; at < this.#pairs.length; at++) yield [...this.#pairs[at]];
-  }
-
-  *keys(): Generator<string, void, void> {
-    for (const [name] of this.entries()) yield name;
-  }
-
-  *values(): Generator<string, void, void> {
-    for (const [, value] of this.entries()) yield value;
-  }
-
-  [Symbol.iterator](): Generator<[string, string], void, void> {
-    return this.entries();
   }
 
   toString(): string {

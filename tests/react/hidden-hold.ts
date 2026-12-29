@@ -5,7 +5,7 @@ import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { CHAT_MEDIA_LIMITS } from '../fixtures/models.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
-import { installChatDom, loadReact } from '../fixtures/react-page.ts';
+import { installChatDom, loadReact, mountPage } from '../fixtures/react-page.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -63,9 +63,7 @@ function Page() {
   return h(TheoremChatComposer, { chat, iface, layout: 'row', hiddenHold });
 }
 
-const host = document.body.appendChild(document.createElement('div'));
-const root = createRoot(host);
-await act(() => root.render(h(Page)));
+const { host, root } = await mountPage({ React, createRoot }, Page);
 const status = () => host.querySelector('.theorem-composer-status')?.textContent ?? null;
 
 const held = status();

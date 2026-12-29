@@ -3,6 +3,7 @@
 import { Blob } from './blob.ts';
 import { type Bytes, decodeUtf8, encodeUtf8, viewOf } from './bytes.ts';
 import { joined } from './joined.ts';
+import { Pairs } from './pairs.ts';
 import { ReadableStream } from './streams.ts';
 import { URLSearchParams } from './url.ts';
 
@@ -32,10 +33,11 @@ function pairOf(pair: Iterable<unknown>): [unknown, unknown] {
   return [name, value];
 }
 
-export class Headers {
+export class Headers extends Pairs {
   #pairs: [name: string, value: string][] = [];
 
   constructor(init?: HeadersInit) {
+    super();
     if (init === undefined) return;
     if (init === null || typeof init !== 'object') {
       throw new TypeError('Headers are made from a list or an object');
@@ -87,20 +89,8 @@ export class Headers {
     }
   }
 
-  *keys(): Generator<string, void, void> {
-    for (const [name] of this.entries()) yield name;
-  }
-
-  *values(): Generator<string, void, void> {
-    for (const [, value] of this.entries()) yield value;
-  }
-
   forEach(run: (value: string, name: string, headers: Headers) => void, self?: unknown): void {
     for (const [name, value] of this.entries()) run.call(self, value, name, this);
-  }
-
-  [Symbol.iterator](): Generator<[string, string], void, void> {
-    return this.entries();
   }
 
   get [Symbol.toStringTag](): string {

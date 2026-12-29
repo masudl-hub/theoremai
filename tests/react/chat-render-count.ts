@@ -5,7 +5,7 @@ import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { browserOf } from '../fixtures/browser.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
-import { installChatDom, loadReact } from '../fixtures/react-page.ts';
+import { installChatDom, loadReact, mountPage } from '../fixtures/react-page.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -114,9 +114,7 @@ function Page() {
   );
 }
 
-const host = document.body.appendChild(document.createElement('div'));
-const root = createRoot(host);
-await act(() => root.render(h(Page)));
+const { host, root } = await mountPage({ React, createRoot }, Page);
 
 const rest = () => act(() => new Promise((done) => setTimeout(done, 40)));
 async function until(ready: () => boolean) {

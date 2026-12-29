@@ -66,6 +66,17 @@ export async function loadReact() {
   return { React: react, createRoot, source };
 }
 
+/** `Page` drawn at the end of the document, with the two parts of React that `loadReact` gives. */
+export async function mountPage(
+  { React, createRoot }: Pick<Awaited<ReturnType<typeof loadReact>>, 'React' | 'createRoot'>,
+  Page: () => unknown,
+) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await React.act(() => root.render(React.createElement(Page)));
+  return { host, root };
+}
+
 /** Runs a page script in its own Deno and returns what it printed, parsed as JSON. */
 export async function runPage(
   script: URL,

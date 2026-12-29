@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { boundaryReader, detectEvent } from '../guardrails/detect-at.ts';
 import { throwIfAborted } from '../guardrails/error.ts';
+import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import { guardrailTurnEvent } from '../guardrails/events.ts';
 import { resolveGuardrailPolicy } from '../guardrails/policy.ts';
 import { requestRefused, sanitizeHistory } from '../guardrails/sanitize.ts';
@@ -311,6 +312,28 @@ export type StageMutateSubject = 'input' | 'output' | 'details';
 export type StageHandler = (
   ctx: StageContext,
 ) => StageResult | undefined | Promise<StageResult | undefined>;
+
+/**
+ * Where a joined handler keeps its parts.
+ *
+ * why: `Symbol.for`, so a handler joined by one copy of this module is read by another.
+ */
+const PARTS: unique symbol = Symbol.for('@theoremjs/agents:stageHandlerParts');
+
+function handlerParts(handler: StageHandler): readonly StageHandler[] {
+  return (handler as StageHandler & { [PARTS]?: readonly StageHandler[] })[PARTS] ?? [handler];
+}
+
+/**
+ * One handler that asks `first`, then `second`, at each stage. A turn applies each result on its
+ * own, so what both inject lands, `first`'s before `second`'s, and a mistake in one does not undo
+ * the other. When `first` stops the turn (`abort`, `end`), `second` is not asked at that stage.
+ * Called as a plain function, it gives the first result that asks for something.
+ */
+export function stageHandlersInOrder(first: StageHandler, second: StageHandler): StageHandler {
+  const joined: StageHandler = async (ctx) => (await first(ctx)) ?? (await second(ctx));
+  return Object.assign(joined, { [PARTS]: [...handlerParts(first), ...handlerParts(second)] });
+}
 
 export type { StageApplyWarning, StageApplyWarningCode };
 
@@ -1245,7 +1268,8 @@ function mergeApplied(parts: readonly StageApplyOutput[]): RunStageOutput {
  * junk is that handler's warning and cannot erase another's affordance. Each
  * handler gets its own shallow context; abort wins over any handler error. A
  * handler that throws adds nothing; at `pre_tool` it ends the run, since the
- * call cannot go on unapproved.
+ * call cannot go on unapproved. The parts of a joined handler are asked in turn,
+ * until one stops the turn.
  */
 async function applyHandlers(
   handlers: readonly StageHandler[],
@@ -1256,17 +1280,21 @@ async function applyHandlers(
   const parts: StageApplyOutput[] = [];
   const crashes: unknown[] = [];
   for (const handler of handlers) {
-    let raw: unknown;
-    try {
-      raw = await handler({ ...ctx });
-    } catch (err) {
+    for (const part of handlerParts(handler)) {
+      let raw: unknown;
+      try {
+        raw = await part({ ...ctx });
+      } catch (err) {
+        throwIfAborted(signal);
+        crashes.push(err);
+        if (apply.stage === 'pre_tool') return { parts, crashes };
+        continue;
+      }
       throwIfAborted(signal);
-      crashes.push(err);
-      if (apply.stage === 'pre_tool') break;
-      continue;
+      const applied = applyStageResult({ ...apply, result: raw });
+      parts.push(applied);
+      if (applied.abort !== undefined || applied.end) break;
     }
-    throwIfAborted(signal);
-    parts.push(applyStageResult({ ...apply, result: raw }));
   }
   return { parts, crashes };
 }
@@ -1371,7 +1399,8 @@ function sanitizeParts(parts: readonly UserPart[], detect: Parameters<typeof bou
 
 /**
  * `units` as the profile's guardrails let them into the conversation. What they find is reported
- * once; a block refuses the turn, or with `onBlock: 'drop'` lets none of them in.
+ * once, with the id of the first one blocked; a block refuses the turn, or with `onBlock: 'drop'`
+ * lets none of them in.
  */
 export function* sanitizeInjects(
   units: readonly InjectUnit[],
@@ -1381,14 +1410,21 @@ export function* sanitizeInjects(
 ): Generator<TurnEvent, InjectUnit[]> {
   const reader = boundaryReader('injected', resolveGuardrailPolicy(guardrails).detect);
   const detect = resolveGuardrailPolicy(guardrails).detect;
-  const sanitized = units.map((unit) => ({
-    ...unit,
-    messages: sanitizeHistory(unit.messages, reader),
-    ...(unit.userParts === undefined ? {} : { userParts: sanitizeParts(unit.userParts, detect) }),
-  }));
+  let blocked: InjectUnit | undefined;
+  const sanitized = units.map((unit) => {
+    const messages = sanitizeHistory(unit.messages, reader);
+    if (reader.found().action === 'block') blocked ??= unit;
+    return {
+      ...unit,
+      messages,
+      ...(unit.userParts === undefined ? {} : { userParts: sanitizeParts(unit.userParts, detect) }),
+    };
+  });
   const found = reader.found();
-  const event = detectEvent('injected', found);
-  if (event) {
+  const detected = detectEvent('injected', found);
+  if (detected) {
+    const event: GuardrailEvent =
+      blocked?.id === undefined ? detected : { ...detected, injectId: blocked.id };
     span?.event('theorem.guardrail', guardrailAttributes(event));
     yield guardrailTurnEvent(event);
   }

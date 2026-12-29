@@ -1,7 +1,8 @@
 import { assertEquals } from '@std/assert';
-import type { ProfileDefinition, StageContext, TurnEvent, TurnModel } from '../../mod.ts';
+import type { ProfileDefinition, StageHandler, TurnEvent, TurnModel } from '../../mod.ts';
 import { memoryCredentialSource } from '../../src/kernel/auth/credential-source.ts';
 import type { ToolCredential } from '../../src/kernel/auth/types.ts';
+import { runStage } from '../../src/kernel/stages.ts';
 import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { credentialsInOrder, stagesInOrder } from '../../web/src/server/turn-wiring.ts';
@@ -46,7 +47,20 @@ async function turnOn(handler: (request: Request) => Promise<Response>): Promise
   return events;
 }
 
-const STAGE: StageContext = { stage: 'pre_turn', step: 1, history: [] };
+/** What a turn applies of `handler` at its first stage. */
+async function applied(handler: StageHandler | undefined) {
+  const run = runStage({
+    stage: 'pre_turn',
+    step: 1,
+    history: [],
+    handlers: handler ? [handler] : [],
+    guardrails: undefined,
+    injectAllowed: true,
+  });
+  let next = await run.next();
+  while (!next.done) next = await run.next();
+  return next.value;
+}
 
 Deno.test("a handler runs the application's own turn, given the application's context", async () => {
   const systems: (string | undefined)[] = [];
@@ -87,25 +101,33 @@ Deno.test('a handler keeps its own profile whatever prepare returns', async () =
   );
 });
 
-Deno.test("the application's stage handler goes first, and the handler's runs when it asks for nothing", async () => {
+Deno.test("the application's stage handler goes first, and the handler's is asked too", async () => {
   const ran: string[] = [];
-  const own = () => {
+  const own: StageHandler = () => {
     ran.push('own');
-    return { abort: true };
+    return { injects: [{ id: 'steer-1', messages: [{ role: 'user', content: 'go north' }] }] };
   };
-  const quiet = stagesInOrder(() => {
-    ran.push('app');
-    return undefined;
-  }, own);
-  assertEquals(await quiet?.(STAGE), { abort: true });
+  const both = await applied(
+    stagesInOrder(() => {
+      ran.push('app');
+      return { inject: [{ role: 'user', content: 'It is noon.' }] };
+    }, own),
+  );
   assertEquals(ran, ['app', 'own']);
+  assertEquals(
+    both.inject.flatMap(({ messages }) => messages.map(({ content }) => content)),
+    ['It is noon.', 'go north'],
+  );
   ran.length = 0;
-  const acting = stagesInOrder(() => {
-    ran.push('app');
-    return { inject: [] };
-  }, own);
-  assertEquals(await acting?.(STAGE), { inject: [] });
-  assertEquals(ran, ['app']);
+  const stopped = await applied(
+    stagesInOrder(() => {
+      ran.push('app');
+      return { abort: true };
+    }, own),
+  );
+  assertEquals(ran, ['app'], 'a message is not taken into a turn the application stops');
+  assertEquals(stopped.inject, []);
+  assertEquals(stopped.abort, true);
 });
 
 Deno.test('credentials are read from the application first, saved where the slot lives, and forgotten in both', async () => {

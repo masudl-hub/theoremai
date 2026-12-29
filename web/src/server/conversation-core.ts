@@ -49,6 +49,7 @@ import {
   type TranscriptBlock,
   withClientRenderables,
 } from '@theoremjs/agents/interface';
+import type { StageInject } from '@theoremjs/agents/kernel';
 import type {
   ConversationView,
   StatedTurn,
@@ -501,8 +502,10 @@ type HeldRun<Item extends InboxItem> = {
         /** Set with a decider: the session's late results, as the model reads them. */
         late?: LateResultsSource;
         stage: StageHandler;
-        /** Notes that a guardrail refused what the last stage injected. */
-        refused: () => void;
+        /** The messages the reply opened with, for a refusal that answers them. */
+        opened: () => StageInject[];
+        /** Notes that a guardrail refused the inject with this id. */
+        refused: (id: string) => void;
         /** Marks the messages the reply is done with told: those that landed, and one refused. */
         settle: (landed: readonly string[]) => Promise<void>;
         /** Whether a message is told as the turn ends, or once its reply is saved. */
@@ -702,6 +705,7 @@ function ownHolding<Item extends InboxItem>(
           from: 'own',
           ...(decider ? { late: reads.late } : {}),
           stage: reads.stage,
+          opened: reads.opened,
           refused: reads.refused,
           settle: (landed) => own.settle(run, reads.done(landed)),
           settles: own.settles,
@@ -968,8 +972,10 @@ async function isPaused(
 /** Tells the reply's own inbox when `line` is a guardrail refusing what a stage injected. */
 function noteRefusal<Item extends InboxItem>(held: HeldRun<Item>, line: ReplyLine): void {
   if (held.reads.from !== 'own' || line.type !== 'guardrail') return;
-  const { action, boundary } = line.guardrail;
-  if (action === 'block' && boundary === 'injected') held.reads.refused();
+  const { action, boundary, injectId } = line.guardrail;
+  if (action === 'block' && boundary === 'injected' && injectId !== undefined) {
+    held.reads.refused(injectId);
+  }
 }
 
 /** One model run of a chat's reply, its gates recorded in the session as they pause. */
@@ -1027,6 +1033,12 @@ async function* chatTurn<Item extends InboxItem>(
     );
     if (isRefusal(prepared)) {
       read.refused(prepared.refuse);
+      const answered = held.reads.from === 'own' ? held.reads.opened() : [];
+      if (answered.length > 0) {
+        landed.push(...answered.map(({ id }) => id));
+        // why: The line answers these messages, so they are read here: a message left waiting wakes the page for the same line again.
+        yield { type: 'stage', stage: 'pre_turn', injected: answered };
+      }
       yield { type: 'text', text: prepared.refuse.text };
       yield { type: 'done', stop: { kind: 'completed' } };
       return;

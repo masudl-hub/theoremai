@@ -227,6 +227,10 @@ If both `InvokeToolRequest.onStage` and an ambient turn/session handler exist,
 **both** run at tool stages: tool-local ambient first is N/A; order is
 **tool `preTool` → request `onStage` → turn/session `onStage`**.
 
+To give a turn two handlers, join them: `stageHandlersInOrder(first, second)` from
+`@theoremjs/agents/kernel`. Each result is applied on its own, so what both inject lands, in order.
+When the first returns `abort` or `end`, the second is not asked at that stage.
+
 A handler that throws applies nothing, and the turn or session yields one `hook_failed`
 event. At `pre_tool` it also fails the call (`failure.code: 'hook_failed'`), and no
 later handler runs: the call cannot go on unapproved. At any other stage the turn

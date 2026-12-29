@@ -1783,11 +1783,12 @@ hits without a second copy of the secret:
 
 ```ts
 { type: 'guardrail', guardrail: {
-  stage, trust, action, hits, provenance?, errorInternal?
+  stage, boundary?, trust, action, hits, provenance?, injectId?, errorInternal?
 } }
 ```
 
-`errorInternal` is a block's builder-only reason; `forClient` strips it for a visitor. `hits`
+`injectId` is the id of the inject that a block at the `injected` boundary stopped. It is absent when the
+inject has no id. `errorInternal` is a block's builder-only reason; `forClient` strips it for a visitor. `hits`
 carry rule identity and severity, plus offsets (`span`) when the detector located
 the match; a hit of a host's own detector carries its `label`, which reaches
 the host stream and the trace; whole-payload rules (tool boundary, taint, arguments, network, canary)

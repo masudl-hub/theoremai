@@ -733,6 +733,14 @@ class Chat implements ChatController {
   /** When the next read that the host causes may begin. */
   #hostReadFrom = 0;
   #hostReadTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What the run's reply opened with, by the ids the host gave. */
+  #openedWith: readonly string[] = [];
+  /** What the last wake opened with: one that opens with the same again got nowhere. */
+  #wokeFor: readonly string[] = [];
+  /** The saved messages the run's reply opened with, taken from the pending list. */
+  #openedSaved: readonly ComposerPendingMessage[] = [];
+  /** The ids the run's `stage` lines named: what its reply read. */
+  #read = new Set<string>();
   /** The ids a reply names the run's message by, once the host said it saved the message itself. */
   #savedAs: readonly string[] | null = null;
   /** How many blocks, at the end of the transcript, are the message the run posted. */
@@ -2123,7 +2131,7 @@ class Chat implements ChatController {
       (line) => {
         this.#took(line);
         if (line.type === 'conversation' && line.opened) this.#opened(line.opened, onLine);
-        onLine(line);
+        onLine(this.#undrawn(line));
       };
     return {
       ...base,
@@ -2170,6 +2178,7 @@ class Chat implements ChatController {
   /** One line of a run's stream, before the run folds it. */
   #took(line: ChatLine): void {
     if (line.type === 'stage' && line.injected?.length) {
+      for (const { id } of line.injected) this.#read.add(id);
       this.#set({ pendingMessages: removeLandedSteers(this.#state.pendingMessages, line) });
     }
     const reached = deliveryOf(line);
@@ -2197,8 +2206,10 @@ class Chat implements ChatController {
    */
   #opened(ids: readonly string[], onLine: ChatLineSink): void {
     const { iface } = this.#options;
+    this.#openedWith = ids;
     const { landed, remaining } = takeSavedComposerPending(this.#state.pendingMessages, ids);
     if (!iface || landed.length === 0) return;
+    this.#openedSaved = landed;
     this.#set({ pendingMessages: remaining });
     const read: ClientTurnEvent = {
       type: 'stage',
@@ -2221,6 +2232,15 @@ class Chat implements ChatController {
         ...this.#state.blocks.slice(at),
       ],
     });
+  }
+
+  /** The line without the injects `#opened` drew: a message is drawn once, though two lines name it. */
+  #undrawn(line: ChatLine): ChatLine {
+    if (line.type !== 'stage' || !line.injected || this.#openedSaved.length === 0) return line;
+    const drawn = new Set(this.#openedSaved.flatMap(({ saved }) => saved?.landsAs ?? []));
+    const { injected, ...stage } = line;
+    const left = injected.filter(({ id }) => !drawn.has(id));
+    return left.length > 0 ? { ...stage, injected: left } : stage;
   }
 
   #streamFrame(partial: TranscriptBlock[], thinking: boolean): void {
@@ -2257,6 +2277,10 @@ class Chat implements ChatController {
     this.#stopped = false;
     this.#drainArmed = false;
     this.#savedAs = null;
+    this.#openedWith = [];
+    this.#openedSaved = [];
+    this.#read = new Set();
+    if (!options.wake) this.#wokeFor = [];
     this.#ownPosted = 0;
     this.#streamed = false;
     this.#lost = null;
@@ -2383,6 +2407,10 @@ class Chat implements ChatController {
     this.#draw(view, outcome.session, outcome.events);
     // why: The page does not repeat a run that failed or was stopped, or a wake the host ran nothing for (another reply holds the conversation). The next read can wake.
     if (failure || (wake && !this.#streamed)) this.#wakeDue = false;
+    const unread = this.#keepUnread(view);
+    // why: A wake that did not read what it opened with would open with it again, and so on without end.
+    if (wake && (unread || this.#wokeForSame())) this.#wakeDue = false;
+    if (wake) this.#wokeFor = this.#openedWith;
     const since = blocksAfter(this.#hosted, start.lastHosted);
     const waits = view.paused !== undefined;
     // why: The host finished the reply whose connection dropped, and the read just drew all of it.
@@ -2399,6 +2427,31 @@ class Chat implements ChatController {
       this.#showRunFailure(failure, start);
     }
     return { waits, failed: failure !== undefined };
+  }
+
+  /**
+   * Puts back what the reply opened with and did not read: the host says items still wait, no
+   * `stage` line named the message, and no block of the conversation has its id. Returns whether
+   * there was any.
+   */
+  #keepUnread(view: ConversationView): boolean {
+    if (view.wake !== true) return false;
+    const read = new Set([...this.#read, ...view.transcript.map((block) => block.id)]);
+    const unread = this.#openedSaved.filter(
+      ({ saved }) => !saved?.landsAs.some((id) => read.has(id)),
+    );
+    if (unread.length === 0) return false;
+    this.#set({
+      pendingMessages: orderComposerPendingMessages([...this.#state.pendingMessages, ...unread]),
+    });
+    return true;
+  }
+
+  /** Whether this wake opened with exactly what the wake before it did. */
+  #wokeForSame(): boolean {
+    const before = this.#wokeFor;
+    const now = this.#openedWith;
+    return now.length > 0 && now.length === before.length && now.every((id) => before.includes(id));
   }
 
   /** The host saved the message and no reply has read it: it waits with the pending messages. */

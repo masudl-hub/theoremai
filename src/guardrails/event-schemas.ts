@@ -107,6 +107,8 @@ export interface GuardrailEvent {
   action: GuardrailAction;
   hits: GuardrailHit[];
   provenance?: Provenance;
+  /** The id of the inject that a block at the `injected` boundary stopped, when it has one. */
+  injectId?: string;
   /** The block verdict's `errorInternal`: builder-only, stripped by `forClient`. */
   errorInternal?: string;
   /**
@@ -122,6 +124,7 @@ const guardrailEvent = z.object({
   action: z.enum(GUARDRAIL_ACTIONS),
   hits: z.array(guardrailHit),
   provenance: provenance.optional(),
+  injectId: z.string().optional(),
   errorInternal: z.string().optional(),
   errorSummary: z.string().optional(),
 });

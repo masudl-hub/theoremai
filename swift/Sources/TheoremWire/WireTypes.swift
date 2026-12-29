@@ -2712,6 +2712,7 @@ extension Wire {
     public var action: Action
     public var hits: [Hit]
     public var provenance: Provenance?
+    public var injectId: String?
     public var errorInternal: String?
     public var errorSummary: String?
 
@@ -2722,6 +2723,7 @@ extension Wire {
       action: Action,
       hits: [Hit],
       provenance: Provenance? = nil,
+      injectId: String? = nil,
       errorInternal: String? = nil,
       errorSummary: String? = nil
     ) {
@@ -2731,6 +2733,7 @@ extension Wire {
       self.action = action
       self.hits = hits
       self.provenance = provenance
+      self.injectId = injectId
       self.errorInternal = errorInternal
       self.errorSummary = errorSummary
     }

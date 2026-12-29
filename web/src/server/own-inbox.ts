@@ -35,6 +35,7 @@ import {
   type TakeAt,
 } from '@theoremjs/agents/conversation';
 import { appendUserDraftToHistory } from '@theoremjs/agents/interface';
+import type { StageInject } from '@theoremjs/agents/kernel';
 import type { TheoremSteerRequest } from '../client/transport.ts';
 import type { HoldStop } from './conversation-core.ts';
 
@@ -250,8 +251,13 @@ export function ownPolicy(options: {
 export type OwnReads = {
   late: LateResultsSource;
   stage: StageHandler;
-  /** A guardrail refused what the last stage injected, the message it took included. */
-  refused(): void;
+  /**
+   * The messages the reply opened with, handed over at once: a refusal answers them with no stage.
+   * None when the reply answers a message of its own, which the refusal is about.
+   */
+  opened(): StageInject[];
+  /** A guardrail refused the inject with this id. */
+  refused(id: string): void;
   /**
    * The messages this reply is done with: those it took whose ids are among `landed`, and one a
    * guardrail refused. A refused one goes back to no reply, which would be refused for it again.
@@ -271,8 +277,16 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
   const waiting: { late: LateResultItem[]; stage: PersonMessage[] } = { late: [], stage: [] };
   let opening = true;
   const handed = new Set<string>();
-  let last: string | undefined;
-  let refused: string | undefined;
+  const refused = new Set<string>();
+  const hand = ({ id, messages, userParts, answers }: PersonMessage): StageInject => {
+    handed.add(id);
+    return {
+      id,
+      messages,
+      ...(userParts ? { userParts } : {}),
+      ...(answers ? { answers } : {}),
+    };
+  };
   const take = async (at: TakeAt, first: boolean): Promise<void> => {
     for (const item of first ? run.opened : await run.take(at)) {
       if (isPersonMessage(item)) waiting.stage.push(item);
@@ -301,26 +315,15 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
       if (!isTurnInjectStage(stage)) return undefined;
       await read('stage', { stage, step });
       const message = waiting.stage.shift();
-      last = message?.id;
-      if (!message) return undefined;
-      handed.add(message.id);
-      const { id, messages, userParts, answers } = message;
-      return userParts || answers
-        ? {
-            injects: [
-              {
-                id,
-                messages,
-                ...(userParts ? { userParts } : {}),
-                ...(answers ? { answers } : {}),
-              },
-            ],
-          }
-        : { inject: messages, injectId: id };
+      return message && { injects: [hand(message)] };
     },
-    refused: () => {
-      refused = last;
+    opened: () =>
+      run.opening === 'wake' || run.opening === 'follow_up'
+        ? run.opened.filter(isPersonMessage).map(hand)
+        : [],
+    refused: (id) => {
+      refused.add(id);
     },
-    done: (landed) => [...handed].filter((id) => id === refused || landed.includes(id)),
+    done: (landed) => [...handed].filter((id) => refused.has(id) || landed.includes(id)),
   };
 }

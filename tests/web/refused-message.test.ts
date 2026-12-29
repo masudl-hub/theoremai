@@ -16,6 +16,7 @@ import {
   createMemoryConversationStore,
   createMemorySessionStore,
   createTheoremConversationCore,
+  followedUp,
   type ReplyLine,
   type TheoremConversationCoreOptions,
 } from '../../web/src/server/mod.ts';
@@ -83,23 +84,31 @@ const at = (): CoreContext => ({ sessionId: 'person-1', signal: new AbortControl
 
 type Said = Parameters<ConversationCore['message']>[1];
 
-/** Sends one message: the chat's ref after it, and whether a guardrail refused it. */
+/**
+ * Sends one message: the chat's ref after it, and whether a guardrail refused it. A message it
+ * leaves waiting fails the test, unless `leaves` says so: then the chat is let go, as the handler does.
+ */
 async function send(
   core: ConversationCore,
   args: Said,
+  leaves?: 'waiting',
 ): Promise<{ ref: string; blocked: boolean }> {
   const lines: ReplyLine[] = [];
   let blocked = false;
+  let waited = false;
   try {
-    const reply = await core.message(at(), args);
+    const reply = followedUp(core, at(), await core.message(at(), args), () => {
+      waited = true;
+      return 'let_go';
+    });
     let next = await reply.next();
     for (; !next.done; next = await reply.next()) lines.push(next.value);
-    // A message left waiting would run a follow-up, or fail the next one.
     assertEquals(next.value.outcome, 'released');
   } catch (err) {
     blocked = err instanceof TheoremError && equal(err.copy, { key: 'detect.blocked' });
     if (!blocked) throw err;
   }
+  assertEquals(waited, leaves === 'waiting', 'what the reply left waiting');
   const ref = lines.findLast((line) => line.type === 'conversation')?.ref ?? '';
   return { ref, blocked };
 }
@@ -268,5 +277,50 @@ Deno.test('a steer a guardrail blocked does not come back in the next message', 
   assertEquals(
     seen.flat().some((line) => line.includes(INJECTION)),
     false,
+  );
+});
+
+Deno.test("an app's inject a guardrail blocked leaves the steer beside it for the next reply", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const seen: string[][] = [];
+  const model: TurnModel = {
+    complete: (req) =>
+      (async function* () {
+        seen.push(said(req.history));
+        started.resolve();
+        await release.promise;
+        yield { type: 'text' as const, text: 'Done.' };
+        yield { type: 'done' as const, stop: { kind: 'completed' } };
+      })(),
+  };
+  let notes = 0;
+  const { core } = harness(
+    'refused-note',
+    { injection: { at: { injected: 'block' } } },
+    {
+      provider: () => fixtureHostOptions(model),
+      onStage: ({ stage }) => {
+        if (stage !== 'before_end' || notes > 0) return undefined;
+        notes += 1;
+        return { inject: [{ role: 'user', content: INJECTION }], injectId: 'note-1' };
+      },
+    },
+  );
+  const running = send(
+    core,
+    { input: { text: 'one' }, generation: { turnId: 'turn-1' } },
+    'waiting',
+  );
+  await started.promise;
+  await core.steer(at(), { turnId: 'turn-1', id: 'steer-1', input: { text: 'go north' } });
+  release.resolve();
+  const first = await running;
+  assertEquals(first.blocked, true);
+  assertEquals(seen.length, 1);
+  await send(core, { ref: first.ref, input: { text: 'two' } });
+  assertEquals(
+    seen.at(-1)?.filter((line) => line === 'user: go north'),
+    ['user: go north'],
   );
 });

@@ -149,12 +149,16 @@ function ended(id: string): OwnItem {
 }
 
 /** The reads of a reply that opened with `opened`; each later take gives the next of `takes`. */
-function readsOf(opened: readonly OwnItem[], takes: OwnItem[][] = []) {
+function readsOf(
+  opened: readonly OwnItem[],
+  takes: OwnItem[][] = [],
+  opening: ReplyRun<OwnItem>['opening'] = 'wake',
+) {
   let asked = 0;
   const run: ReplyRun<OwnItem> = {
     hold: 'hold-1',
     reply: 'reply-1',
-    opening: 'wake',
+    opening,
     opened,
     resumed: [],
     signal: new AbortController().signal,
@@ -172,8 +176,11 @@ function readsOf(opened: readonly OwnItem[], takes: OwnItem[][] = []) {
       ),
     message: async (stage: 'pre_turn' | 'post_tool', step: number) => {
       const asks = await reads.stage({ stage, step, history: [] });
-      return asks && 'injectId' in asks ? asks.injectId : undefined;
+      return asks?.injects?.[0]?.id;
     },
+    opened: () => reads.opened().map(({ id }) => id),
+    refused: reads.refused,
+    done: reads.done,
   };
 }
 
@@ -191,4 +198,24 @@ Deno.test('a late result taken beside the first of two calls is read once the st
   assertEquals(await reads.message('post_tool', 1), 'steer-1');
   assertEquals(await reads.message('post_tool', 1), 'steer-2');
   assertEquals(await reads.late('post_tool', 1), ['op-1']);
+});
+
+Deno.test('a reply is done with the message a guardrail refused, and not with another it took', async () => {
+  const reads = readsOf([], [[said('steer-1')], [said('steer-2')]]);
+  assertEquals(await reads.message('post_tool', 1), 'steer-1');
+  assertEquals(await reads.message('post_tool', 1), 'steer-2');
+  assertEquals(reads.done([]), []);
+  reads.refused("the application's own");
+  assertEquals(reads.done([]), [], "an application's inject refuses no message");
+  reads.refused('steer-1');
+  assertEquals(reads.done([]), ['steer-1']);
+  assertEquals(reads.done(['steer-2']), ['steer-1', 'steer-2']);
+});
+
+Deno.test('a refused wake is done with the message it opened with, and a refused message with none', () => {
+  const wake = readsOf([said('steer-1'), ended('op-1')]);
+  assertEquals(wake.opened(), ['steer-1']);
+  assertEquals(wake.done(['steer-1']), ['steer-1']);
+  assertEquals(readsOf([said('steer-1')], [], 'follow_up').opened(), ['steer-1']);
+  assertEquals(readsOf([said('steer-1')], [], 'message').opened(), []);
 });

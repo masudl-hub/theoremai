@@ -76,7 +76,13 @@ function browserFor(handler: (request: Request) => Promise<Response>): TheoremTr
  * writes its first reply (`answering`), and as that reply closes (`closing`), after its last read
  * of the inbox. The steer's answer reaches the page once `steerLands` is free.
  */
-async function lateChat(options: Pick<TheoremHandlerOptions, 'lateResultsDecider'> = {}) {
+async function lateChat(
+  options: Pick<TheoremHandlerOptions, 'lateResultsDecider' | 'onStage'> & {
+    /** The line the app refuses a reply with, once there is one. */
+    refusal?: () => string | undefined;
+  } = {},
+) {
+  const { refusal, ...wired } = options;
   const requests: ModelRequest[] = [];
   const answering = { reached: gate(), goOn: gate() };
   const closing = { reached: gate(), goOn: gate() };
@@ -113,16 +119,20 @@ async function lateChat(options: Pick<TheoremHandlerOptions, 'lateResultsDecider
       provider: () => fixtureHostOptions(model),
       conversationStore: store,
       notifier: createMemoryNotifier(),
-      prepare: (turn) => ({
-        ...turn,
-        onStage: async ({ stage }) => {
-          if (stage !== 'post_turn') return undefined;
-          closing.reached.free();
-          await closing.goOn.open;
-          return undefined;
-        },
-      }),
-      ...options,
+      prepare: (turn) => {
+        const text = refusal?.();
+        if (text !== undefined) return { refuse: { text } };
+        return {
+          ...turn,
+          onStage: async ({ stage }) => {
+            if (stage !== 'post_turn') return undefined;
+            closing.reached.free();
+            await closing.goOn.open;
+            return undefined;
+          },
+        };
+      },
+      ...wired,
     }),
   );
   const transport: TheoremTransport = {
@@ -137,15 +147,20 @@ async function lateChat(options: Pick<TheoremHandlerOptions, 'lateResultsDecider
   const iface = await transport.describe();
   assert(iface.type === 'text');
   let ref: string | undefined;
-  const chat = createChatController({
-    iface: { ...iface, allowSteering: true },
-    transport,
-    onConversationChange: (next) => {
-      ref = next;
-    },
-  });
+  const page = (conversation?: string) =>
+    createChatController({
+      iface: { ...iface, allowSteering: true },
+      transport,
+      ...(conversation === undefined ? {} : { conversation }),
+      onConversationChange: (next) => {
+        ref = next;
+      },
+    });
+  const chat = page();
   return {
     chat,
+    /** Another page on the conversation, which never held the steer itself. */
+    reopened: () => page(ref),
     requests,
     refs,
     answering,
@@ -167,6 +182,10 @@ async function lateChat(options: Pick<TheoremHandlerOptions, 'lateResultsDecider
 /** Lets a wake that should not run show itself: each one is a read, a request and a save. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+/** Waits past when the page would wake after its first wake (1s), or its second (2s more). */
+const pastWakes = (wakes: 1 | 2) =>
+  new Promise((resolve) => setTimeout(resolve, wakes === 1 ? 1200 : 3400));
+
 for (const [host, options] of [
   ['with no late results decider', {}],
   ['with a late results decider', { lateResultsDecider: tellEveryResult }],
@@ -184,7 +203,7 @@ for (const [host, options] of [
     await Promise.all([sent, steered]);
     await waitFor('the wake', () => late.requests.length > 1);
     await waitFor('the chat at rest', () => late.chat.getState().phase === 'idle');
-    await settled();
+    await pastWakes(1);
     assertEquals(late.asked('go north'), [2], 'the wake asks the model for the steer');
     assertEquals(late.requests.length, 2, 'a wake with nothing left to answer runs no request');
     assertEquals(late.shown('go north'), 1);
@@ -192,6 +211,140 @@ for (const [host, options] of [
     leave();
   });
 }
+
+/** Sends 'hello', and a steer that is saved after the reply's last read of the inbox. */
+async function steerLate(late: Awaited<ReturnType<typeof lateChat>>): Promise<void> {
+  late.answering.goOn.free();
+  late.steerLands.free();
+  const sent = late.chat.sendText('hello');
+  await late.closing.reached.open;
+  const steered = late.steer();
+  await late.steerSaved.open;
+  late.closing.goOn.free();
+  await Promise.all([sent, steered]);
+}
+
+Deno.test("a late steer is read by one wake beside what the app's own stage handler injects", async () => {
+  const late = await lateChat({
+    onStage: ({ stage }) =>
+      stage === 'pre_turn' ? { inject: [{ role: 'user', content: 'It is noon.' }] } : {},
+  });
+  let most = 0;
+  const leave = late.chat.subscribe(() => {
+    const { blocks, streamBlocks } = late.chat.getState();
+    const drawn = [...blocks, ...streamBlocks].filter(
+      (block) => block.kind === 'user-text' && block.text === 'go north',
+    );
+    most = Math.max(most, drawn.length);
+  });
+  await steerLate(late);
+  await waitFor('the wake', () => late.requests.length > 1);
+  await waitFor('the chat at rest', () => late.chat.getState().phase === 'idle');
+  await pastWakes(1);
+  assertEquals(late.asked('go north'), [2]);
+  assertEquals(late.requests.length, 2, 'the wake runs again for a message it read');
+  assert(late.asked('It is noon.').includes(2), "the app's inject is lost beside the steer");
+  assertEquals(most, 1, 'the steer is drawn twice as the wake streams');
+  assertEquals(late.shown('go north'), 1);
+  assertEquals(late.chat.getState().pendingMessages, []);
+  leave();
+});
+
+Deno.test('a late steer waits on the page while the app stops each wake, and the next reply reads it', async () => {
+  let stopping = false;
+  let stops = 0;
+  const late = await lateChat({
+    onStage: ({ stage }) => {
+      if (stage === 'post_turn') stopping = stops === 0;
+      if (stage !== 'pre_turn' || !stopping) return undefined;
+      stops += 1;
+      return { abort: true };
+    },
+  });
+  const leave = late.chat.subscribe(() => {});
+  await steerLate(late);
+  await waitFor('the wake', () => stops > 0);
+  await waitFor('the chat at rest', () => late.chat.getState().phase === 'idle');
+  await pastWakes(1);
+  assertEquals(stops, 1, 'the page wakes again after a wake that read nothing');
+  assertEquals(late.requests.length, 1);
+  assertEquals(late.shown('go north'), 0);
+  assertEquals(
+    late.chat.getState().pendingMessages.map(({ draft }) => draft.text),
+    ['go north'],
+  );
+  stopping = false;
+  await late.chat.sendText('and then?');
+  await settled();
+  assertEquals(late.asked('go north'), [2]);
+  assertEquals(late.requests.length, 2);
+  assertEquals(late.shown('go north'), 1);
+  assertEquals(late.chat.getState().pendingMessages, []);
+  leave();
+});
+
+Deno.test('a page that never held the late steer stops waking once a wake gets nowhere twice', async () => {
+  let stopping = false;
+  let stops = 0;
+  const late = await lateChat({
+    onStage: ({ stage }) => {
+      if (stage === 'post_turn') stopping = true;
+      if (stage !== 'pre_turn' || !stopping) return undefined;
+      stops += 1;
+      return { abort: true };
+    },
+  });
+  const leave = late.chat.subscribe(() => {});
+  await steerLate(late);
+  await waitFor('the wake', () => stops > 0);
+  await waitFor('the chat at rest', () => late.chat.getState().phase === 'idle');
+  await pastWakes(1);
+  leave();
+  const before = stops;
+  const other = late.reopened();
+  const close = other.subscribe(() => {});
+  await waitFor("the other page's wake", () => stops > before);
+  await pastWakes(2);
+  await waitFor('the other page at rest', () => other.getState().phase === 'idle');
+  await settled();
+  assert(stops - before <= 2, `the page woke ${stops - before} times`);
+  assertEquals(late.requests.length, 1);
+  close();
+});
+
+Deno.test('a refused wake answers the late steer with one line, below the message', async () => {
+  const line = 'You reached the limit for today.';
+  let refusing = false;
+  let refused = 0;
+  const late = await lateChat({
+    onStage: ({ stage }) => {
+      if (stage === 'post_turn') refusing = true;
+      return undefined;
+    },
+    refusal: () => {
+      if (!refusing) return undefined;
+      refused += 1;
+      return line;
+    },
+  });
+  const leave = late.chat.subscribe(() => {});
+  await steerLate(late);
+  await waitFor('the refusal', () => refused > 0);
+  await waitFor('the chat at rest', () => late.chat.getState().phase === 'idle');
+  await pastWakes(1);
+  const texts = late.chat
+    .getState()
+    .blocks.flatMap((block) => ('text' in block && block.text ? [block.text] : []));
+  assertEquals(texts, ['hello', 'answer 1', 'go north', line]);
+  assertEquals(refused, 1, 'the page wakes again for a message the refusal answered');
+  assertEquals(late.requests.length, 1);
+  assertEquals(late.chat.getState().pendingMessages, []);
+  refusing = false;
+  await late.chat.sendText('and then?');
+  assertEquals(late.asked('go north'), [2], 'the next reply reads the message in the history');
+  assertEquals(JSON.stringify(late.requests[1].history).split('go north').length - 1, 1);
+  leave();
+});
 
 Deno.test('a steer whose answer lands after its reply saved leaves the page on the newer conversation', async () => {
   const late = await lateChat();

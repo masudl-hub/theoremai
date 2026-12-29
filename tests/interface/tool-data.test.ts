@@ -4,6 +4,7 @@ import {
   blockWithoutToolData,
   eventWithoutToolData,
   type TranscriptBlock,
+  toolCallsOf,
 } from '../../src/interface/mod.ts';
 import type { AwaitingUserInput } from '../../src/kernel/turn-events.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
@@ -247,4 +248,25 @@ Deno.test('late results leave the saved transcript; every other block stays as i
   const text: TranscriptBlock = { id: 't1', kind: 'text', text: 'Done.' };
   assertEquals(blockWithoutToolData(late), undefined);
   assertEquals(blockWithoutToolData(text), text);
+});
+
+Deno.test('a saved background call reads as its live events did, and says nothing of what the model read', () => {
+  const ran = [
+    tool({ name: 'delete_photo', callId: 'c1', arguments: { photo: 'lamp.jpg' } }),
+    tool({ ...CALL, phase: 'running' }),
+    tool({ ...CALL, phase: 'background', readBack: 'Queued for the model alone' }),
+  ];
+  const ended = tool({ ...CALL, at: 2, phase: 'complete', output: { deleted: 'lamp.jpg' } });
+  for (const events of [ran, [...ran, ended]]) {
+    const live = toolCallsOf(events.flatMap((event) => eventWithoutToolData(event) ?? []));
+    const [call] = toolCallsOf(events);
+    assert(call);
+    const block = { id: 'b1', kind: 'tool', tool: call } as const;
+    const end = { id: 'b2', kind: 'tool-end', tool: call } as const;
+    const agent = { ...block, tool: { ...CALL, arguments: {}, steps: [call] } };
+    assertEquals(blockWithoutToolData(block), { ...block, tool: live[0] });
+    assertEquals(blockWithoutToolData(end), { ...end, tool: live[0] });
+    assertEquals(blockWithoutToolData(agent), { ...agent, tool: { ...agent.tool, steps: live } });
+    assertEquals(live[0]?.detached, { at: 1, readBack: '' });
+  }
 });

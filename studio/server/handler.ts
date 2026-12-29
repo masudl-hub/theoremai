@@ -848,7 +848,7 @@ function startsConversations(
     if (request.method !== 'POST') return new Response(null, { status: 405 });
     try {
       const { blocks } = await readBody(request, theoremStartRequestSchema);
-      const host = { sessionId: session(request), store };
+      const host = { sessionId: session(request), store, clientEvents: STUDIO_READER };
       const { ref, view } = await startConversation(host, profile, blocks);
       return json(200, { conversation: ref, view } satisfies TheoremRewound, {});
     } catch (error) {

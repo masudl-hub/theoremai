@@ -105,7 +105,12 @@ A call's first event loses its `reasoning` for the same reason: the signed think
 the model from your server's copy.
 
 `createTheoremHandler` and `createTheoremConversationCore` put a saved conversation through the same
-options when a page reads it. The store keeps each block whole. A block's `host` holds your app's own
+options when a page reads it, and `startConversation` puts the view it returns through them. Each block
+goes through as the event it was made from: text as `text`, a call as its first event and then as each
+event of its run, a reply's end as `done`. When `redact` returns an event of another type, the page gets
+nothing of that block. A call whose first or last event is held back is not sent at all. A rebuilt event has only
+what its block keeps: an `error` has its words and the kind `internal`, and a `late_results` has the
+stage `pre_turn`. So write `redact` to judge what an event says. The store keeps each block whole. A block's `host` holds your app's own
 values, which Theorem cannot judge, so the page gets all of them unless `redactHost` picks.
 
 Outbound canary/egress for live is applied inside `runSession`. Hosts that

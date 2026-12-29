@@ -5,6 +5,7 @@ import { callStep } from './tool-calls.ts';
 import type {
   ComposerProfileInterface,
   ToolCall,
+  ToolCallDetached,
   ToolCallState,
   TranscriptBlock,
 } from './types.ts';
@@ -135,15 +136,29 @@ export function eventWithoutToolData(event: TurnEvent): TurnEvent | undefined {
   }
 }
 
+/** When a call went on in the background, with no words of what the model read then. */
+function detachedWithoutData(detached: ToolCallDetached): ToolCallDetached {
+  return detached.readBack === undefined ? detached : { ...detached, readBack: '' };
+}
+
 /**
  * A call as a person reads it: its labels and where it stands, without what it ran with or returned.
  * why: A step is a call of its own, so each keeps its row by the same rule; its data goes.
  */
 function callWithoutData(call: ToolCall): ToolCall {
-  const { draft: _draft, edited: _edited, outputDraft: _outputDraft, steps, state, ...rest } = call;
+  const {
+    draft: _draft,
+    edited: _edited,
+    outputDraft: _outputDraft,
+    detached,
+    steps,
+    state,
+    ...rest
+  } = call;
   return {
     ...rest,
     arguments: {},
+    ...(detached ? { detached: detachedWithoutData(detached) } : {}),
     ...(state ? { state: stateWithoutData(state) } : {}),
     ...(steps ? { steps: steps.map(callWithoutData) } : {}),
   };

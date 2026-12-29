@@ -35,62 +35,58 @@ public struct TheoremTheme: Sendable, Equatable {
 
 extension TheoremTheme {
   public struct Colors: Sendable, Equatable {
-    public var surface = ThemeColor(0xffffff, 0x262626)
-    public var body = ThemeColor(0xf1f1f1, 0x1b1b1b)
-    public var card = ThemeColor(0xffffff, 0x1b1b1b)
-    public var popover = ThemeColor(0xffffff, 0x1b1b1b)
-    public var muted = ThemeColor(0xf1f1f1, 0x1b1b1b)
-    public var inverted = ThemeColor(0x1b1b1b, 0xffffff)
-    public var accent = ThemeColor(0x1b1b1b, 0xf1f1f1)
-    public var accentMuted = ThemeColor(0xd4d4d4, 0x474747)
-    public var onAccent = ThemeColor(0xffffff, 0x111111)
+    public var surface = ThemeDefaults.colorSurface
+    public var body = ThemeDefaults.colorBody
+    public var card = ThemeDefaults.colorCard
+    public var popover = ThemeDefaults.colorPopover
+    public var muted = ThemeDefaults.colorMuted
+    public var inverted = ThemeDefaults.colorInverted
+    public var accent = ThemeDefaults.colorAccent
+    public var accentMuted = ThemeDefaults.colorAccentMuted
+    public var onAccent = ThemeDefaults.colorOnAccent
     /// The faint fill of a bubble, a badge or a quiet button.
-    public var neutral = ThemeColor(
-      0x000000, 0xffffff, lightOpacity: 15.0 / 255, darkOpacity: 26.0 / 255)
-    public var pressed = ThemeColor(
-      0x000000, 0xffffff, lightOpacity: 26.0 / 255, darkOpacity: 26.0 / 255)
-    public var hovered = ThemeColor(
-      0x000000, 0xffffff, lightOpacity: 13.0 / 255, darkOpacity: 13.0 / 255)
-    public var overlay = ThemeColor(
-      0x000000, 0x000000, lightOpacity: 128.0 / 255, darkOpacity: 204.0 / 255)
-    /// Behind a picture that fills the screen.
+    public var neutral = ThemeDefaults.colorNeutral
+    public var pressed = ThemeDefaults.colorPressed
+    public var hovered = ThemeDefaults.colorHovered
+    public var overlay = ThemeDefaults.colorOverlay
+    /// Behind a picture that fills the screen. No web token: the web's lightbox sets its own literal.
     public var scrim = ThemeColor(
       0x000000, 0x000000, lightOpacity: 89.0 / 255, darkOpacity: 153.0 / 255)
-    public var text = ThemeColor(0x000000, 0xffffff)
-    public var textSecondary = ThemeColor(0x474747, 0x9e9e9e)
-    public var textDisabled = ThemeColor(0x919191, 0x525252)
-    public var textAccent = ThemeColor(0x1b1b1b, 0xf1f1f1)
-    public var textInfo = ThemeColor(0x0067ce, 0xa1caff)
-    public var textSuccess = ThemeColor(0x2f7d33, 0x90ca90)
-    public var textWarning = ThemeColor(0x836700, 0xeec448)
-    public var textError = ThemeColor(0xc0262c, 0xffaea7)
-    public var icon = ThemeColor(0x000000, 0xffffff)
-    public var iconSecondary = ThemeColor(0x6a6a6a, 0x9e9e9e)
-    public var info = ThemeColor(0x0074e2, 0x6d9cfe)
-    public var success = ThemeColor(0x198100, 0x64af4c)
-    public var warning = ThemeColor(0xffce2f, 0xffce2f)
-    public var error = ThemeColor(0xc9303a, 0xff705d)
-    public var infoMuted = ThemeColor(0xb9d7ff, 0x88bcff, darkOpacity: 61.0 / 255)
-    public var successMuted = ThemeColor(0xbce0bb, 0x90ca90, darkOpacity: 61.0 / 255)
-    public var warningMuted = ThemeColor(0xfae19e, 0xe2b623, darkOpacity: 61.0 / 255)
-    public var errorMuted = ThemeColor(0xffc4be, 0xff9890, darkOpacity: 61.0 / 255)
-    public var border = ThemeColor(
-      0x000000, 0xffffff, lightOpacity: 20.0 / 255, darkOpacity: 26.0 / 255)
-    public var borderStrong = ThemeColor(0xd4d4d4, 0x525252)
-    public var borderControl = ThemeColor(0x848484, 0x777777)
-    public var skeleton = ThemeColor(0xd4d4d4, 0x525252)
-    public var track = ThemeColor(0xc6c6c6, 0x5e5e5e)
+    public var text = ThemeDefaults.colorText
+    public var textSecondary = ThemeDefaults.colorTextSecondary
+    public var textDisabled = ThemeDefaults.colorTextDisabled
+    public var textAccent = ThemeDefaults.colorTextAccent
+    public var textInfo = ThemeDefaults.colorTextInfo
+    public var textSuccess = ThemeDefaults.colorTextSuccess
+    public var textWarning = ThemeDefaults.colorTextWarning
+    public var textError = ThemeDefaults.colorTextError
+    public var icon = ThemeDefaults.colorIcon
+    public var iconSecondary = ThemeDefaults.colorIconSecondary
+    public var info = ThemeDefaults.colorInfo
+    public var success = ThemeDefaults.colorSuccess
+    public var warning = ThemeDefaults.colorWarning
+    public var error = ThemeDefaults.colorError
+    public var infoMuted = ThemeDefaults.colorInfoMuted
+    public var successMuted = ThemeDefaults.colorSuccessMuted
+    public var warningMuted = ThemeDefaults.colorWarningMuted
+    public var errorMuted = ThemeDefaults.colorErrorMuted
+    public var border = ThemeDefaults.colorBorder
+    public var borderStrong = ThemeDefaults.colorBorderStrong
+    public var borderControl = ThemeDefaults.colorBorderControl
+    public var skeleton = ThemeDefaults.colorSkeleton
+    public var track = ThemeDefaults.colorTrack
 
     public init() {}
   }
 
   public struct Radius: Sendable, Equatable {
-    public var inner: CGFloat = 6
-    public var element: CGFloat = 10
-    public var container: CGFloat = 12
+    public var inner: CGFloat = ThemeDefaults.radiusInner
+    public var element: CGFloat = ThemeDefaults.radiusElement
+    public var container: CGFloat = ThemeDefaults.radiusContainer
+    /// No web token: the web has no card radius of its own.
     public var card: CGFloat = 16
-    public var page: CGFloat = 28
-    public var chat: CGFloat = 28
+    public var page: CGFloat = ThemeDefaults.radiusPage
+    public var chat: CGFloat = ThemeDefaults.radiusChat
 
     public init() {}
   }
@@ -114,46 +110,47 @@ extension TheoremTheme {
   }
 
   public struct Shadows: Sendable, Equatable {
-    public var low = [ShadowLayer(0.05, 0.25, blur: 4, y: 2), ShadowLayer(0.1, 0.4, blur: 8, y: 4)]
-    public var medium = [
-      ShadowLayer(0.05, 0.35, blur: 4, y: 2), ShadowLayer(0.1, 0.5, blur: 12, y: 4),
-    ]
-    public var high = [
-      ShadowLayer(0.1, 0.5, blur: 6, y: 4), ShadowLayer(0.15, 0.7, blur: 24, y: 12),
-    ]
+    public var low = ThemeDefaults.shadowLow
+    public var medium = ThemeDefaults.shadowMedium
+    public var high = ThemeDefaults.shadowHigh
 
     public init() {}
   }
 
   public struct Motion: Sendable, Equatable {
-    public var fast: Double = 0.125
-    public var medium: Double = 0.3
-    public var slow: Double = 0.7
+    public var fast: Double = ThemeDefaults.motionFast
+    public var medium: Double = ThemeDefaults.motionMedium
+    public var slow: Double = ThemeDefaults.motionSlow
 
     public init() {}
 
     /// The curve every part eases on, or nil where the reader asked for less motion.
     public func ease(_ duration: Double, reduced: Bool = false) -> Animation? {
-      reduced ? nil : .timingCurve(0.24, 1, 0.4, 1, duration: duration)
+      reduced
+        ? nil
+        : .timingCurve(
+          ThemeDefaults.motionEaseX1, ThemeDefaults.motionEaseY1, ThemeDefaults.motionEaseX2,
+          ThemeDefaults.motionEaseY2, duration: duration)
     }
   }
 
   /// The colours of code, by what a word is.
   public struct SyntaxColors: Sendable, Equatable {
-    public var keyword = ThemeColor(0x6b187c, 0xefa8ff)
-    public var string = ThemeColor(0x0b5615, 0xa4d6a3)
-    public var comment = ThemeColor(0x525252, 0xb9b9b9)
-    public var number = ThemeColor(0x733100, 0xffb37e)
-    public var function = ThemeColor(0x00458c, 0xa1caff)
-    public var type = ThemeColor(0x6b187c, 0xefa8ff)
-    public var variable = ThemeColor(0x111111, 0xe2e2e2)
-    public var `operator` = ThemeColor(0x525252, 0xb9b9b9)
-    public var constant = ThemeColor(0x733100, 0xffb37e)
-    public var tag = ThemeColor(0x8a0011, 0xffaea7)
-    public var attribute = ThemeColor(0x584400, 0xeec448)
-    public var property = ThemeColor(0x005348, 0x90d7c8)
-    public var punctuation = ThemeColor(0x525252, 0xb9b9b9)
-    public var background = ThemeColor(0xffffff, 0x111111)
+    public var keyword = ThemeDefaults.syntaxKeyword
+    public var string = ThemeDefaults.syntaxString
+    public var comment = ThemeDefaults.syntaxComment
+    public var number = ThemeDefaults.syntaxNumber
+    public var function = ThemeDefaults.syntaxFunction
+    public var type = ThemeDefaults.syntaxType
+    public var variable = ThemeDefaults.syntaxVariable
+    public var `operator` = ThemeDefaults.syntaxOperator
+    public var constant = ThemeDefaults.syntaxConstant
+    public var tag = ThemeDefaults.syntaxTag
+    public var attribute = ThemeDefaults.syntaxAttribute
+    public var property = ThemeDefaults.syntaxProperty
+    public var punctuation = ThemeDefaults.syntaxPunctuation
+    public var background = ThemeDefaults.syntaxBackground
+    /// No web token: the web mixes these from the muted colours, at 25%.
     public var added = ThemeColor(0x198100, 0x64af4c, lightOpacity: 0.14, darkOpacity: 0.2)
     public var removed = ThemeColor(0xc9303a, 0xff705d, lightOpacity: 0.12, darkOpacity: 0.2)
 

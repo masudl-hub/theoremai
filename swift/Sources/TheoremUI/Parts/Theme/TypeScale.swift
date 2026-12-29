@@ -80,38 +80,80 @@ public struct TypeScale: Sendable, Hashable {
 
   /// The sizes the web views use.
   public static let desktop = TypeScale(
-    body: TypeStyle(size: 14, leading: 1.4286),
-    large: TypeStyle(size: 17, weight: .semibold, leading: 1.4118, relativeTo: .headline),
-    label: TypeStyle(size: 14, weight: .medium, leading: 1.4286),
-    supporting: TypeStyle(size: 12, leading: 1.6667, relativeTo: .footnote),
-    code: TypeStyle(size: 14, leading: 1.4286, isCode: true),
+    body: TypeStyle(
+      size: ThemeDefaults.desktopBodySize, weight: ThemeDefaults.desktopBodyWeight,
+      leading: ThemeDefaults.desktopBodyLeading),
+    large: TypeStyle(
+      size: ThemeDefaults.desktopLargeSize, weight: ThemeDefaults.desktopLargeWeight,
+      leading: ThemeDefaults.desktopLargeLeading, relativeTo: .headline),
+    label: TypeStyle(
+      size: ThemeDefaults.desktopLabelSize, weight: ThemeDefaults.desktopLabelWeight,
+      leading: ThemeDefaults.desktopLabelLeading),
+    supporting: TypeStyle(
+      size: ThemeDefaults.desktopSupportingSize, weight: ThemeDefaults.desktopSupportingWeight,
+      leading: ThemeDefaults.desktopSupportingLeading, relativeTo: .footnote),
+    code: TypeStyle(
+      size: ThemeDefaults.desktopCodeSize, weight: ThemeDefaults.desktopCodeWeight,
+      leading: ThemeDefaults.desktopCodeLeading, isCode: true),
+    /// No web token: a chart's axis words are set by the chart library's own defaults.
     tick: TypeStyle(size: 11, leading: 1.3, relativeTo: .caption2),
+    /// No web token: a chart's headline number is set by the chart library's own defaults.
     figure: TypeStyle(size: 24, weight: .medium, leading: 1.25, relativeTo: .title2),
     headings: [
-      TypeStyle(size: 24, weight: .semibold, leading: 1.3333, relativeTo: .title),
-      TypeStyle(size: 20, weight: .semibold, leading: 1.4, relativeTo: .title2),
-      TypeStyle(size: 17, weight: .bold, leading: 1.4118, relativeTo: .title3),
-      TypeStyle(size: 14, weight: .bold, leading: 1.4286, relativeTo: .headline),
-      TypeStyle(size: 12, weight: .semibold, leading: 1.6667, relativeTo: .subheadline),
-      TypeStyle(size: 10, weight: .semibold, leading: 1.6, relativeTo: .footnote),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading1Size, weight: ThemeDefaults.desktopHeading1Weight,
+        leading: ThemeDefaults.desktopHeading1Leading, relativeTo: .title),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading2Size, weight: ThemeDefaults.desktopHeading2Weight,
+        leading: ThemeDefaults.desktopHeading2Leading, relativeTo: .title2),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading3Size, weight: ThemeDefaults.desktopHeading3Weight,
+        leading: ThemeDefaults.desktopHeading3Leading, relativeTo: .title3),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading4Size, weight: ThemeDefaults.desktopHeading4Weight,
+        leading: ThemeDefaults.desktopHeading4Leading, relativeTo: .headline),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading5Size, weight: ThemeDefaults.desktopHeading5Weight,
+        leading: ThemeDefaults.desktopHeading5Leading, relativeTo: .subheadline),
+      TypeStyle(
+        size: ThemeDefaults.desktopHeading6Size, weight: ThemeDefaults.desktopHeading6Weight,
+        leading: ThemeDefaults.desktopHeading6Leading, relativeTo: .footnote),
     ])
 
-  /// The same steps on a phone's sizes.
+  /// The same steps on a phone's sizes. Where a phone's line height or size differs from the
+  /// web's, the value is written here by hand: see `tmp/theme-table.md` for each one.
   public static let touch = TypeScale(
     body: TypeStyle(size: 17, leading: 1.38),
-    large: TypeStyle(size: 19, weight: .semibold, leading: 1.35, relativeTo: .headline),
-    label: TypeStyle(size: 16, weight: .medium, leading: 1.35),
-    supporting: TypeStyle(size: 14, leading: 1.4, relativeTo: .footnote),
-    code: TypeStyle(size: 14, leading: 1.4286, isCode: true),
+    large: TypeStyle(
+      size: ThemeDefaults.phoneLargeSize, weight: ThemeDefaults.phoneLargeWeight, leading: 1.35,
+      relativeTo: .headline),
+    label: TypeStyle(
+      size: ThemeDefaults.phoneLabelSize, weight: ThemeDefaults.phoneLabelWeight, leading: 1.35),
+    supporting: TypeStyle(
+      size: ThemeDefaults.phoneSupportingSize, weight: ThemeDefaults.phoneSupportingWeight,
+      leading: 1.4, relativeTo: .footnote),
+    code: TypeStyle(size: 14, weight: ThemeDefaults.phoneCodeWeight, leading: 1.4286, isCode: true),
+    /// No web token: a chart's axis words are set by the chart library's own defaults.
     tick: TypeStyle(size: 11, leading: 1.3, relativeTo: .caption2),
+    /// No web token: a chart's headline number is set by the chart library's own defaults.
     figure: TypeStyle(size: 26, weight: .medium, leading: 1.25, relativeTo: .title2),
     headings: [
-      TypeStyle(size: 26, weight: .semibold, leading: 1.25, relativeTo: .title),
-      TypeStyle(size: 22, weight: .semibold, leading: 1.3, relativeTo: .title2),
-      TypeStyle(size: 19, weight: .bold, leading: 1.35, relativeTo: .title3),
-      TypeStyle(size: 17, weight: .bold, leading: 1.38, relativeTo: .headline),
-      TypeStyle(size: 15, weight: .semibold, leading: 1.4, relativeTo: .subheadline),
-      TypeStyle(size: 13, weight: .semibold, leading: 1.4, relativeTo: .footnote),
+      TypeStyle(
+        size: ThemeDefaults.phoneHeading1Size, weight: ThemeDefaults.phoneHeading1Weight,
+        leading: 1.25, relativeTo: .title),
+      TypeStyle(
+        size: ThemeDefaults.phoneHeading2Size, weight: ThemeDefaults.phoneHeading2Weight,
+        leading: 1.3, relativeTo: .title2),
+      TypeStyle(
+        size: ThemeDefaults.phoneHeading3Size, weight: ThemeDefaults.phoneHeading3Weight,
+        leading: 1.35, relativeTo: .title3),
+      TypeStyle(
+        size: 17, weight: ThemeDefaults.phoneHeading4Weight, leading: 1.38, relativeTo: .headline),
+      TypeStyle(
+        size: 15, weight: ThemeDefaults.phoneHeading5Weight, leading: 1.4,
+        relativeTo: .subheadline),
+      TypeStyle(
+        size: 13, weight: ThemeDefaults.phoneHeading6Weight, leading: 1.4, relativeTo: .footnote),
     ])
 
   /// `style` as a font, `scale` times its size.

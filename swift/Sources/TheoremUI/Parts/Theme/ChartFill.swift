@@ -7,13 +7,13 @@ public enum ChartFill: String, Sendable, Hashable, CaseIterable {
 
 /// The colours of Theorem's charts.
 public struct ChartColors: Sendable, Equatable {
-  public var clear = ThemeColor(0x0d1e37, 0xb4c6e2)
-  public var shade1 = ThemeColor(0x3b5580, 0x6582ad)
-  public var shade2 = ThemeColor(0x7f95b7, 0x3b5078)
-  public var shade3 = ThemeColor(0xbcc8da, 0x22345a)
-  public var hatchBase = ThemeColor(0xe4e7ec, 0x2b2f36)
-  public var hatchStripe = ThemeColor(0x9aa3b1, 0x6b727d)
-  public var failed = ThemeColor(0x8e2a28, 0xcd5f55)
+  public var clear = ThemeDefaults.chartClear
+  public var shade1 = ThemeDefaults.chartShade1
+  public var shade2 = ThemeDefaults.chartShade2
+  public var shade3 = ThemeDefaults.chartShade3
+  public var hatchBase = ThemeDefaults.chartHatchBase
+  public var hatchStripe = ThemeDefaults.chartHatchStripe
+  public var failed = ThemeDefaults.chartFailed
 
   public init() {}
 

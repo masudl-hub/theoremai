@@ -50,6 +50,7 @@ The package in `swift/` runs the client code of `web/` and `react/` inside an ap
 | --- | --- |
 | A schema of the wire | `deno task swift-wire` |
 | A type, a helper or a label that Swift uses | `deno task swift-client` |
+| The web theme's tokens, or the Swift theme's defaults | `deno task swift-theme` |
 | `swift/core/`, or client code in `web/` or `react/` | `deno task swift:build`, before the Swift tests |
 | A scenario in `tests/scenarios/` | `deno task scenarios`, then `npx biome check --write swift/scenarios` |
 

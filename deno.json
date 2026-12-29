@@ -106,6 +106,7 @@
     "swift-wire": "deno run --allow-read --allow-write --allow-env scripts/gen-swift-wire.ts",
     "scenarios": "deno run --allow-read --allow-write --allow-env --allow-sys tests/scenarios/build.ts",
     "swift-client": "deno run -A scripts/gen-swift-client.ts",
+    "swift-theme": "deno run --allow-read --allow-write scripts/gen-swift-theme.ts",
     "swift:build": "deno run -A scripts/swift-bundle.ts",
     "swift:core": "deno run -A scripts/swift-core.ts",
     "swift-parity": "deno run --allow-read --allow-env --allow-sys scripts/swift-parity.ts",

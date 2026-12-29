@@ -132,7 +132,22 @@ function swiftColors(source: string, type: string): Map<string, [Shade, Shade]> 
   return colors;
 }
 
-const theme = read(`${SWIFT}TheoremTheme.swift`);
+/**
+ * A Swift file with each `ThemeDefaults.name` replaced by the value that `ThemeDefaults.swift`
+ * declares for it, so the checks below read the numbers as they are written.
+ */
+function resolved(source: string): string {
+  const defaults = read(`${SWIFT}ThemeDefaults.swift`);
+  return source.replace(/ThemeDefaults\.(\w+)/g, (_, name: string) => {
+    const declared = defaults.match(
+      new RegExp(`static let ${name}(?::[^=\\n]+)? = (\\[\\n[\\s\\S]*?\\n  \\]|[^\\n]+)`),
+    );
+    if (!declared) throw new Error(`ThemeDefaults.swift has no ${name}`);
+    return declared[1] ?? '';
+  });
+}
+
+const theme = resolved(read(`${SWIFT}TheoremTheme.swift`));
 const px = (value: string) =>
   value.endsWith('rem') ? Number.parseFloat(value) * 16 : Number.parseFloat(value);
 
@@ -161,7 +176,7 @@ Deno.test('each colour of code in Swift is the web theme’s', () => {
 });
 
 Deno.test('each colour of the Swift charts is the web charts’', () => {
-  const swift = swiftColors(read(`${SWIFT}ChartFill.swift`), 'ChartColors');
+  const swift = swiftColors(resolved(read(`${SWIFT}ChartFill.swift`)), 'ChartColors');
   const web = [
     ...read('react/src/ui/trace-patterns.tsx').matchAll(
       /--theorem-trace-([\w-]+), light-dark\((#\w{6}), (#\w{6})\)/g,
@@ -206,7 +221,7 @@ Deno.test('each corner, shadow and duration of the Swift theme is the web theme�
 });
 
 Deno.test('the desktop text of Swift has the web theme’s sizes, weights and line heights', () => {
-  const type = read(`${SWIFT}TypeScale.swift`);
+  const type = resolved(read(`${SWIFT}TypeScale.swift`));
   const start = type.indexOf('static let desktop');
   const desktop = type.slice(start, type.indexOf('static let touch', start));
   const size = (name: string): number => {

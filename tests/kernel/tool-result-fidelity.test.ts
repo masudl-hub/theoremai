@@ -21,14 +21,14 @@ Deno.test('tool-result fidelity round-trip: project → adapters keep media part
     finding: 'shortlist',
     candidates: [{ index: 1, caption: 'palm' }],
     parts: [
-      { type: 'text', text: '1. palm' },
+      { type: 'text', text: '1.', caption: true },
       { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
       { type: 'text', text: '2. missing preview' },
     ],
   });
 
   assertEquals(projected.parts, [
-    { type: 'text', text: '1. palm' },
+    { type: 'text', text: '1.', caption: true },
     { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
     { type: 'text', text: '2. missing preview' },
   ]);
@@ -51,10 +51,18 @@ Deno.test('tool-result fidelity round-trip: project → adapters keep media part
   });
 
   const messages = buildChatMessages(stubCompleteRequest({ history: [historyMsg], input: [] }));
-  assertEquals(messages.at(-1)?.content, wireMessageContent(historyMessageParts(historyMsg)));
+  // A Chat Completions photo follows the result, behind its caption.
+  assertEquals(
+    messages.at(-1)?.content,
+    wireMessageContent([
+      { type: 'text', text: 'Files from the fetch_stock_media result:' },
+      { type: 'text', text: '1.' },
+      { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
+    ]),
+  );
 
   assertEquals(wireMessageContent(projected.parts ?? []), [
-    { type: 'text', text: '1. palm' },
+    { type: 'text', text: '1.' },
     {
       type: 'image_url',
       image_url: { url: 'data:image/jpeg;base64,/9j/abc' },

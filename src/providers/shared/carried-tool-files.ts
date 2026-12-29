@@ -11,10 +11,24 @@ function carriedFilesLead(msg: TurnHistoryMessage): InteractionPart {
   return { type: 'text', text: `Files from ${from}:` };
 }
 
+/** The files of a message that `carries` picks, each behind its caption when it has one. */
+function carriedFiles(
+  msg: TurnHistoryMessage,
+  carries: (part: InteractionPart) => boolean,
+): InteractionPart[] {
+  const parts = msg.parts ?? [];
+  return parts.flatMap((part, index) => {
+    if (!carries(part)) return [];
+    const before = parts[index - 1];
+    return before?.type === 'text' && before.caption ? [before, part] : [part];
+  });
+}
+
 /**
  * History for a wire whose tool result holds only the `holds` part types. Every
  * other file leaves a marker in its place and follows the run of tool results in
- * one user message, so the results of a parallel call stay together.
+ * one user message, so the results of a parallel call stay together. A file's
+ * caption stays in the result and is sent again beside the file.
  */
 export function withCarriedToolFiles(
   messages: readonly TurnHistoryMessage[],
@@ -33,7 +47,7 @@ export function withCarriedToolFiles(
       out.push(msg);
       continue;
     }
-    const files = (msg.parts ?? []).filter((part) => !holds.has(part.type));
+    const files = carriedFiles(msg, (part) => !holds.has(part.type));
     if (files.length === 0) {
       out.push(msg);
       continue;
@@ -73,8 +87,7 @@ export function withCarriedAssistantFiles(
       out.push({ role: 'user', parts: carried });
       carried = [];
     }
-    const files =
-      msg.role === 'assistant' ? (msg.parts ?? []).filter((p) => p.type !== 'text') : [];
+    const files = msg.role === 'assistant' ? carriedFiles(msg, (p) => p.type !== 'text') : [];
     if (files.length === 0) {
       out.push(msg);
       continue;

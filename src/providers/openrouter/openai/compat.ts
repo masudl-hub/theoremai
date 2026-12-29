@@ -173,8 +173,9 @@ function wireHistoryMessage(msg: TurnHistoryMessage): Record<string, unknown> {
   return wired;
 }
 
-// why: A PDF inside a `role: 'tool'` message was accepted and never read, and was read from the user message after it; a photo inside one was read (live, 13/10/2026, google/gemini-3.5-flash-lite).
-const TOOL_MESSAGE_PART_TYPES: ReadonlySet<InteractionPart['type']> = new Set(['text', 'image']);
+// why: A PDF inside a `role: 'tool'` message was accepted and never read, and was read from the user message after it (live, 13/10/2026, google/gemini-3.5-flash-lite).
+// probed 28/12/2026: with several photos inside a `role: 'tool'` message, z-ai/glm-5.3-flash gave a photo another's number; with each photo in the user message after it, beside its number, it did not.
+const TOOL_MESSAGE_PART_TYPES: ReadonlySet<InteractionPart['type']> = new Set(['text']);
 
 /** `includeSystem: false` when the caller passes system text separately (AI SDK `instructions`). */
 function buildChatMessages(

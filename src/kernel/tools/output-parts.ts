@@ -10,7 +10,11 @@ import type { SchemaIssue } from './schema-issues.ts';
 const mimeType = z.string().regex(/\S/);
 const metadata = z.record(z.string(), z.unknown()).optional();
 
-const textPart = z.strictObject({ type: z.literal('text'), text: z.string() });
+const textPart = z.strictObject({
+  type: z.literal('text'),
+  text: z.string(),
+  caption: z.literal(true).optional(),
+});
 const mediaPart = z
   .strictObject({
     type: z.enum(MEDIA_INPUT_KIND_VALUES),

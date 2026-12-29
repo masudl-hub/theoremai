@@ -62,8 +62,14 @@ const nonEmptyText = z.string().trim().min(1);
 export interface InteractionTextPart {
   type: 'text';
   text: string;
+  /** This text names the file in the next part, and goes wherever that file is sent. */
+  caption?: true;
 }
-const interactionTextPart = z.object({ type: z.literal('text'), text: z.string() });
+const interactionTextPart = z.object({
+  type: z.literal('text'),
+  text: z.string(),
+  caption: z.literal(true).optional(),
+});
 true satisfies Equals<z.infer<typeof interactionTextPart>, InteractionTextPart>;
 
 /** A media part of a history message, carried inline as base64. */

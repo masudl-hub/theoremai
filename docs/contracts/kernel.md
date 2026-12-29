@@ -839,7 +839,11 @@ alongside media does not lose either one. Chat Completions (`openAi`,
 `openRouterOpenAi`) takes only text in assistant content, so an assistant
 message's files leave a marker such as `[image: sent in the next message]` and
 follow it in a user message led by "Files the assistant sent:", after the results
-of any calls it made.
+of any calls it made. A tool result there holds only text too: its files leave the
+same marker and follow the run of tool results in one user message, led by "Files
+from the `<tool>` result:". A file's caption (a text part with `caption: true`
+directly before it) stays in the result and is sent again beside the file
+(`withCarriedToolFiles`).
 
 Google Interactions code execution (`codeExecution` builtin) is a server-side
 tool: THEOREM does not run Python. Hosts receive the sandbox timeline as
@@ -1111,10 +1115,16 @@ A tool returns media as `ToolOutputPart`s (`toolOutputPartSchema`):
 
 | Part | Shape | The model reads it | The chat shows it |
 | --- | --- | --- | --- |
-| Text | `{ type: 'text', text }` | Yes | No |
+| Text | `{ type: 'text', text, caption? }` | Yes | No |
 | Bytes | `{ type, mimeType, data }` | Yes | Only with `media="all"` |
 | Sent bytes | `{ type, mimeType, data, sent: true }` | Yes | Yes |
 | Reference | `{ type, mimeType, uri }` | No | Yes, through the app's resolver |
+
+A text part with `caption: true` names the file in the next part. Use it when the model must
+tell files apart, for example by number: `{ type: 'text', text: '7.', caption: true }`, then the
+picture. A caption goes wherever its file goes. Where a protocol sends the file in a later
+message, the caption is beside it there as well. Without the mark, the text stays in the tool
+result alone, and the model can give a file another file's name.
 
 A reference can carry `description`: what the picture or video shows, in plain text. The chat uses
 it as the file's name for a screen reader, and does not show it as a caption.

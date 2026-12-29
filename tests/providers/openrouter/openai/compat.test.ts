@@ -217,7 +217,7 @@ Deno.test('buildChatMessages wires history messages with parts, tool_calls, tool
   ]);
 });
 
-Deno.test('buildChatMessages keeps a tool result photo in place and carries its document', () => {
+Deno.test('buildChatMessages carries a tool result photo behind its caption, and its document', () => {
   const messages = buildChatMessages(
     request({
       input: [],
@@ -238,7 +238,7 @@ Deno.test('buildChatMessages keeps a tool result photo in place and carries its 
           tool_call_id: 'call_media',
           content: 'shortlist',
           parts: [
-            { type: 'text', text: '1. palm' },
+            { type: 'text', text: '1.', caption: true },
             { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
             { type: 'document', mimeType: 'application/pdf', data: 'JVBERi0' },
           ],
@@ -246,16 +246,16 @@ Deno.test('buildChatMessages keeps a tool result photo in place and carries its 
       ],
     }),
   );
-  assertEquals(messages[1]?.content, [
-    { type: 'text', text: 'shortlist' },
-    { type: 'text', text: '1. palm' },
-    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/abc' } },
-    { type: 'text', text: '[document: sent in the next message]' },
-  ]);
+  assertEquals(
+    messages[1]?.content,
+    'shortlist\n1.\n[image: sent in the next message]\n[document: sent in the next message]',
+  );
   assertEquals(messages[2], {
     role: 'user',
     content: [
       { type: 'text', text: 'Files from the fetch_stock_media result:' },
+      { type: 'text', text: '1.' },
+      { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/abc' } },
       {
         type: 'file',
         file: { filename: 'document.bin', file_data: 'data:application/pdf;base64,JVBERi0' },

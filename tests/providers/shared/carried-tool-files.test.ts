@@ -68,6 +68,27 @@ Deno.test('the files of a run of tool results follow the whole run, each led by 
   ]);
 });
 
+Deno.test('a carried file takes its caption with it, and the caption stays in the result', () => {
+  const caption: InteractionPart = { type: 'text', text: '7.', caption: true };
+  const note: InteractionPart = { type: 'text', text: 'Two found.' };
+  const out = withCarriedToolFiles(
+    [{ role: 'tool', name: 'find', tool_call_id: 'c1', parts: [caption, PHOTO, note, PDF] }],
+    TEXT_ONLY,
+  );
+  assertEquals(out[0]?.parts, [
+    caption,
+    { type: 'text', text: '[image: sent in the next message]' },
+    note,
+    { type: 'text', text: '[document: sent in the next message]' },
+  ]);
+  assertEquals(out[1]?.parts, [
+    { type: 'text', text: 'Files from the find result:' },
+    caption,
+    PHOTO,
+    PDF,
+  ]);
+});
+
 Deno.test("an assistant message's files follow it in a user message", () => {
   assertEquals(
     withCarriedAssistantFiles([

@@ -12,7 +12,6 @@ import {
   type ToolCallEvent,
   type ToolOutputPart,
   type TurnEvent,
-  type TurnStop,
   turnDoneOf,
 } from '@theoremjs/agents';
 import {
@@ -30,7 +29,7 @@ import type { ConversationHost } from './conversation.ts';
 export type BlockReader = Pick<ConversationHost, 'forReader' | 'hostForReader'>;
 
 type EventOf<K extends TurnEvent['type']> = Extract<TurnEvent, { type: K }>;
-type BlockOf<K extends TranscriptBlock['kind']> = Extract<TranscriptBlock, { kind: K }>;
+type BlockOf<K extends TranscriptBlock['kind']> = TranscriptBlock & { kind: K };
 type CallState = NonNullable<ToolCall['state']>;
 type CallRequest = Extract<ToolCallEvent, { phase?: undefined }>;
 type PhaseOf<P extends ToolCallEvent['phase']> = Extract<ToolCallEvent, { phase: P }>;
@@ -304,8 +303,99 @@ function readerStructured(
     : undefined;
 }
 
-// why: A saved notice does not keep why the reply was sent again.
-const RESENT: TurnStop = { kind: 'completed' };
+/** What a tool made for the person, by its own event. */
+function readerRenderable(
+  host: BlockReader,
+  block: BlockOf<'client-renderable'>,
+): TranscriptBlock | undefined {
+  const { name, callId, content } = block;
+  if (!content) return undefined;
+  const read = ruled<'client_renderable'>(host, {
+    type: 'client_renderable',
+    name,
+    callId,
+    content,
+  });
+  return read && { ...block, content: read.content };
+}
+
+/** The sources of a reply, by their event. */
+function readerCitation(
+  host: BlockReader,
+  block: BlockOf<'citation'>,
+): TranscriptBlock | undefined {
+  const { callId, sources, ...rest } = block;
+  const read = ruled<'citation'>(host, {
+    type: 'citation',
+    sources,
+    ...(callId === undefined ? {} : { callId }),
+  });
+  if (!read) return undefined;
+  return {
+    ...rest,
+    sources: read.sources,
+    ...(read.callId === undefined ? {} : { callId: read.callId }),
+  };
+}
+
+/** Results that came after their turn, by their event. */
+function readerLateResults(
+  host: BlockReader,
+  block: BlockOf<'late-results'>,
+): TranscriptBlock | undefined {
+  const { text, operationIds, inReply } = block;
+  const read = ruled<'late_results'>(host, {
+    type: 'late_results',
+    text,
+    operationIds,
+    inReply,
+    // why: A saved block keeps what came back, not where in the turn it was read.
+    stage: 'pre_turn',
+    step: 0,
+  });
+  return read && { ...block, text: read.text, operationIds: read.operationIds };
+}
+
+/** The notice that a reply went on, by the event that sent it again. */
+function readerResumed(host: BlockReader, block: BlockOf<'resumed'>): TranscriptBlock | undefined {
+  const read = ruled<'resend'>(host, {
+    type: 'resend',
+    reply: 'continued',
+    // why: A saved notice does not keep why the reply was sent again.
+    stop: { kind: 'completed' },
+    notice: block.message,
+  });
+  return read?.notice ? { ...block, message: read.notice } : undefined;
+}
+
+/** A failed reply's words, by its event. */
+function readerError(host: BlockReader, block: BlockOf<'error'>): TranscriptBlock | undefined {
+  // why: A saved failure keeps its words, not its kind.
+  const event = { type: 'error', errorKind: 'internal', error: block.message } as const;
+  const read = ruled<'error'>(host, event);
+  return read?.error ? { ...block, message: read.error } : undefined;
+}
+
+/** A saved call's block, with the call as `readerCall` reads it. */
+function readerToolBlock(
+  host: BlockReader,
+  block: BlockOf<'tool' | 'tool-end'>,
+): TranscriptBlock | undefined {
+  const tool = readerCall(host, block.tool);
+  return tool && { ...block, tool };
+}
+
+/** The model's words, its thinking, and what came beside them, each by the event of its own name. */
+function readerSaid(
+  host: BlockReader,
+  block: BlockOf<'text' | 'thought' | 'grounding' | 'evidence' | 'guardrail'>,
+): TranscriptBlock | undefined {
+  const { id: _id, kind, host: _values, ...said } = block;
+  const read = host.forReader({ type: kind, ...said } as TurnEvent);
+  if (read.type !== kind) return undefined;
+  const { type: _type, ...shown } = read;
+  return { ...block, ...shown } as TranscriptBlock;
+}
 
 /** What a saved block says, as the host's reader reads it. `before`: the blocks ahead of it. */
 function readerContent(
@@ -319,90 +409,29 @@ function readerContent(
     case 'user-attachment':
     case 'user-voice':
       return block;
-    case 'text': {
-      const read = ruled<'text'>(host, { type: 'text', text: block.text });
-      return read && { ...block, text: read.text };
-    }
-    case 'thought': {
-      const read = ruled<'thought'>(host, { type: 'thought', text: block.text });
-      return read && { ...block, text: read.text };
-    }
+    case 'text':
+    case 'thought':
+    case 'grounding':
+    case 'evidence':
+    case 'guardrail':
+      return readerSaid(host, block);
     case 'tool':
-    case 'tool-end': {
-      const tool = readerCall(host, block.tool);
-      return tool && { ...block, tool };
-    }
-    case 'client-renderable': {
-      const { name, callId, content } = block;
-      if (!content) return undefined;
-      const read = ruled<'client_renderable'>(host, {
-        type: 'client_renderable',
-        name,
-        callId,
-        content,
-      });
-      return read && { ...block, content: read.content };
-    }
+    case 'tool-end':
+      return readerToolBlock(host, block);
+    case 'client-renderable':
+      return readerRenderable(host, block);
     case 'structured':
       return readerStructured(host, block);
     case 'media':
       return readerMedia(host, block, before);
-    case 'grounding': {
-      const read = ruled<'grounding'>(host, { type: 'grounding', grounding: block.grounding });
-      return read && { ...block, grounding: read.grounding };
-    }
-    case 'citation': {
-      const { callId, sources, ...rest } = block;
-      const read = ruled<'citation'>(host, {
-        type: 'citation',
-        sources,
-        ...(callId === undefined ? {} : { callId }),
-      });
-      if (!read) return undefined;
-      return {
-        ...rest,
-        sources: read.sources,
-        ...(read.callId === undefined ? {} : { callId: read.callId }),
-      };
-    }
-    case 'evidence': {
-      const read = ruled<'evidence'>(host, { type: 'evidence', evidence: block.evidence });
-      return read && { ...block, evidence: read.evidence };
-    }
-    case 'guardrail': {
-      const read = ruled<'guardrail'>(host, { type: 'guardrail', guardrail: block.guardrail });
-      return read && { ...block, guardrail: read.guardrail };
-    }
-    case 'late-results': {
-      const { text, operationIds, inReply } = block;
-      const read = ruled<'late_results'>(host, {
-        type: 'late_results',
-        text,
-        operationIds,
-        inReply,
-        stage: 'pre_turn',
-        step: 0,
-      });
-      return read && { ...block, text: read.text, operationIds: read.operationIds };
-    }
-    case 'resumed': {
-      const read = ruled<'resend'>(host, {
-        type: 'resend',
-        reply: 'continued',
-        stop: RESENT,
-        notice: block.message,
-      });
-      return read?.notice ? { ...block, message: read.notice } : undefined;
-    }
-    case 'error': {
-      const read = ruled<'error'>(host, {
-        type: 'error',
-        // why: A saved failure keeps its words, not its kind.
-        errorKind: 'internal',
-        error: block.message,
-      });
-      return read?.error ? { ...block, message: read.error } : undefined;
-    }
+    case 'citation':
+      return readerCitation(host, block);
+    case 'late-results':
+      return readerLateResults(host, block);
+    case 'resumed':
+      return readerResumed(host, block);
+    case 'error':
+      return readerError(host, block);
     case 'turn-done':
       return readerTurnDone(host, block);
   }

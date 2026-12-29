@@ -357,7 +357,7 @@ private struct RecordingMark: View {
         .background {
           Circle().fill(theme.colors.errorMuted)
             .frame(width: 32, height: 32)
-            .scaleEffect(reducesMotion ? 1 : 1 + 0.35 * notes.level)
+            .scaleEffect(reducesMotion ? 1 : 1 + 0.35 * CGFloat(notes.level))
         }
     }
   }

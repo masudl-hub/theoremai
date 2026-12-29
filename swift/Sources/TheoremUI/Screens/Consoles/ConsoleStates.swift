@@ -73,7 +73,7 @@ struct ShareBar: View {
     GeometryReader { room in
       RoundedRectangle(cornerRadius: 4)
         .fill(theme.charts.style(isLead ? .clear : .shade2, in: scheme))
-        .frame(width: room.size.width * min(max(share, 0.01), 1))
+        .frame(width: room.size.width * CGFloat(min(max(share, 0.01), 1)))
     }
     .frame(height: 12)
     .accessibilityHidden(true)

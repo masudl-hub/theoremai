@@ -4,8 +4,10 @@
  * what a browser does.
  */
 
+import { toUnicode } from 'node:punycode';
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
 import * as blobs from '../../swift/core/blob.ts';
+import { KINDS, UNICODE } from '../../swift/core/built/domain-table.ts';
 import { LABELS } from '../../swift/core/built/encoding-tables.ts';
 import * as bytes from '../../swift/core/bytes.ts';
 import { structuredClone as cloned } from '../../swift/core/clone.ts';
@@ -413,6 +415,45 @@ Deno.test('URL reads any address as Deno does', () => {
   }
 });
 
+/** What the table says each code point is in a name; `domain.ts` names the kinds. */
+const kinds = [...KINDS.matchAll(/([0-9a-z]+)([^0-9a-z])/g)].flatMap(([, size, kind]) =>
+  new Array<string>(Number.parseInt(size, 36)).fill(kind),
+);
+
+/**
+ * Whether Deno's `URL` has the table's Unicode version, or a later one. Deno 2.9.8 has version 15.1
+ * and Deno 2.9.10 has version 18. U+088F is new in version 17.
+ */
+const denoKnowsTable = URL.canParse('http://\u05d0\u088f/');
+
+/** The marks whose direction changed: U+1171E in version 16 of Unicode, the others in version 18. */
+const TURNED = new Set([0x1171e, 0x1b3a, 0x1b3c, 0x1b42]);
+
+/** Whether Deno's Unicode version, and not its reading of a name, decides about a character. */
+function denoDiffers(point: number): boolean {
+  // why: The table's version has no such character. A later one may.
+  if (kinds[point] === '?') return true;
+  if (TURNED.has(point)) return true;
+  if (denoKnowsTable || kinds[point] === '!' || point === 0x200c || point === 0x200d) return false;
+  const char = String.fromCodePoint(point);
+  return !['a', '\u05d0'].some((beside) => URL.canParse(`http://${beside}${char}${beside}/`));
+}
+
+/** Whether a name has such a character, also where it is written as `xn--`. */
+function denoNameDiffers(name: string): boolean {
+  const labels = name
+    .toLowerCase()
+    .split(/[.\u3002\uff0e\uff61]/)
+    .map((label) => {
+      try {
+        return toUnicode(label);
+      } catch {
+        return label;
+      }
+    });
+  return [...name, ...labels.join('')].some((char) => denoDiffers(char.codePointAt(0) ?? 0));
+}
+
 Deno.test('URL writes a name in any script as Deno does', () => {
   const pick = numbers(6);
   const groups = [
@@ -468,12 +509,18 @@ Deno.test('URL writes a name in any script as Deno does', () => {
     ],
     [[0, 0x2ffff]],
   ];
-  const same = (name: string) =>
-    assertEquals(
-      outcome(() => new urls.URL(`https://${name}/`).hostname),
-      outcome(() => new URL(`https://${name}/`).hostname),
-      `${JSON.stringify(name)} ${[...name].map((c) => c.codePointAt(0)?.toString(16))}`,
+  let [asked, leftOut] = [0, 0];
+  const same = (name: string) => {
+    asked++;
+    const [ours, denos] = [urls.URL, URL].map((Url) =>
+      outcome(() => new Url(`https://${name}/`).hostname),
     );
+    if (differences(ours, denos).length > 0 && denoNameDiffers(name)) leftOut++;
+    else {
+      const points = [...name].map((char) => char.codePointAt(0)?.toString(16));
+      assertEquals(ours, denos, `${JSON.stringify(name)} ${points}`);
+    }
+  };
   for (let round = 0; round < 20_000; round++) {
     const label = () => {
       const ranges = groups[pick(groups.length)];
@@ -504,20 +551,55 @@ Deno.test('URL writes a name in any script as Deno does', () => {
   ]) {
     same(name);
   }
+  assert(leftOut < asked / 50, `${leftOut} of ${asked} names were left out`);
 });
 
-Deno.test('URL has the character table of this Deno', () => {
+Deno.test('URL has a table of every character of its Unicode version', () => {
+  assertEquals(UNICODE, '17.0.0');
+  assertEquals(kinds.length, 0x110000);
+  // why: Unicode 17 counts 159,801 characters, 65 controls, 137,468 private ones, 2,048 surrogates
+  // and 66 code points that are never one. The rest are free.
+  const taken = 159_801 + 65 + 137_468 + 2_048 + 66;
+  assertEquals(kinds.filter((kind) => kind === '?').length, 0x110000 - taken);
+});
+
+Deno.test('URL knows each character, its direction and how it joins as Deno does', () => {
   const pick = numbers(7);
-  // invariant: One start in each 23 characters is new in every seed; the writer reads them all.
-  for (let point = 0x80 + pick(23); point < 0x110000; point += 23) {
+  const places: ((char: string) => string)[] = [
+    (char) => `a${char}a`,
+    (char) => `\u05d0${char}\u05d0`,
+    (char) => `${char}\u05d0`,
+    (char) => `\u05d0${char}`,
+    (char) => `\u05d0.a${char}`,
+    (char) => `\u05d0${char}\u0660`,
+    (char) => `\u0915${char}\u200d\u0915`,
+    (char) => `\u0628${char}\u200c\u0628`,
+    (char) => `${char}\u200c\u0628`,
+    (char) => `\u0628\u200c${char}`,
+    (char) => `${char}\u200c\u1820`,
+    (char) => `\u1820\u200c${char}`,
+  ];
+  let leftOut = 0;
+  const start = pick(23);
+  for (let point = 0x80; point < 0x110000; point++) {
     if (point >= 0xd800 && point < 0xe000) continue;
-    const name = `a${String.fromCodePoint(point)}a`;
-    assertStrictEquals(
-      urls.URL.parse(`http://${name}`)?.hostname,
-      URL.parse(`http://${name}`)?.hostname,
-      point.toString(16),
-    );
+    const isPossible = !'!?'.includes(kinds[point]);
+    // why: Most characters are letters from left to right, or cannot be in a name. One in 23 of them
+    // tells of every run in the table.
+    const isPlain = !isPossible || kinds[point] === 'L';
+    if (isPlain && point % 23 !== start && kinds[point] === kinds[point - 1]) continue;
+    const char = String.fromCodePoint(point);
+    const wrong = (isPossible ? places : places.slice(0, 2)).find((place) => {
+      const url = `http://${place(char)}/`;
+      return urls.URL.parse(url)?.hostname !== URL.parse(url)?.hostname;
+    });
+    if (wrong === undefined) continue;
+    assert(denoDiffers(point), `U+${point.toString(16)} in ${JSON.stringify(wrong(char))}`);
+    leftOut++;
   }
+  // invariant: Deno 2.9.8 leaves out 1,506, most of them new since its version. A Deno that has the
+  // table's version leaves out one in 23 of those that came later.
+  assert(leftOut < (denoKnowsTable ? 800 : 1_600), `${leftOut} characters were left out`);
 });
 
 Deno.test('URLSearchParams and the parts of a URL that can be set do as Deno does', () => {

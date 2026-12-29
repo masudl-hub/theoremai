@@ -133,7 +133,7 @@ public struct MediaViewer: View {
 
   public var body: some View {
     ZStack {
-      Color.black.opacity(1 - min(abs(pull) / 600, 0.5)).ignoresSafeArea()
+      Color.black.opacity(1 - min(Double(abs(pull)) / 600, 0.5)).ignoresSafeArea()
       pages.offset(y: pull)
       chrome.opacity(pull == 0 ? 1 : 0)
     }

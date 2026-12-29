@@ -62,7 +62,7 @@ private struct WeightedRow: Layout {
     let room = bounds.width - gap * CGFloat(max(0, subviews.count - 1))
     var x = bounds.minX
     for view in subviews {
-      let width = max(0, room * view[WeightKey.self] / total)
+      let width = max(0, room * CGFloat(view[WeightKey.self] / total))
       view.place(
         at: CGPoint(x: x, y: bounds.minY),
         proposal: ProposedViewSize(width: width, height: bounds.height))
@@ -250,7 +250,7 @@ private struct ColumnBar: View {
       ForEach(shown.reversed(), id: \.0.id) { part, value in
         Rectangle()
           .fill(theme.charts.style(part.fill, in: scheme))
-          .frame(height: max(1, room * value / max(column.total, .leastNonzeroMagnitude)))
+          .frame(height: CGFloat(max(1, room * value / max(column.total, .leastNonzeroMagnitude))))
       }
     }
     .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))

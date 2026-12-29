@@ -187,8 +187,8 @@ private struct SpanLayout: Layout {
   func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
   ) {
-    let width = max(2, bounds.width * max(0, to - from))
-    let x = min(bounds.width * from, bounds.width - width)
+    let width = max(2, bounds.width * CGFloat(max(0, to - from)))
+    let x = min(bounds.width * CGFloat(from), bounds.width - width)
     subviews.first?.place(
       at: CGPoint(x: bounds.minX + x, y: bounds.minY),
       proposal: ProposedViewSize(width: width, height: bounds.height))
@@ -274,8 +274,8 @@ private struct ActivityStrip: View {
             Rectangle()
               .fill(theme.colors.text.color(in: scheme).opacity(drag == nil ? 0.08 : 0.12))
               .overlay(Rectangle().strokeBorder(theme.colors.borderStrong))
-              .frame(width: max(1, width * (shown.upperBound - shown.lowerBound) / total))
-              .offset(x: width * shown.lowerBound / total)
+              .frame(width: max(1, width * CGFloat((shown.upperBound - shown.lowerBound) / total)))
+              .offset(x: width * CGFloat(shown.lowerBound / total))
           }
         }
         .contentShape(Rectangle())
@@ -313,7 +313,7 @@ private struct ActivityStrip: View {
 
   private func range(_ drag: DragGesture.Value, width: CGFloat) -> ClosedRange<Double> {
     func time(_ x: CGFloat) -> Double {
-      let share = min(1, max(0, x / max(width, 1)))
+      let share = Double(min(1, max(0, x / max(width, 1))))
       return (direction == .rightToLeft ? 1 - share : share) * total
     }
     let (one, other) = (time(drag.startLocation.x), time(drag.location.x))
@@ -325,11 +325,13 @@ private struct ActivityStrip: View {
     func points(_ height: (WaterfallActivity) -> Double) -> [CGPoint] {
       activity.map {
         CGPoint(
-          x: size.width * min(1, max(0, $0.at / total)),
-          y: size.height * (1 - min(2, max(0, height($0))) / 2))
+          x: size.width * CGFloat(min(1, max(0, $0.at / total))),
+          y: size.height * CGFloat(1 - min(2, max(0, height($0))) / 2))
       }
     }
-    let floor = activity.map { CGPoint(x: size.width * min(1, max(0, $0.at / total)), y: size.height) }
+    let floor = activity.map {
+      CGPoint(x: size.width * CGFloat(min(1, max(0, $0.at / total))), y: size.height)
+    }
     let model = points(\.model)
     let both = points { $0.model + $0.tools }
     context.fill(area(model, floor), with: .style(theme.charts.style(.clear, in: scheme)))

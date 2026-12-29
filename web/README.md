@@ -896,7 +896,7 @@ Your store marks the items in `told` in its `write`. If an item in `told` that t
 
 ### Steer and stop without your own inbox
 
-Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A save of the reply that took it tells it once. If a guardrail stops a steer at the `injected` boundary, that reply fails, and the steer leaves the inbox. No later reply reads it. A stop reaches the reply that holds the conversation.
+Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A late result that waits beside the message goes to the same reply when your `lateResultsDecider` tells it. A save of the reply that took it tells it once. If a guardrail stops a steer at the `injected` boundary, that reply fails, and the steer leaves the inbox. No later reply reads it. A stop reaches the reply that holds the conversation.
 
 The inbox is named as follows:
 

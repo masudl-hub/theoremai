@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { TheoremError } from '../../mod.ts';
+import type { ReplyRun } from '../../src/conversation/mod.ts';
 import {
   createOwnInbox,
   openRun,
@@ -8,6 +9,7 @@ import {
   steerRun,
   theoremSteerRequestSchema,
 } from '../../web/src/server/mod.ts';
+import { type OwnItem, ownReads } from '../../web/src/server/own-inbox.ts';
 
 Deno.test('a steer body keeps the trimmed id, and its message is one user message', () => {
   const body = theoremSteerRequestSchema.parse({
@@ -114,4 +116,79 @@ Deno.test('a stop that asks as its hold closes is not stopped', async () => {
   await stop.clear('turn-2', 'hold-2');
   assertEquals(await waiting, false);
   assertEquals(await stop.ask('turn-2'), false);
+});
+
+/** A person's message `id`, as the inbox holds it. */
+function said(id: string): OwnItem {
+  return personMessageOf({ id, input: { text: id } });
+}
+
+/** A late result `id`, as the inbox holds it. */
+function ended(id: string): OwnItem {
+  return {
+    id,
+    kind: 'late_result',
+    handovers: [],
+    outcome: {
+      event: {
+        type: 'tool',
+        tool: {
+          operationId: id,
+          callId: id,
+          name: 'job',
+          at: 1,
+          phase: 'complete',
+          output: 'done',
+          readBack: 'done',
+        },
+      },
+      effects: 'completed',
+      replay: {},
+    },
+  };
+}
+
+/** The reads of a reply that opened with `opened`; each later take gives the next of `takes`. */
+function readsOf(opened: readonly OwnItem[], takes: OwnItem[][] = []) {
+  let asked = 0;
+  const run: ReplyRun<OwnItem> = {
+    hold: 'hold-1',
+    reply: 'reply-1',
+    opening: 'wake',
+    opened,
+    resumed: [],
+    signal: new AbortController().signal,
+    take: () => {
+      asked += 1;
+      return Promise.resolve(takes.shift() ?? []);
+    },
+  };
+  const reads = ownReads(run);
+  return {
+    asked: () => asked,
+    late: async (stage: 'pre_turn' | 'post_tool', step: number) =>
+      (await reads.late({ stage, step, host: undefined })).map(
+        ({ event }) => event.tool.operationId,
+      ),
+    message: async (stage: 'pre_turn' | 'post_tool', step: number) => {
+      const asks = await reads.stage({ stage, step, history: [] });
+      return asks && 'injectId' in asks ? asks.injectId : undefined;
+    },
+  };
+}
+
+Deno.test('a reply that opened with a message and a late result gives each to its own reader', async () => {
+  const reads = readsOf([said('steer-1'), ended('op-1')]);
+  // The kernel asks for late results before its first step, and runs `pre_turn` at that step.
+  assertEquals(await reads.late('pre_turn', 0), ['op-1']);
+  assertEquals(await reads.message('pre_turn', 1), 'steer-1');
+  assertEquals(reads.asked(), 0, 'one moment takes once');
+});
+
+Deno.test('a late result taken beside the first of two calls is read once the step ends', async () => {
+  const reads = readsOf([], [[said('steer-1'), ended('op-1')], [said('steer-2')]]);
+  assertEquals(await reads.message('pre_turn', 1), undefined);
+  assertEquals(await reads.message('post_tool', 1), 'steer-1');
+  assertEquals(await reads.message('post_tool', 1), 'steer-2');
+  assertEquals(await reads.late('post_tool', 1), ['op-1']);
 });

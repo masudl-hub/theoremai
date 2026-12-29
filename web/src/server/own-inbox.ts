@@ -261,39 +261,46 @@ export type OwnReads = {
 
 /**
  * One take of the hold at each moment, shared by the two readers: the kernel asks for late results,
- * and the stage handler for a message. Each reader reads a moment once.
+ * and the stage handler for a message. Each reader reads a moment once. What a take gives waits
+ * for its own reader, which may name the moment by another step or read it after a later take.
  */
 export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
-  type Moment = { items: Promise<readonly OwnItem[]>; read: Set<'late' | 'stage'> };
+  type Reader = 'late' | 'stage';
+  type Moment = { taken: Promise<void>; read: Set<Reader> };
   const moments = new Map<string, Moment>();
+  const waiting: { late: LateResultItem[]; stage: PersonMessage[] } = { late: [], stage: [] };
   let opening = true;
   const handed = new Set<string>();
   let last: string | undefined;
   let refused: string | undefined;
-  const items = (who: 'late' | 'stage', at: TakeAt): Promise<readonly OwnItem[]> => {
-    const key = `${at.stage}:${at.step}`;
+  const take = async (at: TakeAt, first: boolean): Promise<void> => {
+    for (const item of first ? run.opened : await run.take(at)) {
+      if (isPersonMessage(item)) waiting.stage.push(item);
+      else waiting.late.push(item);
+    }
+  };
+  const read = async (who: Reader, at: TakeAt): Promise<void> => {
+    // why: The kernel opens a turn's late results at step 0 and its `pre_turn` stage at step 1: one moment.
+    const key = at.stage === 'pre_turn' ? at.stage : `${at.stage}:${at.step}`;
     let moment = moments.get(key);
     if (!moment || moment.read.has(who)) {
       const first = opening && at.stage === 'pre_turn';
       opening &&= !first;
-      moment = {
-        items: first ? Promise.resolve(run.opened) : run.take(at),
-        read: new Set(),
-      };
+      moment = { taken: take(at, first), read: new Set() };
       moments.set(key, moment);
     }
     moment.read.add(who);
-    return moment.items;
+    await moment.taken;
   };
   return {
-    late: async ({ stage, step }) =>
-      (await items('late', { stage, step }))
-        .filter((item): item is LateResultItem => item.kind === 'late_result')
-        .map((item) => item.outcome),
+    late: async ({ stage, step }) => {
+      await read('late', { stage, step });
+      return waiting.late.splice(0).map((item) => item.outcome);
+    },
     stage: async ({ stage, step }) => {
       if (!isTurnInjectStage(stage)) return undefined;
-      const taken = await items('stage', { stage, step });
-      const message = taken.find(isPersonMessage);
+      await read('stage', { stage, step });
+      const message = waiting.stage.shift();
       last = message?.id;
       if (!message) return undefined;
       handed.add(message.id);

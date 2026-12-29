@@ -2,4 +2,4 @@
 import { notifyOAuthComplete } from '@theoremjs/react';
 
 notifyOAuthComplete(new URL(location.href).searchParams.get('slot') ?? '');
-window.close();
+globalThis.close();

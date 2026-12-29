@@ -66,7 +66,6 @@ import {
   HTTP_NOT_FOUND,
 } from '@theoremjs/agents/host';
 import {
-  blockWithoutToolData,
   clientProfileInterface,
   eventWithoutToolData,
   profileShowsToolData,
@@ -76,7 +75,6 @@ import type { ToolBackgroundService } from '@theoremjs/agents/kernel';
 import { hostInterface, theoremHostCallRequestSchema } from '../client/host-transport.ts';
 import {
   type ConversationLine,
-  type ConversationView,
   KEEP_ALIVE_HEADER,
   type TheoremSavedMessage,
   type TheoremSteerRequest,
@@ -111,6 +109,7 @@ import {
 import type { TheoremConversationStore } from './conversation-store.ts';
 import type { TheoremCredentialStore, TheoremCredentials } from './credential-store.ts';
 import type { TheoremNotifier } from './notifier.ts';
+import { shownBlocks, shownView } from './reader-blocks.ts';
 import type { TheoremReplyFeed } from './reply-feed.ts';
 import type { MutableStore, SessionStateStore } from './session-authority.ts';
 import { type CallsContext, type CoreContext, callEvents, sessionParts } from './session-calls.ts';
@@ -500,33 +499,6 @@ function shownLine(ctx: HandlerContext, line: ReplyLine): ReplyLine | undefined 
   return profileShowsToolData(ctx.profile) ? event : eventWithoutToolData(event);
 }
 
-/** Blocks as the page may have them, by `shownLine`'s rule. */
-function shownBlocks(ctx: HandlerContext, list: readonly TranscriptBlock[]): TranscriptBlock[] {
-  return profileShowsToolData(ctx.profile)
-    ? [...list]
-    : list.flatMap((block) => blockWithoutToolData(block) ?? []);
-}
-
-/** The conversation as the page may have it, by `shownLine`'s rule. */
-function shownView(ctx: HandlerContext, view: ConversationView): ConversationView {
-  if (profileShowsToolData(ctx.profile)) return view;
-  const blocks = (list: readonly TranscriptBlock[]) => shownBlocks(ctx, list);
-  const { paused, running, ...rest } = view;
-  return {
-    ...rest,
-    transcript: blocks(view.transcript),
-    ...(running ? { running: { ...running, prompt: blocks(running.prompt) } } : {}),
-    ...(paused
-      ? {
-          paused: {
-            events: paused.events.flatMap((event) => eventWithoutToolData(event) ?? []),
-            blocks: blocks(paused.blocks),
-          },
-        }
-      : {}),
-  };
-}
-
 function eventStream(
   ctx: HandlerContext,
   request: Request,
@@ -843,10 +815,10 @@ async function conversation(
   const at = contextOf(ctx, request, session.id);
   if (body.before !== undefined) {
     const page = await core.earlier(at, { ref: body.conversation, before: body.before });
-    return jsonResponse(200, { ...page, transcript: shownBlocks(ctx, page.transcript) });
+    return jsonResponse(200, { ...page, transcript: shownBlocks(ctx.profile, page.transcript) });
   }
   const view = await core.read(at, { ref: body.conversation });
-  return jsonResponse(200, shownView(ctx, view));
+  return jsonResponse(200, shownView(ctx.profile, view));
 }
 
 /**
@@ -953,7 +925,7 @@ async function rewind(
     ref: body.conversation,
     after: body.after,
   });
-  return jsonResponse(200, { ...rewound, view: shownView(ctx, rewound.view) });
+  return jsonResponse(200, { ...rewound, view: shownView(ctx.profile, rewound.view) });
 }
 
 async function steer(

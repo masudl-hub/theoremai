@@ -77,7 +77,6 @@ import {
   type ReplySaving,
   type ReplyToSave,
   type ReplyTurn,
-  readerBlock,
   readerConversationHost,
   readState,
   requireWalkAway,
@@ -118,6 +117,7 @@ import {
   steerRun,
 } from './own-inbox.ts';
 import { sessionPageDispatch } from './page-dispatch.ts';
+import { readerBlocks } from './reader-blocks.ts';
 import type { TheoremReplyFeed } from './reply-feed.ts';
 import {
   announced,
@@ -1246,7 +1246,7 @@ async function currentView<Item extends InboxItem>(
       ? {
           running: {
             ...running,
-            prompt: running.prompt.map((block) => readerBlock(host, block)),
+            prompt: readerBlocks(host, running.prompt),
           },
         }
       : {}),

@@ -495,9 +495,13 @@ export async function startStudioConversation(
   conversations: StudioConversations,
   blocks: readonly TranscriptBlock[],
 ): Promise<{ conversation: string; view: ConversationView }> {
-  const { profile, host } = await studioChat(draft, conversations);
+  const { scope, profile, host } = await studioChat(draft, conversations);
   if (!host) throw statelessRefusal('start');
-  const { ref, view } = await startConversation(host, profile, blocks);
+  const clientEvents = studioReader(draft.runtime);
+  const start = { ...conversations, clientEvents, tools: scope.tools };
+  const { ref } = await startConversation(start, profile, blocks);
+  // why: A builder reads a draft's tool data even where its people may not (`tools.showData`).
+  const view = await studioConversation(draft, conversations, { conversation: ref });
   return { conversation: ref, view };
 }
 

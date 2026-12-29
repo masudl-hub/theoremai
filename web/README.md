@@ -478,7 +478,7 @@ const transport = withPageToolDispatch(
 | `maxRequestBytes` | The largest browser request body, in bytes. Unset, a body of any size is read. |
 | `pageToolTimeoutMs` | How long the page has to answer a tool call it runs. A call it has not answered by then settles as timed out. Unset, the call waits until the page answers or the turn stops. The browser clients answer every call they get, so only a page function that never returns holds a turn. |
 | `operationRetentionMs` | Required. How long the session keeps a finished tool call's result, in milliseconds from when it finished. While it is kept, the same call asked for again gets that result and does not run again. Your app decides it: the handler has no default. |
-| `clientEvents` | Options for `forClient` and `clientError`, which prepare each event and each caught failure for the browser. `reader: 'builder'` sends the raw reason in place of the wording of the profile. Use it only in a development tool on your own machine. `redact` and `redactHost` are your own rules for an event and for the values that you keep on a saved block. All of them apply again when a page reads a saved conversation. |
+| `clientEvents` | Options for `forClient` and `clientError`, which prepare each event and each caught failure for the browser. `reader: 'builder'` sends the raw reason in place of the wording of the profile. Use it only in a development tool on your own machine. `redact` and `redactHost` are your own rules for an event and for the values that you keep on a saved block. All of them apply again when a page reads a saved conversation. Each saved block goes through as the event it came from, so `redact` can get the same content more than once. When `redact` returns an event of another type, the page does not get that block. |
 | `onError` | Receives each error that the handler catches. A visitor sees the wording of the profile for that kind of error, never the error. |
 
 ### Defaults
@@ -493,13 +493,14 @@ A model profile that leaves out `maxSteps` makes at most 20 model calls a turn.
 
 ### Start a conversation with content
 
-`startConversation` stores a conversation that opens on blocks you wrote, and returns its ref and its view. The model reads the blocks as history, so the user's next message is a follow-up.
+`startConversation` stores a conversation that opens on blocks you wrote, and returns its ref and its view. The model reads the blocks as history, so the user's next message is a follow-up. Pass the same `clientEvents` as you give the handler: the view goes to the page, so the same rules apply to it. If your handler has none, pass `undefined`.
 
 ```ts
 import { startConversation, theoremSession } from '@theoremjs/web/server';
 
 const session = theoremSession(request);
-const { ref } = await startConversation({ sessionId: session.id, store: conversationStore }, profile, [
+const host = { sessionId: session.id, store: conversationStore, clientEvents };
+const { ref, view } = await startConversation(host, profile, [
   { id: 'ask', kind: 'user-text', text: 'Two days in Lisbon. Where should I stay?' },
   { id: 'reply', kind: 'text', text: 'Stay in Chiado.' },
   { id: 'done', kind: 'turn-done' },

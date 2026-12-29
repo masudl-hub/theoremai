@@ -120,7 +120,7 @@ test('a steering message reaches the running reply', async ({ page }) => {
   await send(page, '[call lookup_city {"city":"Porto"}] [hold steer]');
   await expect(page.getByText('Working', { exact: true })).toBeVisible();
   await sendBy(page, /^Steer/, '[steer] go north');
-  await expect(page.getByText('Steering', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
   await release(page, 'steer');
   await expect(page.getByText('Fake reply on full to "[steer] go north" steered')).toBeVisible();
   const asked = (await seen(page)).at(-1)?.body.messages ?? [];

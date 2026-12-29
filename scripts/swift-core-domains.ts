@@ -16,6 +16,8 @@ const VERSION = '17.0.0';
 const OUT = new URL('../swift/core/built/domain-table.ts', import.meta.url);
 const FILES = `https://www.unicode.org/Public/${VERSION}`;
 const POINTS = 0x110000;
+/** The Unicode version of the oldest engine the core runs in, which is that of iOS 17. */
+const OLDEST = 15;
 const [NON_JOINER, JOINER] = [0x200c, 0x200d];
 
 /** A file of Unicode's as what it says of each code point: the fields after the first. */
@@ -35,12 +37,13 @@ async function read(path: string): Promise<string[][]> {
   return said;
 }
 
-const [uses, categories, directions, joinings, classes] = await Promise.all([
+const [uses, categories, directions, joinings, classes, ages] = await Promise.all([
   read('idna/IdnaMappingTable.txt'),
   read('ucd/extracted/DerivedGeneralCategory.txt'),
   read('ucd/extracted/DerivedBidiClass.txt'),
   read('ucd/extracted/DerivedJoiningType.txt'),
   read('ucd/extracted/DerivedCombiningClass.txt'),
+  read('ucd/DerivedAge.txt'),
 ]);
 
 /** What becomes of a character inside a name; undefined when it cannot be there. */
@@ -74,6 +77,9 @@ const kindOf = (point: number) => KIND[directions[point][0]] ?? 'N';
 const joinOf = (point: number) =>
   // invariant: Combining class 9 is the virama.
   classes[point][0] === '9' ? 'V' : (JOIN[joinings[point][0]] ?? '.');
+const isMark = (point: number) => categories[point][0].startsWith('M');
+/** Whether the oldest engine does not know the character, so cannot fold it. */
+const isNew = (point: number) => Number.parseFloat(ages[point][0]) > OLDEST;
 /** Whether this version has no character there. A noncharacter never will be one. */
 const isFree = (point: number) =>
   categories[point][0] === 'Cn' &&
@@ -109,9 +115,11 @@ class Runs {
 
 const kinds = new Runs();
 const joins = new Runs();
+const marks = new Runs();
 const mapped: [string, string][] = [];
 for (let point = 0; point < POINTS; point++) {
   const char = String.fromCodePoint(point);
+  marks.add(isMark(point) ? 'M' : isFree(point) ? undefined : '.');
   if (point < 0x80) {
     // why: What ASCII a host cannot have is for the URL to say, once the name is read.
     kinds.add(/[a-z]/i.test(char) ? 'L' : /\d/.test(char) ? 'E' : 'N');
@@ -130,7 +138,7 @@ for (let point = 0; point < POINTS; point++) {
     kinds.add('-');
     joins.add(undefined);
   } else {
-    if (becomes !== fold(char)) mapped.push([char, becomes]);
+    if (isNew(point) ? becomes !== char : becomes !== fold(char)) mapped.push([char, becomes]);
     // invariant: A mapped character is a possible one; what it becomes is asked for its kind.
     kinds.add(becomes === char ? kindOf(point) : kinds.possible ? undefined : 'N');
     joins.add(becomes === char ? joinOf(point) : undefined);
@@ -153,7 +161,11 @@ export const KINDS =
 export const JOINS =
   '${joins}';
 
-/** The characters a name has in another form than \`fold\` gives. */
+/** Runs of the same form: \`M\` for a mark, which no label starts with. */
+export const MARKS =
+  '${marks}';
+
+/** The characters a name has in another form than \`fold\` gives in each engine. */
 export const MAPPED: Record<string, string> = ${JSON.stringify(Object.fromEntries(mapped), null, 2)};
 `,
 );

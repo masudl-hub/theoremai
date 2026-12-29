@@ -52,6 +52,7 @@ These functions do what the client core needs. Each limit below is deliberate.
 - `decodeAudioData` reads WAV files only.
 - `getUserMedia` gives a microphone only. For a camera, pass `startVideo` to the live call.
 - A domain name with a character that is newer than Unicode 17 is refused. The table in `built/domain-table.ts` comes from Unicode's own files, so it does not depend on your version of Deno. To use a newer Unicode, change `VERSION` in `scripts/swift-core-domains.ts`. Then run `deno run --allow-net=www.unicode.org --allow-write scripts/swift-core-domains.ts`.
+- The system's JavaScript engine joins a letter and its marks into one character. An engine that is older than a character does not join it, so a domain name that needs it can be read in another way.
 
 `TextDecoder` reads each encoding of the Encoding standard. Its tables are in `built/encoding-tables.ts`. To make them again, run `deno run --allow-net=encoding.spec.whatwg.org --allow-write scripts/swift-core-encodings.ts`.
 

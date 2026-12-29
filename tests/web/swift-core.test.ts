@@ -563,9 +563,27 @@ Deno.test('URL has a table of every character of its Unicode version', () => {
   assertEquals(kinds.filter((kind) => kind === '?').length, 0x110000 - taken);
 });
 
+Deno.test('URL knows the newest marks and capitals in an engine that does not', () => {
+  // why: These came in versions 16 and 17 of Unicode. The JavaScript engine of Deno 2.9.8 has version
+  // 16, and that of an iPhone with iOS 17 has version 15.
+  for (const mark of ['\u1ad5', '\u1adc', '\u1ae3', '\u1aea', '\u{11b66}', '\u{113b8}']) {
+    assertStrictEquals(urls.URL.parse(`http://${mark}/`), null);
+    assert(urls.URL.canParse(`http://a${mark}/`));
+  }
+  for (const [capital, small] of [
+    ['\u{10d50}', '\u{10d70}'],
+    ['\ua7ce', '\ua7cf'],
+    ['\u{16ea0}', '\u{16ebb}'],
+  ]) {
+    const [ours, plain] = [capital, small].map((name) => new urls.URL(`http://${name}/`).hostname);
+    assertStrictEquals(ours, plain);
+  }
+});
+
 Deno.test('URL knows each character, its direction and how it joins as Deno does', () => {
   const pick = numbers(7);
   const places: ((char: string) => string)[] = [
+    (char) => char,
     (char) => `a${char}a`,
     (char) => `\u05d0${char}\u05d0`,
     (char) => `${char}\u05d0`,
@@ -589,7 +607,7 @@ Deno.test('URL knows each character, its direction and how it joins as Deno does
     const isPlain = !isPossible || kinds[point] === 'L';
     if (isPlain && point % 23 !== start && kinds[point] === kinds[point - 1]) continue;
     const char = String.fromCodePoint(point);
-    const wrong = (isPossible ? places : places.slice(0, 2)).find((place) => {
+    const wrong = (isPossible ? places : places.slice(0, 3)).find((place) => {
       const url = `http://${place(char)}/`;
       return urls.URL.parse(url)?.hostname !== URL.parse(url)?.hostname;
     });

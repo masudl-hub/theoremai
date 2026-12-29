@@ -84,7 +84,6 @@ jobs:
         run: deno task swift-parity
 
       - name: Build the Swift tests
-        id: build
         working-directory: swift
         run: swift build --build-tests
 
@@ -94,10 +93,3 @@ jobs:
         env:
           NO_COLOR: '1'
         run: scripts/swift-test.sh 900
-
-      - name: Compile for iPhone
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        working-directory: swift
-        run: >
-          xcodebuild -scheme Theorem-Package -destination 'generic/platform=iOS'
-          -derivedDataPath .build/ios build

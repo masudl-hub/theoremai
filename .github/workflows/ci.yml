@@ -284,11 +284,47 @@ jobs:
           npm version "0.0.0-pr.${GITHUB_RUN_ID}" --no-git-tag-version
           npm publish --dry-run --access public --tag ci-validate
 
+  # The Swift package as it is published, compiled for iPhone. swift.yml runs its tests.
+  swift-package:
+    # The Swift 6.0 tools need Xcode 16 or later; this image ships Xcode 16.x.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.x
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix web ci
+          npm --prefix react ci
+
+      - name: Write the package
+        run: |
+          deno task swift:build
+          deno task swift:package "$RUNNER_TEMP/package"
+
+      - name: Compile it for iPhone
+        run: >
+          cd "$RUNNER_TEMP/package" &&
+          xcodebuild -scheme Theorem-Package -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/build" build
+
   preview:
-    needs: [lint, check, test-types, fallow, publish-dry-run]
+    needs: [lint, check, test-types, fallow, publish-dry-run, swift-package]
     if: github.event_name == 'push' && github.ref_name != 'main'
     permissions:
-      contents: read
+      contents: write
       id-token: write
     uses: ./.github/workflows/publish-npm-preview.yml
     secrets:

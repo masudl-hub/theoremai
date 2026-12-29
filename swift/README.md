@@ -24,13 +24,15 @@ The **client core** is the same code that the web packages use. The package incl
 
 ## Install
 
-The package is not published yet. To use it from this repository, build the client core first. Run this command from the root of the repository, and again after each update:
+Swift Package Manager installs the package from Theorem's repository. The package has the same versions as the npm packages, previews included. Use the version that your host uses.
 
-```bash
-deno task swift:build
+In Xcode, select **File > Add Package Dependencies**, enter `https://github.com/masudl-hub/theoremai`, and select **Exact Version**. In a `Package.swift`, write:
+
+```text
+.package(url: "https://github.com/masudl-hub/theoremai", exact: "<version>")
 ```
 
-Then add the `swift` folder to your app as a local package, and add the products that you need.
+Then add the products that you need. In a target, a product is `.product(name: "TheoremUI", package: "theoremai")`.
 
 | Product | Content |
 | --- | --- |
@@ -326,6 +328,12 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 | `deno task swift-parity` | Compares what the web packages offer with `swift/parity.json` |
 | `deno task swift-screens` | Prints each screen that changed since someone last compared it with its web screen |
 | `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
+
+To use the package from this repository, build the client core first. Run this command from the root of the repository, and again after each change. Then add the `swift` folder to your app as a local package.
+
+```bash
+deno task swift:build
+```
 
 Run `swift test` in the `swift` folder for the tests of the package.
 

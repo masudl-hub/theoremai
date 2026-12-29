@@ -71,6 +71,10 @@ jobs:
           npm run build:npm:react
           npm run build:npm:studio
 
+      # The Swift package ships in lockstep too. Its core is built before anything publishes.
+      - name: Build the client core the Swift package holds
+        run: deno task swift:build
+
       - name: Publish to npm
         working-directory: npm
         run: npm publish --access public --provenance
@@ -94,6 +98,9 @@ jobs:
         run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish the Swift package
+        run: deno run --allow-read --allow-write --allow-env --allow-run=git scripts/publish-swift.ts
 
       # The release on GitHub names the commit that went out. Its text comes from the version's
       # docs/releases file, which lint:docs requires, and checks for length, before the bump can merge.

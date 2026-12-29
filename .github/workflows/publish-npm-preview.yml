@@ -1,8 +1,9 @@
 name: Publish npm preview
 
 # CI calls this after a push to a release branch (named for its version, like 0.3.4) passes,
-# and it publishes all four packages to npm under the `next` tag, so an app can take the change
-# without a release. `latest` moves only when publish-npm.yml publishes a version from main.
+# and it publishes all four packages to npm under the `next` tag, and the Swift package at the same
+# version as a tag in this repository, so an app can take the change without a release. `latest` moves
+# only when publish-npm.yml publishes a version from main.
 # A run that failed part way can be rerun: it skips the packages already up at its version.
 on:
   workflow_call:
@@ -11,8 +12,9 @@ on:
         required: true
   workflow_dispatch:
 
+# contents: the Swift package is a commit and a tag here.
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 jobs:
@@ -67,7 +69,10 @@ jobs:
           npm run build:npm:react
           npm run build:npm:studio
 
-      - name: Publish the four packages and move next
+      - name: Build the client core the Swift package holds
+        run: deno task swift:build
+
+      - name: Publish the five packages and move next
         run: deno run --allow-read --allow-write --allow-env --allow-run=git,npm scripts/publish-preview.ts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

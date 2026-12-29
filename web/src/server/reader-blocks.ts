@@ -227,6 +227,11 @@ function toolPartOf(
       ? [one.tool.state as PhaseOf<'complete'>]
       : [],
   );
+  const { mimeType, data, uri, type, sent, description, metadata } = block;
+  const words = {
+    ...(description === undefined ? {} : { description }),
+    ...(metadata === undefined ? {} : { metadata }),
+  };
   for (const ended of calls.reverse()) {
     const part = ended.parts?.find(
       (one) =>
@@ -234,17 +239,15 @@ function toolPartOf(
         one.mimeType === block.mimeType &&
         ('data' in one ? one.data === block.data : one.uri === block.uri),
     );
-    if (part) return { ended, part };
+    if (part) return { ended, part: { ...part, ...words } };
   }
   // why: A page may start after the call, so the rule reads the file with no name for its tool.
-  const { mimeType, data, uri, type, sent, description, metadata } = block;
   const part = {
     type: type ?? mediaKindForMime(mimeType) ?? 'document',
     mimeType,
     ...(data === undefined ? { uri: uri ?? '' } : { data }),
     ...(data !== undefined && sent ? { sent } : {}),
-    ...(description === undefined ? {} : { description }),
-    ...(metadata === undefined ? {} : { metadata }),
+    ...words,
   } as ToolOutputPart;
   return { ended: { phase: 'complete', name: '', callId: '', at: 0, output: undefined }, part };
 }
@@ -268,15 +271,13 @@ function readerMedia(
   const [file] = ruledPhase(host, { ...ended, parts: [part] })?.parts ?? [];
   if (!file || file.type === 'text') return undefined;
   const { description: _described, metadata: _noted, ...own } = block;
+  // why: A part with bytes has no `description` of its own, but the words the app saved ride on it.
+  const { description }: { mimeType: string; description?: string } = file;
   return {
     ...own,
     mimeType: file.mimeType,
-    ...('data' in file
-      ? { data: file.data }
-      : {
-          ...(block.uri === undefined ? {} : { uri: file.uri }),
-          ...(file.description === undefined ? {} : { description: file.description }),
-        }),
+    ...('data' in file ? { data: file.data } : block.uri === undefined ? {} : { uri: file.uri }),
+    ...(description === undefined ? {} : { description }),
     ...(file.metadata === undefined ? {} : { metadata: file.metadata }),
   };
 }

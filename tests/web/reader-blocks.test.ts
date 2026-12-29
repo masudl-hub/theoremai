@@ -112,6 +112,17 @@ const SAVED: { [K in TranscriptBlock['kind']]: (TranscriptBlock & { kind: K })[]
     },
     { id: 'b21', kind: 'media', mimeType: 'image/png', sent: true, description: 'SECRET' },
     { id: 'b22', kind: 'media', mimeType: 'image/png', data: 'SECRET', metadata: { n: 'SECRET' } },
+    { id: 'b23', kind: 'media', mimeType: 'image/png', data: 'SECRET', description: 'SECRET' },
+    // The same bytes as the call's own file, with words the app added.
+    {
+      id: 'b24',
+      kind: 'media',
+      mimeType: FILE.mimeType,
+      data: FILE.data,
+      fromTool: true,
+      description: 'SECRET',
+      metadata: FILE.metadata,
+    },
   ],
   grounding: [{ id: 'b11', kind: 'grounding', grounding: { searchHtml: 'SECRET' } }],
   citation: [

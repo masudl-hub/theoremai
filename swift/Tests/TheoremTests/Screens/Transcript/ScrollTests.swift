@@ -99,11 +99,15 @@ private struct BookView: View {
       + rows.joined(separator: ", ")
   }
 
-  /// Rests as `rest` does, and says when the list came to each place it had.
-  private func follow(_ view: NSScrollView, _ stage: Stage, _ seconds: Double) async -> String {
+  /// Rests as `rest` does, for longer while the list has yet to settle, and says when the list came
+  /// to each place it had.
+  private func follow(
+    _ view: NSScrollView, _ stage: Stage, _ seconds: Double, until isSettled: () -> Bool
+  ) async -> String {
     let began = Date()
     var (path, last, turns) = ([String](), "", 0)
-    while Date() < began.addingTimeInterval(seconds) || turns < 12 {
+    // why: The list puts a row back for twenty short waits, and each look lets one of them end.
+    while Date() < began.addingTimeInterval(seconds) || turns < 12 || (!isSettled() && turns < 60) {
       await rest(stage, 0.01, turns: 1)
       turns += 1
       let now = lie(view, stage)
@@ -238,10 +242,12 @@ private struct BookView: View {
     let before = lie(view, stage)
     if landing != .failed { book.rows = said(0..<80) }
     book.earlier = landing == .last ? .none_ : .more
-    let path = await follow(view, stage, 0.3)
-    let landed = try #require(top(stage, label))
     // why: At the very top the line itself is on screen, so the rows close up as it goes.
-    let gap: CGFloat = landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2
+    var gap: CGFloat { landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2 }
+    let path = await follow(view, stage, 0.3) {
+      top(stage, label).map { abs($0 - start) < gap } ?? false
+    }
+    let landed = try #require(top(stage, label))
     #expect(
       abs(landed - start) < gap,
       "moved \(landed - start) of \(label), from \(start):\n\(before)\n\(path)")
@@ -278,6 +284,43 @@ private struct BookView: View {
     step(view, by: -100)
     await rest(stage, 0.1)
     #expect(abs(view.contentView.bounds.minY - before - 100) < 2, "the person's scroll was undone")
+  }
+
+  @Test func aRowThatComesBackHasItsPlaceAgain() {
+    let rows = RowPlaces()
+    var changes = 0
+    rows.onChange = { changes += 1 }
+    rows.cameBack("q")
+    #expect(rows.places.isEmpty && changes == 0)
+    let place = RowPlaces.Place(top: 200, height: 72)
+    rows.note("q", place)
+    rows.cameBack("q")
+    #expect(changes == 1)
+    rows.left("q")
+    #expect(rows.places["q"] == nil)
+    rows.cameBack("q")
+    #expect(rows.places["q"] == place)
+    #expect(changes == 3)
+  }
+
+  /// Each scroll of this list misses by `miss`, or goes only a `part` of the way.
+  @Test(
+    arguments: [
+      (miss: 0, part: 1), (miss: 4, part: 1), (miss: -9, part: 1), (miss: 0, part: 0.5),
+    ])
+  func aRowAtRestIsPutBackWhereScrollsMiss(_ miss: CGFloat, _ part: CGFloat) {
+    let (window, height): (CGFloat, CGFloat) = (700, 72)
+    var hold = RowHold(key: "q", top: 16, height: height)
+    var row: CGFloat = 40
+    var scrolls = 0
+    for _ in 0..<20 {
+      let place = RowPlaces.Place(top: row, height: height)
+      guard let anchor = hold.anchorAtRest(for: place, top: 0, window: window) else { continue }
+      scrolls += 1
+      row += (anchor.y * (window - height) + miss - row) * part
+    }
+    #expect(abs(row - 16) <= 1, "at \(row)")
+    #expect(scrolls < 12)
   }
 
   @Test func theListMovingUnderItselfIsNotThePersonLeaving() {

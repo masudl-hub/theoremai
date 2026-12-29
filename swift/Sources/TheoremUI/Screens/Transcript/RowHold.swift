@@ -12,10 +12,25 @@ import SwiftUI
   }
 
   private(set) var places: [String: Place] = [:]
+  /// The last place of every row, in view or not.
+  private var last: [String: Place] = [:]
   var onChange: () -> Void = {}
 
-  /// Takes the place of a row, or nil once it left the view.
-  func note(_ key: String, _ place: Place?) {
+  /// Takes the place of a row.
+  func note(_ key: String, _ place: Place) {
+    last[key] = place
+    places[key] = place
+    onChange()
+  }
+
+  func left(_ key: String) {
+    places[key] = nil
+    onChange()
+  }
+
+  // why: A row that comes back to the place it had does not tell it again.
+  func cameBack(_ key: String) {
+    guard places[key] == nil, let place = last[key] else { return }
     places[key] = place
     onChange()
   }
@@ -39,12 +54,17 @@ struct RowHold {
   /// From the top of the window.
   let top: CGFloat
   let height: CGFloat
+  /// Where a scroll aims to have the row, which is off `top` by as much as scrolls miss it.
+  private var aim: CGFloat
+  /// Where the row was at the last look.
+  private var seen: CGFloat?
   private var triesLeft = 8
 
   init(key: String, top: CGFloat, height: CGFloat) {
     self.key = key
     self.top = top
     self.height = height
+    aim = top
   }
 
   /// The anchor that a scroll to the row needs to put it back, or nil where it is in place. A row
@@ -52,11 +72,33 @@ struct RowHold {
   mutating func anchor(for place: RowPlaces.Place?, top now: CGFloat, window: CGFloat)
     -> UnitPoint?
   {
+    guard triesLeft > 0, let anchor = scroll(for: place, top: now, window: window) else {
+      return nil
+    }
+    triesLeft -= 1
+    return anchor
+  }
+
+  /// The anchor for a row that came to rest out of place, or nil while it moves or where it is in
+  /// place. Call it at intervals: a row is at rest where two looks find it in one place.
+  mutating func anchorAtRest(for place: RowPlaces.Place?, top now: CGFloat, window: CGFloat)
+    -> UnitPoint?
+  {
+    let found = place.map { $0.top - now }
+    defer { seen = found }
+    guard let found, let seen, abs(found - seen) < 0.5 else { return nil }
+    // why: The SwiftUI of macOS 15 can leave the row some points from where the scroll aimed, and
+    // the same scroll again would leave it there again.
+    if abs(found - top) > 1 { aim = min(max(aim + top - found, top - 100), top + 100) }
+    return scroll(for: place, top: now, window: window)
+  }
+
+  private func scroll(for place: RowPlaces.Place?, top now: CGFloat, window: CGFloat)
+    -> UnitPoint?
+  {
     let room = window - (place?.height ?? height)
     let isOff = place.map { abs($0.top - now - top) > 1 } ?? true
-    guard isOff, abs(room) > 1, triesLeft > 0 else { return nil }
-    triesLeft -= 1
-    return UnitPoint(x: 0, y: top / room)
+    return isOff && abs(room) > 1 ? UnitPoint(x: 0, y: aim / room) : nil
   }
 }
 
@@ -70,7 +112,8 @@ extension View {
       } action: {
         places.note(key, $0)
       }
-      .onDisappear { places.note(key, nil) }
+      .onAppear { places.cameBack(key) }
+      .onDisappear { places.left(key) }
     } else {
       self
     }

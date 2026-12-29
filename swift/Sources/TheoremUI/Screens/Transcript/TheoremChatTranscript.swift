@@ -125,6 +125,8 @@ struct EarlierPager {
   private var hold: RowHold?
   private var isPuttingBack = false
   private var holding: Task<Void, Never>?
+  var scroll: (_ key: String, _ anchor: UnitPoint) -> Void = { _, _ in }
+  var redraw: () -> Void = {}
   /// Whether the person moves the list. Nil until the system says.
   var isMoving: Bool? { didSet { if isMoving != false { hold = nil } } }
 
@@ -143,8 +145,9 @@ struct EarlierPager {
       for _ in 0..<20 {
         try? await Task.sleep(for: .milliseconds(50))
         if Task.isCancelled { return }
+        await self?.putBackAtRest()
       }
-      self?.letGo()
+      if !Task.isCancelled { self?.letGo() }
     }
   }
 
@@ -157,7 +160,7 @@ struct EarlierPager {
 
   /// Puts the held row back where it was. The SwiftUI of iOS 18 and macOS 15 keeps a row's place
   /// only roughly as rows come above it.
-  func putBack(_ reader: ScrollViewProxy, then redraw: @escaping () -> Void) {
+  func putBack() {
     guard hold != nil, !isPuttingBack else { return }
     isPuttingBack = true
     // why: The list and its rows tell their places one by one, and only all of them agree.
@@ -166,12 +169,25 @@ struct EarlierPager {
       guard let key = hold?.key,
         let anchor = hold?.anchor(for: rows.places[key], top: place.top, window: place.window)
       else { return }
-      reader.scrollTo(key, anchor: anchor)
-      // why: The next time the list is drawn it goes to that place once more. If the person's own
-      // scroll were what draws it, that scroll would be undone.
-      await Task.yield()
-      redraw()
+      await go(to: key, anchor)
     }
+  }
+
+  /// Puts back a row that no longer moves, so that no change of place calls `putBack`.
+  private func putBackAtRest() async {
+    guard !isPuttingBack, let key = hold?.key,
+      let anchor = hold?.anchorAtRest(
+        for: rows.places[key], top: place.top, window: place.window)
+    else { return }
+    await go(to: key, anchor)
+  }
+
+  private func go(to key: String, _ anchor: UnitPoint) async {
+    scroll(key, anchor)
+    // why: The next time the list is drawn it goes to that place once more. If the person's own
+    // scroll were what draws it, that scroll would be undone.
+    await Task.yield()
+    redraw()
   }
 }
 
@@ -259,9 +275,9 @@ struct ScrollingTranscript: View {
           .modifier(OpensAtEnd())
           .onScrollMotion { track.isMoving = $0 }
           .onAppear {
-            track.rows.onChange = { [weak track] in
-              track?.putBack(reader) { putBacks += 1 }
-            }
+            track.scroll = { reader.scrollTo($0, anchor: $1) }
+            track.redraw = { putBacks += 1 }
+            track.rows.onChange = { [weak track] in track?.putBack() }
           }
           .onDisappear { track.letGo() }
           .coordinateSpace(name: Self.space)
@@ -335,7 +351,7 @@ struct ScrollingTranscript: View {
 
   private func move(to place: ScrollPlace, _ reader: ScrollViewProxy) {
     track.place = place
-    track.putBack(reader) { putBacks += 1 }
+    track.putBack()
     if place.top < place.window * EarlierPager.reach || track.pager.isWaiting { checkTop() }
     if track.follower.move(top: place.top, height: place.height, window: place.window) {
       reader.scrollTo(Self.end, anchor: .bottom)

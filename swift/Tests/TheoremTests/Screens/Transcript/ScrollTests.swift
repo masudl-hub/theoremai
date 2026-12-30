@@ -250,6 +250,7 @@ private struct BookView: View {
       })
     let start = try #require(top(stage, label))
     let before = lie(view, stage, book.track)
+    #expect(abs(book.track.place.top - view.contentView.bounds.minY) < 1, "\(before)")
     if landing != .failed { book.rows = said(0..<80) }
     book.earlier = landing == .last ? .none_ : .more
     // why: At the very top the line itself is on screen, so the rows close up as it goes.
@@ -263,6 +264,23 @@ private struct BookView: View {
       "moved \(landed - start) of \(label), from \(start):\n\(before)\n\(path)")
     #expect(landing == .failed || view.contentView.bounds.minY > 2_000)
     #expect(book.loads == 1)
+  }
+
+  /// The SwiftUI of macOS 15 can leave out the last report of a scroll. This makes the list take
+  /// the report before it for the last.
+  @Test func theListFindsItsPlaceWhereTheLastReportWasLeftOut() async throws {
+    let book = Book(said(40..<80))
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    await rest(stage, 0.2)
+    let view = try scroller(stage)
+    scroll(view, to: 1_000, stage)
+    await rest(stage, 0.2)
+    step(view, by: 100)
+    stage.settle(0.01)
+    book.track.place.top += 3.5
+    await rest(stage, 0.2)
+    let place = book.track.place
+    #expect(abs(place.top - view.contentView.bounds.minY) < 1, "the list has \(place)")
   }
 
   /// The SwiftUI of macOS 15 leaves the row up to 65 points off as the page lands. This moves the

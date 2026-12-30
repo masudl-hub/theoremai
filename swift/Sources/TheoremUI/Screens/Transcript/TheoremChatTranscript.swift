@@ -125,6 +125,9 @@ struct EarlierPager {
   private(set) var hold: RowHold?
   private var isPuttingBack = false
   private var holding: Task<Void, Never>?
+  private var looking: Task<Void, Never>?
+  /// Reads where the list lies now. Nil where it is not on screen.
+  var look: () -> ScrollPlace? = { nil }
   var scroll: (_ key: String, _ anchor: UnitPoint) -> Void = { _, _ in }
   var redraw: () -> Void = {}
   /// Whether the person moves the list. Nil until the system says.
@@ -148,6 +151,19 @@ struct EarlierPager {
         await self?.putBackAtRest()
       }
       if !Task.isCancelled { self?.letGo() }
+    }
+  }
+
+  /// Looks once more where the list lies after it told its place. Gives a place it did not tell.
+  func lookAgain(_ move: @escaping @MainActor (ScrollPlace) -> Void) {
+    looking?.cancel()
+    // why: The SwiftUI of macOS 15 can leave out the last report of a scroll. A row held by the
+    // report before it would be put back some points from where the person reads it.
+    looking = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(50))
+      guard !Task.isCancelled, let self, let found = self.look(), found != self.place
+      else { return }
+      move(found)
     }
   }
 
@@ -263,9 +279,18 @@ struct ScrollingTranscript: View {
           ScrollView {
             content(isLazy: true)
               .coordinateSpace(name: RowPlaces.space)
+              .background {
+                GeometryReader { list in
+                  Color.clear.onAppear {
+                    track.look = {
+                      let place = Self.place(of: list, window: window.size.height)
+                      return place.height > 0 ? place : nil
+                    }
+                  }
+                }
+              }
               .onGeometryChange(for: ScrollPlace.self) { [height = window.size.height] list in
-                let frame = list.frame(in: .named(Self.space))
-                return ScrollPlace(top: -frame.minY, height: frame.height, window: height)
+                Self.place(of: list, window: height)
               } action: { place in
                 move(to: place, reader)
               }
@@ -297,6 +322,11 @@ struct ScrollingTranscript: View {
         }
       }
     }
+  }
+
+  nonisolated private static func place(of list: GeometryProxy, window: CGFloat) -> ScrollPlace {
+    let frame = list.frame(in: .named(space))
+    return ScrollPlace(top: -frame.minY, height: frame.height, window: window)
   }
 
   /// The row that keeps its place as rows come above it. None at the end, where the end is kept.
@@ -351,6 +381,7 @@ struct ScrollingTranscript: View {
 
   private func move(to place: ScrollPlace, _ reader: ScrollViewProxy) {
     track.place = place
+    track.lookAgain { move(to: $0, reader) }
     track.putBack()
     if place.top < place.window * EarlierPager.reach || track.pager.isWaiting { checkTop() }
     if track.follower.move(top: place.top, height: place.height, window: place.window) {

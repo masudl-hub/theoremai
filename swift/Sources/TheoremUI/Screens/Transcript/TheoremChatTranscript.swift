@@ -133,6 +133,8 @@ struct EarlierPager {
   /// Whether the person moves the list. Nil until the system says.
   var isMoving: Bool? { didSet { if isMoving != false { hold = nil } } }
 
+  init() { rows.onChange = { [weak self] in self?.putBack() } }
+
   /// Takes what is at the top now. Where that changes, the row that the person reads is held.
   func take(first: String?, earlier: Client.ChatEarlier) {
     guard top != (first, earlier) else { return }
@@ -302,7 +304,6 @@ struct ScrollingTranscript: View {
           .onAppear {
             track.scroll = { reader.scrollTo($0, anchor: $1) }
             track.redraw = { putBacks += 1 }
-            track.rows.onChange = { [weak track] in track?.putBack() }
           }
           .onDisappear { track.letGo() }
           .coordinateSpace(name: Self.space)

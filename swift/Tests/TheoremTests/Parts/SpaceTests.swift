@@ -117,6 +117,22 @@ private func ball(_ count: Int) -> SpaceMap {
   }
 }
 
+@MainActor @Observable private final class Wave {
+  var isFrozen = false
+  @ObservationIgnored var frames = 0
+}
+
+private struct ShownWave: View {
+  let wave: Wave
+  var body: some View {
+    InkWaveform(status: .speaking, isFrozen: wave.isFrozen)
+      .environment(\.theoremInkWave) { frame in
+        wave.frames += 1
+        return Array(repeating: frame.isFrozen ? 0.06 : 0.8, count: frame.count)
+      }
+  }
+}
+
 @MainActor @Suite struct VoiceTests {
   @Test func barsEaseAndComeToRest() {
     let motion = InkWaveMotion()
@@ -128,6 +144,40 @@ private func ball(_ count: Int) -> SpaceMap {
     #expect(motion.isSettled)
     #expect(InkWaveform.lines([], shape: .pill, in: CGSize(width: 9, height: 9)).isEmpty)
     #expect(InkWaveform.lines([1], shape: .pill, in: .zero).isEmpty)
+  }
+
+  /// A frozen wave must not keep the phone drawing: its frames stop once the bars stand still, and
+  /// come back with the voice.
+  @Test func aFrozenWaveStopsDrawing() async throws {
+    let wave = Wave()
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.alphaValue = 0.02
+    window.contentView = NSHostingView(rootView: ShownWave(wave: wave))
+    window.orderFrontRegardless()
+    defer { window.close() }
+
+    func drawsAgain() async throws {
+      let before = wave.frames
+      try await until("the wave draws") { wave.frames > before + 5 }
+    }
+    func stops() async throws {
+      var (seen, still) = (wave.frames, 0)
+      try await until("the wave stops") {
+        still = wave.frames == seen ? still + 1 : 0
+        seen = wave.frames
+        return still > 150
+      }
+    }
+    try await drawsAgain()
+    wave.isFrozen = true
+    try await stops()
+    wave.isFrozen = false
+    try await drawsAgain()
+    wave.isFrozen = true
+    try await stops()
   }
 
   @Test func barsStandInsideTheirRoom() {

@@ -212,6 +212,8 @@ const markedLiveCall = (sent) => callMark(sent.realtimeInput?.text ?? '');
 function callLive(socket, [, name, args]) {
   const functionCalls = [{ id: 'live_call', name, args: JSON.parse(args) }];
   socket.write(frame({ toolCall: { functionCalls } }));
+  // why: Gemini Live ends its turn on a call it does not wait for, and the answer waits for that end.
+  socket.write(frame({ serverContent: { turnComplete: true } }));
 }
 
 function sayLive(socket, text) {

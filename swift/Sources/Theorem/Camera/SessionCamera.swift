@@ -50,9 +50,11 @@ final class SessionCamera: NSObject, CameraHardware, AVCaptureVideoDataOutputSam
       // why: The sound of the call has the app's audio session.
       session.automaticallyConfiguresApplicationAudioSession = false
       session.automaticallyConfiguresCaptureDeviceForWideColor = false
-      if session.isMultitaskingCameraAccessSupported {
-        session.isMultitaskingCameraAccessEnabled = true
-      }
+      #if !targetEnvironment(macCatalyst)
+        if session.isMultitaskingCameraAccessSupported {
+          session.isMultitaskingCameraAccessEnabled = true
+        }
+      #endif
     #endif
     try change(to: settings.facing) {
       guard session.canAddOutput(output) else { throw Self.busy }

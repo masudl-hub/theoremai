@@ -116,12 +116,21 @@ public struct InkWaveform: View {
           Self.lines(motion.bars, shape: shape, in: size), with: .foreground,
           style: StrokeStyle(lineWidth: shape == .standard ? 2 * Self.scale(shape, size) : 2))
       }
-      .onChange(of: timeline.date) {
-        if isFrozen, motion.isSettled, !isResting { isResting = true }
-      }
     }
-    .onChange(of: isFrozen) { isResting = false }
+    .task(id: isFrozen) { await restWhenSettled() }
     .accessibilityHidden(true)
+  }
+
+  /// Stops the frames of a frozen wave once its bars stand still.
+  ///
+  /// why: this looks from outside the frames. An `onChange` of the frame's date runs more than once
+  /// in a frame when the system draws the screen again, as it does while the app is inactive.
+  private func restWhenSettled() async {
+    isResting = false
+    while isFrozen, !isResting {
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      isResting = motion.isSettled
+    }
   }
 
   private func frame(at now: Double) -> InkWaveFrame {

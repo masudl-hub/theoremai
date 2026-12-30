@@ -1230,7 +1230,7 @@ function ToolRun({ calls }: { calls: readonly ToolCallRow[] }) {
  * a gate does; once answered, what it asked about, then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
  * Retry, under them: they are the person's message, drawn here instead of as a bubble.
  */
-function AskRun({ call, asked, answers }: ReplyAskPart) {
+function AskRun({ row: { call, asked, answers } }: { row: ReplyAskPart }) {
   const labels = useContext(AnswerLabels);
   const { askAnswers, askDate } = useContext(AppSlots);
   return (
@@ -1505,7 +1505,7 @@ function BodyRowView({
 }) {
   if (row.kind === 'block') return <BodyBlock block={row.block} streaming={row.streaming} />;
   if (row.kind === 'tools') return <ToolRun calls={row.calls} />;
-  if (row.kind === 'ask') return <AskRun {...row} />;
+  if (row.kind === 'ask') return <AskRun row={row} />;
   if (row.kind === 'renderable') return <ClientRenderable block={row.block} />;
   if (row.kind === 'sources') return <SourcesPart row={row} message={message} />;
   if (imageOutput) return <GeneratedGallery files={row.blocks} ratio={imageOutput.ratio} />;

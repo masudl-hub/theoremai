@@ -155,8 +155,6 @@ Provider and session changes can also require specific sections of that README.
 | [`docs/contracts/host.md`](docs/contracts/host.md) | `@theoremjs/agents/host` |
 | [`docs/contracts/cli.md`](docs/contracts/cli.md) | `@theoremjs/agents/cli` |
 
-Two migration notes explain past cuts: [`docs/MIGRATION-tool-system.md`](docs/MIGRATION-tool-system.md) (the old per-turn dynamic tools) and [`docs/MIGRATION-boundary.md`](docs/MIGRATION-boundary.md) (studio, quota, labels, and composer moved out of the package).
-
 ## Keep the package boundary
 
 The rule is: **the host decides, Theorem runs.** The [Package Boundary](README.md#package-boundary) section of the README states what Theorem must never do and lists the four invariants (P1 to P4) with the test that checks each. Do not copy that text here. Read it, and keep your change inside it.

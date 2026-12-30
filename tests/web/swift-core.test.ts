@@ -1426,25 +1426,6 @@ Deno.test('WebSocket opens, speaks and closes as a browser’s does', async () =
   await Promise.resolve();
 });
 
-/** A WAV file of two channels and three samples each, with a chunk before them that is skipped. */
-function wave(): ArrayBuffer {
-  const samples = [0, 0x4000, 0x4000, 0x4000, -0x8000, 0];
-  const data = new DataView(new ArrayBuffer(56 + samples.length * 2));
-  const name = (at: number, text: string) =>
-    new Uint8Array(data.buffer).set(new TextEncoder().encode(text), at);
-  name(0, 'RIFFxxxxWAVEfmt ');
-  data.setUint32(16, 16, true);
-  for (const [at, value] of [1, 2].entries()) data.setUint16(20 + at * 2, value, true);
-  data.setUint32(24, 24_000, true);
-  data.setUint16(34, 16, true);
-  name(36, 'LIST');
-  data.setUint32(40, 3, true);
-  name(48, 'data');
-  data.setUint32(52, 0xffffffff, true);
-  for (const [at, value] of samples.entries()) data.setInt16(56 + at * 2, value, true);
-  return data.buffer;
-}
-
 Deno.test('A call’s sound plays through the host, is measured, and ends', async () => {
   const { host, web } = installed();
   const audio = new web.AudioContext();
@@ -1492,18 +1473,16 @@ Deno.test('A call’s sound plays through the host, is measured, and ends', asyn
   first.stop();
 
   const second = source();
-  second.buffer = await audio.decodeAudioData(wave());
-  assertEquals(
-    [second.buffer.numberOfChannels, second.buffer.length, second.buffer.sampleRate],
-    [2, 3, 24_000],
-  );
+  const pair = audio.createBuffer(2, 3, 24_000);
+  pair.getChannelData(0).set([0, 0.5, -1]);
+  pair.getChannelData(1).set([0.5, 0.5, 0]);
+  second.buffer = pair;
   second.start(0);
   assertEquals([host.played[1].at, [...host.played[1].samples]], [0.255, [0.125, 0.25, -0.25]]);
   second.stop();
   assertEquals([heard, host.did], [['ended'], ['stop 2']]);
   await host.pass(1);
   assertEquals(heard, ['ended', 'ended']);
-  await assertRejects(() => audio.decodeAudioData(new ArrayBuffer(60)), exceptions.DOMException);
   await audio.close();
   assertStrictEquals(audio.state, 'closed');
   await assertRejects(() => audio.close(), exceptions.DOMException);

@@ -760,7 +760,7 @@
     "swift/Sources/TheoremUI/Screens/Transcript/TranscriptSlots.swift": "c66c7327c7d08782",
     "swift/Sources/TheoremUI/Screens/Transcript/UserRow.swift": "f243ac1faaeb9f9b",
     "swift/Sources/TheoremUI/Screens/Transcript/VoicePart.swift": "eec54c045b3901ad",
-    "web/src/client/live-client.ts": "8ff0adf106ddde07",
+    "web/src/client/live-client.ts": "9c15735fa483e681",
     "web/src/client/live/live-video.ts": "e2d2f8bb8d23815e",
     "web/src/client/oauth-popup.ts": "76576792ae9bb321"
   }

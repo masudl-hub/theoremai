@@ -2,6 +2,8 @@
 
 import { assertEquals, assertInstanceOf, assertThrows } from '@std/assert';
 import { labelText, TheoremError, type ToolGate, type TurnEvent } from '../../mod.ts';
+import { bytesToBase64 } from '../../src/kernel/util/base64.ts';
+import { wrapPcmAsWav } from '../../src/providers/shared/pcm.ts';
 import {
   float32Rms,
   float32RmsToLevel,
@@ -2400,6 +2402,34 @@ Deno.test('afterHeard runs once when the call ends before the reply is heard', a
     client.disconnect();
     assertEquals(order, ['delivered', 'heard']);
   } finally {
+    audio.restore();
+    live.restore();
+  }
+});
+
+Deno.test('A WAV of one sample plays with no error, and a broken WAV gives one error and no sound', async () => {
+  const live = liveHarness();
+  const audio = heldAudio();
+  const errors: string[] = [];
+  const wav = (file: Uint8Array) => ({
+    type: 'media',
+    media: { data: bytesToBase64(file), mimeType: 'audio/wav' },
+  });
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onError: (err) => void errors.push(err.name),
+  });
+  try {
+    await client.connect();
+    const [socket] = live.sockets;
+    const short = wrapPcmAsWav(new Uint8Array(2), { sampleRate: 24_000, channels: 1 });
+    await live.ready(socket, [wav(short)]);
+    assertEquals([audio.playing(), errors], [1, []]);
+    await live.say(socket, { type: 'events', events: [wav(new Uint8Array(60))] });
+    assertEquals([audio.playing(), errors], [1, ['EncodingError']]);
+  } finally {
+    client.disconnect();
     audio.restore();
     live.restore();
   }

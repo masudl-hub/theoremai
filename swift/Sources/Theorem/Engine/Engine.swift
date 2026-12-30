@@ -26,8 +26,7 @@ final class Engine: Sendable {
   /// comes to. It throws a `CoreError` for what the core throws, and `CoreError.shutDown` when the
   /// engine ends first.
   ///
-  /// Calls run in the order they are made, those of `send` among them. A task that is cancelled
-  /// stops waiting with a `CancellationError`; the core's own work goes on.
+  /// A task that is cancelled stops waiting with a `CancellationError`; the core's own work goes on.
   func call(
     _ name: String, _ arguments: CoreArgument..., isolation: isolated (any Actor)? = #isolation
   ) async throws -> CoreValue {
@@ -39,17 +38,17 @@ final class Engine: Sendable {
     isolation: isolated (any Actor)? = #isolation
   ) async throws -> CoreValue {
     try Task.checkCancellation()
+    return try await start(name, with: arguments).value()
+  }
+
+  /// Starts a call whose answer is waited for apart from it. Calls run in the order they are started,
+  /// those of `send` among them: this returns once the call has its place, before anything waits.
+  func start(_ name: String, with arguments: [CoreArgument]) -> CoreReply {
     let reply = CoreReply()
-    return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { continuation in
-        reply.wait(with: continuation)
-        core.queue.async { [core] in
-          if !reply.isGiven { core.call(name, arguments, reply: reply) }
-        }
-      }
-    } onCancel: {
-      reply.give(.failure(CancellationError()))
+    core.queue.async { [core] in
+      if !reply.isGiven { core.call(name, arguments, reply: reply) }
     }
+    return reply
   }
 
   /// Calls `theorem.<name>` for which nobody waits. What it throws, or its promise is rejected

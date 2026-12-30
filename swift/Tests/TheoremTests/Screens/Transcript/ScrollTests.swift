@@ -12,6 +12,7 @@ import TheoremWire
   var earlier = Client.ChatEarlier.none_
   var loads = 0
   var onLoad: () -> Void = {}
+  @ObservationIgnored let track = ScrollTrack()
   init(_ rows: [Client.ChatRow]) { self.rows = rows }
 }
 
@@ -27,7 +28,8 @@ private struct BookView: View {
       loadEarlier: {
         book.loads += 1
         book.onLoad()
-      })
+      },
+      track: book.track)
   }
 }
 
@@ -87,7 +89,9 @@ private struct BookView: View {
 
   /// Where the list and each question in it lie. The questions tell a list that stands wrong from a
   /// row that changed its height.
-  private func lie(_ view: NSScrollView, _ stage: Stage) -> String {
+  ///
+  /// `track` is what the list itself takes to be so, and the row that it holds.
+  private func lie(_ view: NSScrollView, _ stage: Stage, _ track: ScrollTrack) -> String {
     let rows = stage.elements.compactMap { element -> String? in
       guard element.label.contains("Question"),
         let frame = element.node.value(forKey: "accessibilityFrame") as? NSValue
@@ -95,14 +99,19 @@ private struct BookView: View {
       return "\(element.label) \(frame.rectValue.maxY)"
     }
     let height = view.documentView?.frame.height ?? 0
+    let hold = track.hold
+    let held = hold.map { "\($0), lies at \(track.rows.places[$0.key]?.top ?? .nan)" }
     return "scrolled \(view.contentView.bounds.minY) of \(height): "
       + rows.joined(separator: ", ")
+      + "\n  the list has \(track.place), moving \(String(describing: track.isMoving)), "
+      + "holds \(held ?? "no row")"
   }
 
   /// Rests as `rest` does, for longer while the list has yet to settle, and says when the list came
   /// to each place it had.
   private func follow(
-    _ view: NSScrollView, _ stage: Stage, _ seconds: Double, until isSettled: () -> Bool
+    _ view: NSScrollView, _ stage: Stage, _ track: ScrollTrack, _ seconds: Double,
+    until isSettled: () -> Bool
   ) async -> String {
     let began = Date()
     var (path, last, turns) = ([String](), "", 0)
@@ -110,12 +119,13 @@ private struct BookView: View {
     while Date() < began.addingTimeInterval(seconds) || turns < 12 || (!isSettled() && turns < 60) {
       await rest(stage, 0.01, turns: 1)
       turns += 1
-      let now = lie(view, stage)
+      let now = lie(view, stage, track)
       guard now != last else { continue }
       last = now
       path.append("at \(Int(Date().timeIntervalSince(began) * 1_000)) ms, \(now)")
     }
-    return path.joined(separator: "\n") + "\nafter \(turns) looks"
+    return path.joined(separator: "\n") + "\nafter \(turns) looks, "
+      + "\(Int(Date().timeIntervalSince(began) * 1_000)) ms"
   }
 
   private func reaches(_ stage: Stage, _ isTrue: () -> Bool) async -> Bool {
@@ -239,12 +249,12 @@ private struct BookView: View {
         top(stage, name).map { (100..<650).contains($0) } ?? false
       })
     let start = try #require(top(stage, label))
-    let before = lie(view, stage)
+    let before = lie(view, stage, book.track)
     if landing != .failed { book.rows = said(0..<80) }
     book.earlier = landing == .last ? .none_ : .more
     // why: At the very top the line itself is on screen, so the rows close up as it goes.
     var gap: CGFloat { landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2 }
-    let path = await follow(view, stage, 0.3) {
+    let path = await follow(view, stage, book.track, 0.3) {
       top(stage, label).map { abs($0 - start) < gap } ?? false
     }
     let landed = try #require(top(stage, label))

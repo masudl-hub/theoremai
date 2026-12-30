@@ -37,7 +37,10 @@ import TheoremWire
 
   func tell(_ name: String, _ value: JSONValue) { told.append([name: value]) }
 
-  func keep(_ name: String, as key: String?, _ run: () async throws -> JSONValue) async {
+  // why: `run` stays on the main thread. Two that leave it to begin can come back in either order.
+  func keep(
+    _ name: String, as key: String?, _ run: @MainActor () async throws -> JSONValue
+  ) async {
     do {
       let value = try await run()
       if let key { results[key] = ["value": value] }

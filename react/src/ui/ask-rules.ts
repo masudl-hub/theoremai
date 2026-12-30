@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { AskAnswer, AskAsked, AskCard, AskIssue, AskQuestion } from '@theoremjs/agents';
+import type { AskAsked, AskIssue } from '@theoremjs/agents';
 import {
   type AskDraft,
   type AskDraftAction,
@@ -74,7 +74,12 @@ export type AskShare = { id: string; amount: number; filled: number; less: AskSt
 /** How an allocation stands. */
 export type AskShares = { placed: number; left: number; boxes: number; options: AskShare[] };
 
-type AllocationQuestion = { options: readonly { id: string }[]; total: number; step: number };
+/** The part of an allocation question that its shares are counted from. */
+export type AllocationQuestion = {
+  options: readonly { id: string }[];
+  total: number;
+  step: number;
+};
 
 /** How an allocation stands with `given` placed so far. */
 export function askShares(
@@ -173,18 +178,6 @@ export function askPrimaryLabel(
   if (action === 'agent_decides') return t('@theorem.ask.agent_decides');
   if (action === 'next') return t('@theorem.ask.next');
   return submitLabel ?? t('@theorem.ask.submit');
-}
-
-/** A question with the answer the person gave it. */
-export type AskAnswered = { question: AskQuestion; answer: AskAnswer };
-
-/** The answers in the card's own order. A question with no answer is left out. */
-export function askAnswered(card: AskCard, answers: readonly AskAnswer[]): AskAnswered[] {
-  const byQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
-  return card.questions.flatMap((question) => {
-    const answer = byQuestion.get(question.id);
-    return answer ? [{ question, answer }] : [];
-  });
 }
 
 /** A day with no clock, such as `2026-03-14`, as people read one. */

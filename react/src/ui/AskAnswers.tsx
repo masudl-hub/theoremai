@@ -9,10 +9,11 @@ import {
   type AskQuestion,
   type AskResponse,
   type AskUpload,
+  askAnswered,
   askAnswerText,
   type LabelOverrides,
 } from '@theoremjs/agents';
-import { askAnswered, askDaysText, askDayText } from './ask-rules.ts';
+import { askDaysText, askDayText } from './ask-rules.ts';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type { ChatAskDateSlot } from './reply-slot.ts';

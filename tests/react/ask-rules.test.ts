@@ -1,7 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { AskAsked } from '../../mod.ts';
 import {
-  askAnswered,
   askCardIssues,
   askCardPress,
   askDaysText,
@@ -112,21 +111,6 @@ Deno.test('askPrimaryLabel - the card’s own words are for sending only', () =>
   assertEquals(askPrimaryLabel('next', 'Book', t), t('@theorem.ask.next'));
   assertEquals(askPrimaryLabel('submit', 'Book', t), 'Book');
   assertEquals(askPrimaryLabel('submit', undefined, t), t('@theorem.ask.submit'));
-});
-
-Deno.test('askAnswered - follows the card, not the answers, and leaves out what has none', () => {
-  const question = (id: string) => ({ id, kind: 'textarea', label: id }) as const;
-  const answer = (questionId: string) =>
-    ({ questionId, kind: 'textarea', mode: 'answered', value: questionId }) as const;
-  const card = { title: 'Plants', questions: [question('a'), question('b'), question('c')] };
-  const read = askAnswered(card, [answer('c'), answer('a'), answer('gone')]);
-  assertEquals(
-    read.map((one) => [one.question.id, one.answer.questionId]),
-    [
-      ['a', 'a'],
-      ['c', 'c'],
-    ],
-  );
 });
 
 Deno.test('askDayText - the day itself in any time zone, and what is no day as it is', () => {

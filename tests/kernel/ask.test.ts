@@ -16,7 +16,7 @@ import {
   askQuestionSchema,
   askTakesSomethingElse,
 } from '../../src/kernel/tools/ask/questions.ts';
-import { askAnswerText, askResponseText } from '../../src/kernel/tools/ask/words.ts';
+import { askAnswered, askAnswerText, askResponseText } from '../../src/kernel/tools/ask/words.ts';
 
 const yes = { id: 'yes', label: 'Yes' };
 const no = { id: 'no', label: 'No' };
@@ -429,4 +429,19 @@ Deno.test('ask: a response reads in card order, or as skipped, and labels reword
   assertEquals(askResponseSchema.safeParse(skipped).success, true);
   assertEquals(askResponseText(small, skipped), 'The user skipped the questions.');
   assertEquals(askResponseText(small, skipped, { 'ask.skipped': 'Skipped.' }), 'Skipped.');
+});
+
+Deno.test('askAnswered - follows the card, not the answers, and leaves out what has none', () => {
+  const question = (id: string) => ({ id, kind: 'textarea', label: id }) as const;
+  const answer = (questionId: string) =>
+    ({ questionId, kind: 'textarea', mode: 'answered', value: questionId }) as const;
+  const card = { title: 'Plants', questions: [question('a'), question('b'), question('c')] };
+  const read = askAnswered(card, [answer('c'), answer('a'), answer('gone')]);
+  assertEquals(
+    read.map((one) => [one.question.id, one.answer.questionId]),
+    [
+      ['a', 'a'],
+      ['c', 'c'],
+    ],
+  );
 });

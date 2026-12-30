@@ -97,6 +97,18 @@ export function askAnswerText(
   return [value, own].filter(Boolean).join('. ');
 }
 
+/** A question with the answer the user gave it. */
+export type AskAnsweredQuestion = { question: AskQuestion; answer: AskAnswer };
+
+/** The answers with their questions, in the card's order. A question with no answer is left out. */
+export function askAnswered(card: AskCard, answers: readonly AskAnswer[]): AskAnsweredQuestion[] {
+  const byQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
+  return card.questions.flatMap((question) => {
+    const answer = byQuestion.get(question.id);
+    return answer ? [{ question, answer }] : [];
+  });
+}
+
 /**
  * The user's response in words, as the model reads it in their turn: each question with its
  * answer, in the card's order, or that they skipped the questions.
@@ -107,19 +119,13 @@ export function askResponseText(
   labels?: LabelOverrides,
 ): string {
   if (response.status === 'skipped') return labelText('ask.skipped', {}, labels);
-  const byQuestion = new Map(response.answers.map((answer) => [answer.questionId, answer]));
-  return card.questions
-    .flatMap((question) => {
-      const answer = byQuestion.get(question.id);
-      return answer
-        ? [
-            labelText(
-              'ask.answer',
-              { question: question.label, answer: askAnswerText(question, answer, labels) },
-              labels,
-            ),
-          ]
-        : [];
-    })
+  return askAnswered(card, response.answers)
+    .map(({ question, answer }) =>
+      labelText(
+        'ask.answer',
+        { question: question.label, answer: askAnswerText(question, answer, labels) },
+        labels,
+      ),
+    )
     .join('\n\n');
 }

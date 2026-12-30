@@ -9,7 +9,8 @@ import type { ToolGate } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 import { type LabelText, toolNameLabel } from './labels.ts';
 
-type AuthChallenge = Extract<ToolGate, { kind: 'auth' }>['authChallenge'];
+/** What a call that waits for a sign-in says of it. */
+export type AuthChallenge = Extract<ToolGate, { kind: 'auth' }>['authChallenge'];
 
 /** The hosts that are this device, where a sign-in page may be plain `http`. */
 const THIS_DEVICE = new Set(['localhost', '127.0.0.1', '[::1]']);

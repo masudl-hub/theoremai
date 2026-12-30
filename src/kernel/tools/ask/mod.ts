@@ -44,4 +44,5 @@ export {
   askNumberStart,
   askTakesSomethingElse,
 } from './questions.ts';
-export { askAnswerText, askResponseText } from './words.ts';
+export type { AskAnsweredQuestion } from './words.ts';
+export { askAnswered, askAnswerText, askResponseText } from './words.ts';

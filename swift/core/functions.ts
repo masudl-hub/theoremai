@@ -144,6 +144,7 @@ export { interfaceShowsToolData } from '../../src/interface/tool-data.ts';
 export { attachmentIssueText } from '../../src/kernel/registry/attachments.ts';
 export { askUploadTakes } from '../../src/kernel/tools/ask/answers.ts';
 export { ASK_SCALE_STOPS, askTakesSomethingElse } from '../../src/kernel/tools/ask/questions.ts';
+export { askAnswered } from '../../src/kernel/tools/ask/words.ts';
 export { hasRef, messageParts } from '../../src/kernel/user-parts.ts';
 export {
   traceFile,

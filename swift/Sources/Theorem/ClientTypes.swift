@@ -603,7 +603,7 @@ extension Client {
     }
   }
 
-  public struct AskAnswered: Codable, Hashable, Sendable {
+  public struct AskAnsweredQuestion: Codable, Hashable, Sendable {
     public var question: AskQuestion
     public var answer: AskAnswer
 
@@ -15551,8 +15551,8 @@ extension Client {
     try Helpers.call("askAnswerText", .value(question), .value(answer), .optional(labels))
   }
 
-  /// The answers in the card's own order. A question with no answer is left out.
-  @MainActor public static func askAnswered(_ card: AskCard, answers: [AskAnswer]) throws -> [AskAnswered] {
+  /// The answers with their questions, in the card's order. A question with no answer is left out.
+  @MainActor public static func askAnswered(_ card: AskCard, answers: [AskAnswer]) throws -> [AskAnsweredQuestion] {
     try Helpers.call("askAnswered", .value(card), .value(answers))
   }
 

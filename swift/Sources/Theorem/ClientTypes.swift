@@ -2390,38 +2390,38 @@ extension Client {
   }
 
   public enum ComposerLabel: RawRepresentable, Codable, Hashable, Sendable {
-    case voiceUnsupported
-    case voicePermission
-    case voiceUnavailable
-    case voiceFailed
-    case voiceEmpty
     case composerModel
     case composerEffort
+    case voiceFailed
+    case voiceUnsupported
+    case voiceUnavailable
+    case voicePermission
+    case voiceEmpty
     /// One this app does not know, from a newer host.
     case unknown(String)
 
     public init(rawValue: String) {
       switch rawValue {
-      case "voice.unsupported": self = .voiceUnsupported
-      case "voice.permission": self = .voicePermission
-      case "voice.unavailable": self = .voiceUnavailable
-      case "voice.failed": self = .voiceFailed
-      case "voice.empty": self = .voiceEmpty
       case "composer.model": self = .composerModel
       case "composer.effort": self = .composerEffort
+      case "voice.failed": self = .voiceFailed
+      case "voice.unsupported": self = .voiceUnsupported
+      case "voice.unavailable": self = .voiceUnavailable
+      case "voice.permission": self = .voicePermission
+      case "voice.empty": self = .voiceEmpty
       default: self = .unknown(rawValue)
       }
     }
 
     public var rawValue: String {
       switch self {
-      case .voiceUnsupported: "voice.unsupported"
-      case .voicePermission: "voice.permission"
-      case .voiceUnavailable: "voice.unavailable"
-      case .voiceFailed: "voice.failed"
-      case .voiceEmpty: "voice.empty"
       case .composerModel: "composer.model"
       case .composerEffort: "composer.effort"
+      case .voiceFailed: "voice.failed"
+      case .voiceUnsupported: "voice.unsupported"
+      case .voiceUnavailable: "voice.unavailable"
+      case .voicePermission: "voice.permission"
+      case .voiceEmpty: "voice.empty"
       case .unknown(let value): value
       }
     }
@@ -4920,6 +4920,13 @@ extension Client {
   }
 
   public struct Labels: Codable, Hashable, Sendable {
+    public var composerModel: String?
+    public var composerEffort: String?
+    public var voiceFailed: String?
+    public var voiceUnsupported: String?
+    public var voiceUnavailable: String?
+    public var voicePermission: String?
+    public var voiceEmpty: String?
     public var providerDecisionFailed: String?
     public var providerDecisionUnavailable: String?
     public var providerDecisionModelMissing: String?
@@ -5097,11 +5104,6 @@ extension Client {
     public var sessionPartSkipped: String?
     public var sessionAppOutdated: String?
     public var liveSessionEnded: String?
-    public var voiceUnsupported: String?
-    public var voicePermission: String?
-    public var voiceUnavailable: String?
-    public var voiceFailed: String?
-    public var voiceEmpty: String?
     public var stopCancelled: String?
     public var stopInterrupted: String?
     public var stopLength: String?
@@ -5110,8 +5112,6 @@ extension Client {
     public var stopStreamIncomplete: String?
     public var stopStepLimit: String?
     public var stopAnswerMissing: String?
-    public var composerModel: String?
-    public var composerEffort: String?
     public var toolAwaitingUser: String?
     public var askAgentDecides: String?
     public var askSomethingElse: String?
@@ -5230,6 +5230,13 @@ extension Client {
     public var protocolHistoryNeeded: String?
 
     public init(
+      composerModel: String? = nil,
+      composerEffort: String? = nil,
+      voiceFailed: String? = nil,
+      voiceUnsupported: String? = nil,
+      voiceUnavailable: String? = nil,
+      voicePermission: String? = nil,
+      voiceEmpty: String? = nil,
       providerDecisionFailed: String? = nil,
       providerDecisionUnavailable: String? = nil,
       providerDecisionModelMissing: String? = nil,
@@ -5407,11 +5414,6 @@ extension Client {
       sessionPartSkipped: String? = nil,
       sessionAppOutdated: String? = nil,
       liveSessionEnded: String? = nil,
-      voiceUnsupported: String? = nil,
-      voicePermission: String? = nil,
-      voiceUnavailable: String? = nil,
-      voiceFailed: String? = nil,
-      voiceEmpty: String? = nil,
       stopCancelled: String? = nil,
       stopInterrupted: String? = nil,
       stopLength: String? = nil,
@@ -5420,8 +5422,6 @@ extension Client {
       stopStreamIncomplete: String? = nil,
       stopStepLimit: String? = nil,
       stopAnswerMissing: String? = nil,
-      composerModel: String? = nil,
-      composerEffort: String? = nil,
       toolAwaitingUser: String? = nil,
       askAgentDecides: String? = nil,
       askSomethingElse: String? = nil,
@@ -5539,6 +5539,13 @@ extension Client {
       protocolProviderIdClash: String? = nil,
       protocolHistoryNeeded: String? = nil
     ) {
+      self.composerModel = composerModel
+      self.composerEffort = composerEffort
+      self.voiceFailed = voiceFailed
+      self.voiceUnsupported = voiceUnsupported
+      self.voiceUnavailable = voiceUnavailable
+      self.voicePermission = voicePermission
+      self.voiceEmpty = voiceEmpty
       self.providerDecisionFailed = providerDecisionFailed
       self.providerDecisionUnavailable = providerDecisionUnavailable
       self.providerDecisionModelMissing = providerDecisionModelMissing
@@ -5716,11 +5723,6 @@ extension Client {
       self.sessionPartSkipped = sessionPartSkipped
       self.sessionAppOutdated = sessionAppOutdated
       self.liveSessionEnded = liveSessionEnded
-      self.voiceUnsupported = voiceUnsupported
-      self.voicePermission = voicePermission
-      self.voiceUnavailable = voiceUnavailable
-      self.voiceFailed = voiceFailed
-      self.voiceEmpty = voiceEmpty
       self.stopCancelled = stopCancelled
       self.stopInterrupted = stopInterrupted
       self.stopLength = stopLength
@@ -5729,8 +5731,6 @@ extension Client {
       self.stopStreamIncomplete = stopStreamIncomplete
       self.stopStepLimit = stopStepLimit
       self.stopAnswerMissing = stopAnswerMissing
-      self.composerModel = composerModel
-      self.composerEffort = composerEffort
       self.toolAwaitingUser = toolAwaitingUser
       self.askAgentDecides = askAgentDecides
       self.askSomethingElse = askSomethingElse
@@ -5850,6 +5850,13 @@ extension Client {
     }
 
     private enum CodingKeys: String, CodingKey {
+      case composerModel = "composer.model"
+      case composerEffort = "composer.effort"
+      case voiceFailed = "voice.failed"
+      case voiceUnsupported = "voice.unsupported"
+      case voiceUnavailable = "voice.unavailable"
+      case voicePermission = "voice.permission"
+      case voiceEmpty = "voice.empty"
       case providerDecisionFailed = "provider.decision_failed"
       case providerDecisionUnavailable = "provider.decision_unavailable"
       case providerDecisionModelMissing = "provider.decision_model_missing"
@@ -6027,11 +6034,6 @@ extension Client {
       case sessionPartSkipped = "session.part_skipped"
       case sessionAppOutdated = "session.app_outdated"
       case liveSessionEnded = "live.session_ended"
-      case voiceUnsupported = "voice.unsupported"
-      case voicePermission = "voice.permission"
-      case voiceUnavailable = "voice.unavailable"
-      case voiceFailed = "voice.failed"
-      case voiceEmpty = "voice.empty"
       case stopCancelled = "stop.cancelled"
       case stopInterrupted = "stop.interrupted"
       case stopLength = "stop.length"
@@ -6040,8 +6042,6 @@ extension Client {
       case stopStreamIncomplete = "stop.stream_incomplete"
       case stopStepLimit = "stop.step_limit"
       case stopAnswerMissing = "stop.answer_missing"
-      case composerModel = "composer.model"
-      case composerEffort = "composer.effort"
       case toolAwaitingUser = "tool.awaiting_user"
       case askAgentDecides = "ask.agent_decides"
       case askSomethingElse = "ask.something_else"
@@ -6162,6 +6162,13 @@ extension Client {
 
     public init(from decoder: any Decoder) throws {
       let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.composerModel = try values.decodeIfPresent(String.self, forKey: .composerModel)
+      self.composerEffort = try values.decodeIfPresent(String.self, forKey: .composerEffort)
+      self.voiceFailed = try values.decodeIfPresent(String.self, forKey: .voiceFailed)
+      self.voiceUnsupported = try values.decodeIfPresent(String.self, forKey: .voiceUnsupported)
+      self.voiceUnavailable = try values.decodeIfPresent(String.self, forKey: .voiceUnavailable)
+      self.voicePermission = try values.decodeIfPresent(String.self, forKey: .voicePermission)
+      self.voiceEmpty = try values.decodeIfPresent(String.self, forKey: .voiceEmpty)
       self.providerDecisionFailed = try values.decodeIfPresent(String.self, forKey: .providerDecisionFailed)
       self.providerDecisionUnavailable = try values.decodeIfPresent(String.self, forKey: .providerDecisionUnavailable)
       self.providerDecisionModelMissing = try values.decodeIfPresent(String.self, forKey: .providerDecisionModelMissing)
@@ -6339,11 +6346,6 @@ extension Client {
       self.sessionPartSkipped = try values.decodeIfPresent(String.self, forKey: .sessionPartSkipped)
       self.sessionAppOutdated = try values.decodeIfPresent(String.self, forKey: .sessionAppOutdated)
       self.liveSessionEnded = try values.decodeIfPresent(String.self, forKey: .liveSessionEnded)
-      self.voiceUnsupported = try values.decodeIfPresent(String.self, forKey: .voiceUnsupported)
-      self.voicePermission = try values.decodeIfPresent(String.self, forKey: .voicePermission)
-      self.voiceUnavailable = try values.decodeIfPresent(String.self, forKey: .voiceUnavailable)
-      self.voiceFailed = try values.decodeIfPresent(String.self, forKey: .voiceFailed)
-      self.voiceEmpty = try values.decodeIfPresent(String.self, forKey: .voiceEmpty)
       self.stopCancelled = try values.decodeIfPresent(String.self, forKey: .stopCancelled)
       self.stopInterrupted = try values.decodeIfPresent(String.self, forKey: .stopInterrupted)
       self.stopLength = try values.decodeIfPresent(String.self, forKey: .stopLength)
@@ -6352,8 +6354,6 @@ extension Client {
       self.stopStreamIncomplete = try values.decodeIfPresent(String.self, forKey: .stopStreamIncomplete)
       self.stopStepLimit = try values.decodeIfPresent(String.self, forKey: .stopStepLimit)
       self.stopAnswerMissing = try values.decodeIfPresent(String.self, forKey: .stopAnswerMissing)
-      self.composerModel = try values.decodeIfPresent(String.self, forKey: .composerModel)
-      self.composerEffort = try values.decodeIfPresent(String.self, forKey: .composerEffort)
       self.toolAwaitingUser = try values.decodeIfPresent(String.self, forKey: .toolAwaitingUser)
       self.askAgentDecides = try values.decodeIfPresent(String.self, forKey: .askAgentDecides)
       self.askSomethingElse = try values.decodeIfPresent(String.self, forKey: .askSomethingElse)
@@ -6474,6 +6474,13 @@ extension Client {
 
     public func encode(to encoder: any Encoder) throws {
       var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encodeIfPresent(composerModel, forKey: .composerModel)
+      try values.encodeIfPresent(composerEffort, forKey: .composerEffort)
+      try values.encodeIfPresent(voiceFailed, forKey: .voiceFailed)
+      try values.encodeIfPresent(voiceUnsupported, forKey: .voiceUnsupported)
+      try values.encodeIfPresent(voiceUnavailable, forKey: .voiceUnavailable)
+      try values.encodeIfPresent(voicePermission, forKey: .voicePermission)
+      try values.encodeIfPresent(voiceEmpty, forKey: .voiceEmpty)
       try values.encodeIfPresent(providerDecisionFailed, forKey: .providerDecisionFailed)
       try values.encodeIfPresent(providerDecisionUnavailable, forKey: .providerDecisionUnavailable)
       try values.encodeIfPresent(providerDecisionModelMissing, forKey: .providerDecisionModelMissing)
@@ -6651,11 +6658,6 @@ extension Client {
       try values.encodeIfPresent(sessionPartSkipped, forKey: .sessionPartSkipped)
       try values.encodeIfPresent(sessionAppOutdated, forKey: .sessionAppOutdated)
       try values.encodeIfPresent(liveSessionEnded, forKey: .liveSessionEnded)
-      try values.encodeIfPresent(voiceUnsupported, forKey: .voiceUnsupported)
-      try values.encodeIfPresent(voicePermission, forKey: .voicePermission)
-      try values.encodeIfPresent(voiceUnavailable, forKey: .voiceUnavailable)
-      try values.encodeIfPresent(voiceFailed, forKey: .voiceFailed)
-      try values.encodeIfPresent(voiceEmpty, forKey: .voiceEmpty)
       try values.encodeIfPresent(stopCancelled, forKey: .stopCancelled)
       try values.encodeIfPresent(stopInterrupted, forKey: .stopInterrupted)
       try values.encodeIfPresent(stopLength, forKey: .stopLength)
@@ -6664,8 +6666,6 @@ extension Client {
       try values.encodeIfPresent(stopStreamIncomplete, forKey: .stopStreamIncomplete)
       try values.encodeIfPresent(stopStepLimit, forKey: .stopStepLimit)
       try values.encodeIfPresent(stopAnswerMissing, forKey: .stopAnswerMissing)
-      try values.encodeIfPresent(composerModel, forKey: .composerModel)
-      try values.encodeIfPresent(composerEffort, forKey: .composerEffort)
       try values.encodeIfPresent(toolAwaitingUser, forKey: .toolAwaitingUser)
       try values.encodeIfPresent(askAgentDecides, forKey: .askAgentDecides)
       try values.encodeIfPresent(askSomethingElse, forKey: .askSomethingElse)
@@ -15551,8 +15551,7 @@ extension Client {
     try Helpers.call("approvalInput", .value(gate), .optional(input))
   }
 
-  /// One answer in words, as the model reads it. A Swift app sends a split of points with no order,
-  /// so its parts come in the order of the question's options.
+  /// One answer in words, as the model reads it: its value, the user's own words, or "You decide".
   @MainActor public static func askAnswerText(_ question: AskQuestion, answer: AskAnswer, labels: Labels? = nil) throws -> String {
     try Helpers.call("askAnswerText", .value(question), .value(answer), .optional(labels))
   }

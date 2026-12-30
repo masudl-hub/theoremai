@@ -29,6 +29,13 @@ function uploadText(
     .join('; ');
 }
 
+/** A split's parts in the order of the question's options: a client may send them in any order. */
+function sharesOf(question: AskQuestion, value: Readonly<Record<string, number>>) {
+  const place = new Map(askChoicesOf(question).map((option, index) => [option.id, index]));
+  const placeOf = (id: string) => place.get(id) ?? place.size;
+  return Object.entries(value).sort(([one], [other]) => placeOf(one) - placeOf(other));
+}
+
 function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverrides): string {
   if (answer.mode !== 'answered') return '';
   const label = (id: string) => optionLabel(question, id);
@@ -59,7 +66,7 @@ function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverr
           )
         : String(answer.value);
     case 'allocation':
-      return Object.entries(answer.value)
+      return sharesOf(question, answer.value)
         .filter(([, amount]) => amount > 0)
         .map(([id, amount]) => `${label(id)} ${amount}`)
         .join(LIST);

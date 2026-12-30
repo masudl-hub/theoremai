@@ -14,12 +14,7 @@ import {
 import type { VoiceRecorderFailureCode } from '../../react/src/client/voice-recorder.ts';
 import { type LabelText, resultMetaLine as metaLine } from '../../react/src/ui/labels.ts';
 import { type LabelOverrides, labelText } from '../../src/guardrails/labels.ts';
-import type { AskAnswer } from '../../src/kernel/tools/ask/answers.ts';
-import {
-  type AskQuestion,
-  askNumberStart as numberStart,
-} from '../../src/kernel/tools/ask/questions.ts';
-import { askAnswerText as answerText } from '../../src/kernel/tools/ask/words.ts';
+import { askNumberStart as numberStart } from '../../src/kernel/tools/ask/questions.ts';
 import { textOfParts as plainText, type UserPart } from '../../src/kernel/user-parts.ts';
 import {
   type EmbeddingMatch,
@@ -82,31 +77,6 @@ export function askNumberStart(question: {
 }
 
 /**
- * One answer in words, as the model reads it. A Swift app sends a split of points with no order,
- * so its parts come in the order of the question's options.
- */
-export function askAnswerText(
-  question: AskQuestion,
-  answer: AskAnswer,
-  labels?: LabelOverrides,
-): string {
-  if (
-    question.kind !== 'allocation' ||
-    answer.mode !== 'answered' ||
-    answer.kind !== 'allocation'
-  ) {
-    return answerText(question, answer, labels);
-  }
-  const place = new Map(question.options.map((option, index) => [option.id, index]));
-  const value = Object.fromEntries(
-    Object.entries(answer.value).sort(
-      ([one], [other]) => (place.get(one) ?? place.size) - (place.get(other) ?? place.size),
-    ),
-  );
-  return answerText(question, { ...answer, value }, labels);
-}
-
-/**
  * The documents, most alike to the query first; a vector of another width is left out. A long
  * index takes long to send over, so it is ranked off the main thread.
  */
@@ -144,7 +114,7 @@ export { interfaceShowsToolData } from '../../src/interface/tool-data.ts';
 export { attachmentIssueText } from '../../src/kernel/registry/attachments.ts';
 export { askUploadTakes } from '../../src/kernel/tools/ask/answers.ts';
 export { ASK_SCALE_STOPS, askTakesSomethingElse } from '../../src/kernel/tools/ask/questions.ts';
-export { askAnswered } from '../../src/kernel/tools/ask/words.ts';
+export { askAnswered, askAnswerText } from '../../src/kernel/tools/ask/words.ts';
 export { hasRef, messageParts } from '../../src/kernel/user-parts.ts';
 export {
   traceFile,

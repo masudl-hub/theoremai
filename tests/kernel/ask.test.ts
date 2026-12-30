@@ -417,6 +417,21 @@ Deno.test('ask: the model reads each answer in words', () => {
   );
 });
 
+Deno.test("ask: a split reads in the order of the question's options, whatever order it comes in", () => {
+  const options = ['z', '2', '1'].map((id) => ({ id, label: `Pot ${id}` }));
+  const question = { ...QUESTIONS.allocation, options };
+  const read = (value: Record<string, number>) =>
+    askAnswerText(question, {
+      questionId: question.id,
+      kind: 'allocation',
+      mode: 'answered',
+      value,
+    });
+  assertEquals(read({ z: 60, '2': 30, '1': 10 }), 'Pot z 60, Pot 2 30, Pot 1 10');
+  assertEquals(read({ '1': 10, '2': 30, z: 60 }), 'Pot z 60, Pot 2 30, Pot 1 10');
+  assertEquals(read({ '1': 40, '2': 0, z: 60 }), 'Pot z 60, Pot 1 40');
+});
+
 Deno.test('ask: a response reads in card order, or as skipped, and labels reword it', () => {
   const answered = { callId: 'c1', status: 'answered' as const, answers: [ANSWERS[1], ANSWERS[0]] };
   assertEquals(askResponseSchema.safeParse(answered).success, true);

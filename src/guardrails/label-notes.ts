@@ -276,6 +276,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Told to the model when the user declines a step that needed approval. Takes {tool}.',
   'session.tool_aborted':
     'Told to the model when a step waiting to run is stopped before it runs. Takes {tool}.',
+  'session.said_before_result':
+    'Told to the model on a live call, after a tool result that arrives when the model has already spoken. Takes {said}, its words since the user last spoke.',
   'session.sign_in': 'Shown to the user when the agent needs them signed in to carry on.',
   'sign_in.link':
     'Sent to the user on a channel with no sign-in card, such as text messages or a call. Takes {service} and {link}, the secure page they sign in on.',

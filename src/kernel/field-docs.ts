@@ -589,7 +589,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.live.behavior':
     'Unset is `NON_BLOCKING`: the model goes on talking while the call runs.',
   'registerTool.live.scheduling':
-    "How the model takes each answer to the tool's call. Unset sends none, and the model takes it as it does by default. A `BLOCKING` tool takes none.",
+    "How the model takes each answer to the tool's call. Unset sends none: the answer goes once the model's reply has ended, and the model takes it as it does by default. A `BLOCKING` tool takes none.",
   'registerTool.loadTier':
     'When the tool becomes available to the model; host profiles, and live profiles with no t1Policy or t2Loader, load every allowed tool at the start.',
   'registerTool.mapping': 'Where each argument goes in the request.',
@@ -971,7 +971,7 @@ export const OPTION_DOCS: Readonly<
   },
   LIVE_TOOL_BEHAVIORS: {
     BLOCKING: 'The model stops and waits for the result.',
-    NON_BLOCKING: 'The model goes on talking, and reads the result when it comes.',
+    NON_BLOCKING: 'The model goes on talking, and reads the result once its reply has ended.',
   },
   LIVE_TOOL_SCHEDULINGS: {
     SILENT: 'The model reads the result and says nothing about it.',

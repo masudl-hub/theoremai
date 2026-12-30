@@ -174,6 +174,7 @@ export const LABEL_KEYS = [
   'session.gate_lapsed',
   'session.tool_denied',
   'session.tool_aborted',
+  'session.said_before_result',
   'session.sign_in',
   'sign_in.link',
   'sign_in.pending',
@@ -691,6 +692,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'session.gate_lapsed': "Nobody answered the request to run '{tool}' before it stopped waiting.",
   'session.tool_denied': "User denied execution of '{tool}'.",
   'session.tool_aborted': "'{tool}' was stopped before it ran.",
+  'session.said_before_result':
+    'Since they last spoke, you have already told them: "{said}". Speak again only for what this changes or adds, or for an answer you still owe them; otherwise say nothing.',
   'session.sign_in': 'Please sign in to continue.',
   'sign_in.link': 'To do that I need your {service} account. Sign in here: {link}',
   'sign_in.pending':
@@ -934,6 +937,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'session.gate_lapsed': TOOL,
   'session.tool_denied': TOOL,
   'session.tool_aborted': TOOL,
+  'session.said_before_result': ['said'],
   'sign_in.link': ['service', 'link'],
   'sign_in.pending': SERVICE,
   'sign_in.done': SERVICE,

@@ -28,7 +28,12 @@ import { createMemoryToolExecution } from '../../src/kernel/tools/memory-executi
 import { prepareTurnToolSnapshot, sealedCredentialHost } from '../../src/kernel/tools/mod.ts';
 import type { InvokeToolResume } from '../../src/kernel/tools/types.ts';
 import { turnEventSchema } from '../../src/kernel/turn-events.ts';
-import type { ProfileSystem, SessionRequest, TurnEvent } from '../../src/kernel/types.ts';
+import type {
+  ProfileSystem,
+  SessionRequest,
+  TurnEvent,
+  TurnHistoryMessage,
+} from '../../src/kernel/types.ts';
 import { OMIT_INJECTION } from '../../src/observability/spans.ts';
 import { geminiProvider } from '../../src/providers/mod.ts';
 import { eventsOf } from '../fixtures/events.ts';
@@ -2242,10 +2247,10 @@ async function openToolSession(
     return callId;
   };
   /**
-   * The model calls tools; resolves once the session has held them. The kernel mints its own id
+   * The model calls tools and is still replying; resolves once the session has held them. The kernel mints its own id
    * for each call, matched here to the wire's by tool name in the order the session surfaced them.
    */
-  const modelCalls = async (
+  const modelCallsInReply = async (
     ...calls: {
       id: string;
       name: string;
@@ -2274,6 +2279,12 @@ async function openToolSession(
     }
     throw new Error('the session never surfaced the calls');
   };
+  /** The model calls tools and its turn ends, as Gemini Live ends it: it waits for no answer. */
+  const modelCalls = async (...calls: Parameters<typeof modelCallsInReply>) => {
+    await modelCallsInReply(...calls);
+    mock.deliver({ serverContent: { turnComplete: true } });
+    await new Promise((r) => setTimeout(r, 0));
+  };
   const close = async () => {
     mock.close();
     await session.close();
@@ -2298,7 +2309,17 @@ async function openToolSession(
     }
     return ran;
   };
-  return { session, mock, events, toolResponses, modelCalls, id, invokeFor, close };
+  return {
+    session,
+    mock,
+    events,
+    toolResponses,
+    modelCalls,
+    modelCallsInReply,
+    id,
+    invokeFor,
+    close,
+  };
 }
 /** An HTTP tool that signs in to Tracker with a bearer token, gating when it has none. */
 function registerTrackerTool(): void {
@@ -3037,7 +3058,7 @@ Deno.test('runSession answers a call a stage stopped, then ends the cycle cancel
     },
   });
   await h.session.sendText('look it up');
-  await h.modelCalls({ id: 'c-stop', name: 'live_lookup_ssn' });
+  await h.modelCallsInReply({ id: 'c-stop', name: 'live_lookup_ssn' });
   const stopped = await h.session.executeTool({ callId: h.id('c-stop') });
   assertEquals(stopped.failure?.kind, 'cancelled');
   assertEquals(stopped.outputRaw, undefined);
@@ -3077,7 +3098,7 @@ Deno.test('runSession answers a call stopped after it ran with its own result, t
     },
   });
   await h.session.sendText('look it up');
-  await h.modelCalls({ id: 'c-ran', name: 'live_lookup_ssn' });
+  await h.modelCallsInReply({ id: 'c-ran', name: 'live_lookup_ssn' });
   const ran = await h.session.executeTool({ callId: h.id('c-ran') });
   assertEquals(ran.failure, undefined);
   const [answer] = h.toolResponses();
@@ -3950,7 +3971,7 @@ Deno.test('a silent result the model sends nothing after leaves the call open fo
   const h = await openToolSession(['note_quiet']);
   const settle = () => new Promise((r) => setTimeout(r, 5));
   h.mock.deliver({ serverContent: { outputTranscription: { text: 'Saving it.' } } });
-  await h.modelCalls({ id: 'c-quiet', name: 'note_quiet' });
+  await h.modelCallsInReply({ id: 'c-quiet', name: 'note_quiet' });
   h.mock.deliver({ serverContent: { generationComplete: true } });
   h.mock.deliver({ serverContent: { turnComplete: true } });
   await settle();
@@ -3969,5 +3990,242 @@ Deno.test('a silent result the model sends nothing after leaves the call open fo
   h.mock.deliver({ serverContent: { turnComplete: true } });
   await settle();
   assertEquals(stops(), ['generation_complete', 'completed', 'generation_complete', 'completed']);
+  await h.close();
+});
+
+const SAID_FIRST = 'It is a golden pothos.';
+const toldNote = (said: string) =>
+  `\n\nSince they last spoke, you have already told them: "${said}". Speak again only for what this changes or adds, or for an answer you still owe them; otherwise say nothing.`;
+
+/**
+ * A call to `note_told` the person's question led to, with `spoken` run once the model has called
+ * the tool and before its result is sent. `sent` is what the model read, `kept` what history holds.
+ */
+async function toldCall(
+  spoken: (h: Awaited<ReturnType<typeof openToolSession>>) => Promise<void> | void,
+  options: { word?: string; live?: ToolLive; elsewhere?: boolean } = {},
+) {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_told', options.live);
+  let history: readonly TurnHistoryMessage[] = [];
+  const h = await openToolSession(['note_told'], {
+    onStage: ({ stage, history: seen }) => {
+      if (stage === 'post_turn') history = structuredClone(seen);
+    },
+  });
+  await h.session.sendText('What plant is this?');
+  await h.modelCallsInReply({
+    id: 'c-told',
+    name: 'note_told',
+    args: options.word ? { word: options.word } : {},
+  });
+  await spoken(h);
+  await settled();
+  const callId = h.id('c-told');
+  if (options.elsewhere) {
+    const events = await h.invokeFor('note_told', callId);
+    await h.session.answerToolCall({ callId, events }).amended;
+  } else await h.session.executeTool({ callId });
+  await settled();
+  const sentInReply = h.toolResponses().length;
+  endsReply(h);
+  await settled();
+  const [answer] = h.toolResponses() as { response: { result: string } }[];
+  h.mock.deliver({ serverContent: { outputTranscription: { text: 'Done.' } } });
+  h.mock.deliver({ serverContent: { turnComplete: true } });
+  await settled();
+  await h.close();
+  const kept = history.find((message) => message.role === 'tool')?.content;
+  const read = h.events.flatMap((ev) =>
+    ev.type === 'tool' && (ev.tool.phase === 'complete' || ev.tool.phase === 'error')
+      ? [ev.tool.readBack]
+      : [],
+  );
+  return { sent: answer?.response.result, sentInReply, kept, read };
+}
+const settled = () => new Promise((r) => setTimeout(r, 5));
+type ToldSession = Awaited<ReturnType<typeof openToolSession>>;
+const says = (h: ToldSession, text: string) =>
+  h.mock.deliver({ serverContent: { outputTranscription: { text } } });
+const endsReply = (h: ToldSession) => h.mock.deliver({ serverContent: { turnComplete: true } });
+
+for (const [when, options] of [
+  ['a result', {}],
+  ['a failure', { word: 'fail' }],
+  ['a result another process sent', { elsewhere: true }],
+] as const) {
+  Deno.test(`${when} that comes after the model spoke tells it what it said, on the wire only`, async () => {
+    const { sent, sentInReply, kept, read } = await toldCall((h) => {
+      says(h, 'It is a golden');
+      says(h, ' pothos.');
+    }, options);
+    assertEquals(typeof kept, 'string');
+    assertEquals(sentInReply, 0);
+    assertEquals(sent, `${kept}${toldNote(SAID_FIRST)}`);
+    assertEquals(read, [kept]);
+  });
+}
+
+Deno.test('a result that comes after the reply ended still tells the model what it said', async () => {
+  const { sent, read } = await toldCall((h) => {
+    says(h, SAID_FIRST);
+    endsReply(h);
+  });
+  assertEquals(sent, `${read[0]}${toldNote(SAID_FIRST)}`);
+});
+
+Deno.test('a result the model has said nothing before is sent as it is', async () => {
+  const { sent, read } = await toldCall(() => undefined);
+  assertEquals(typeof sent, 'string');
+  assertEquals(sent, read[0]);
+});
+
+Deno.test('a SILENT result is sent as it is: it asks for no words', async () => {
+  const { sent, read } = await toldCall((h) => says(h, SAID_FIRST), {
+    live: { scheduling: 'SILENT' },
+  });
+  assertEquals(sent, read[0]);
+});
+
+for (const [how, speak] of [
+  ['typed', (h: ToldSession) => h.session.sendText('And this one?')],
+  [
+    'said',
+    (h: ToldSession) =>
+      h.mock.deliver({ serverContent: { inputTranscription: { text: 'And this one?' } } }),
+  ],
+  [
+    'cut the reply off with',
+    (h: ToldSession) => h.mock.deliver({ serverContent: { interrupted: true } }),
+  ],
+] as const) {
+  Deno.test(`what the model said before words the person ${how} is not told to it again`, async () => {
+    const { sent, read } = await toldCall(async (h) => {
+      says(h, SAID_FIRST);
+      await settled();
+      await speak(h);
+    });
+    assertEquals(sent, read[0]);
+  });
+}
+
+Deno.test('an answer held for a new socket tells the model what it said, and the seed keeps none of it', async () => {
+  const h = await openRelayCall();
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  const load = await h.ownerAnswers(first, 'w1', 'relay_loader', { names: ['relay_deferred'] }, []);
+  h.session.answerToolCall({ callId: load.callId, events: load.crossed });
+  // The words arrive while the answer waits, so the note is written as it is sent.
+  first.deliver({ serverContent: { outputTranscription: { text: SAID_FIRST } } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await h.until(
+    () => (h.sockets[1]?.sent ?? []).some((frame) => frame.includes('"toolResponse"')),
+    'the loader answered on the new socket',
+  );
+  const sent = h.sockets[1]?.sent ?? [];
+  const answer = JSON.parse(sent.at(-1) as string).toolResponse.functionResponses[0];
+  assertEquals(answer.response.result.endsWith(toldNote(SAID_FIRST)), true);
+  assertEquals(
+    sent.slice(0, -1).some((frame) => frame.includes('you have already told them')),
+    false,
+  );
+  await h.close();
+});
+
+/** The tools whose answers the socket was sent, in order. */
+const answeredNames = (h: ToldSession) =>
+  (h.toolResponses() as { name: string }[]).map((answer) => answer.name);
+
+/** A session of plain tools whose model has spoken and called each, and is still replying. */
+async function repliesAndCalls(tools: Record<string, ToolLive | undefined>) {
+  clearProfiles();
+  resetTools();
+  for (const [name, live] of Object.entries(tools)) registerNoteTool(name, live);
+  const names = Object.keys(tools);
+  const h = await openToolSession(names);
+  await h.session.sendText('What plant is this?');
+  says(h, 'It is a golden');
+  await h.modelCallsInReply(...names.map((name) => ({ id: name, name })));
+  return h;
+}
+
+Deno.test('answers that came during a reply are sent when it ends, in the order they came', async () => {
+  const h = await repliesAndCalls({ note_one: undefined, note_two: { scheduling: 'WHEN_IDLE' } });
+  await h.session.executeTool({ callId: h.id('note_two') });
+  await h.session.executeTool({ callId: h.id('note_one') });
+  says(h, ' pothos.');
+  await settled();
+  assertEquals(answeredNames(h), []);
+  endsReply(h);
+  await settled();
+  assertEquals(answeredNames(h), ['note_two', 'note_one']);
+  await h.close();
+});
+
+for (const scheduling of ['INTERRUPT', 'SILENT'] as const) {
+  Deno.test(`an ${scheduling} answer does not wait for the reply to end`, async () => {
+    const h = await repliesAndCalls({ note_now: { scheduling } });
+    await h.session.executeTool({ callId: h.id('note_now') });
+    assertEquals(answeredNames(h), ['note_now']);
+    await h.close();
+  });
+}
+
+Deno.test('a reply that called a BLOCKING tool gets every answer at once, since it waits for them', async () => {
+  const h = await repliesAndCalls({ note_waits: { behavior: 'BLOCKING' }, note_beside: undefined });
+  await h.session.executeTool({ callId: h.id('note_beside') });
+  await h.session.executeTool({ callId: h.id('note_waits') });
+  assertEquals(answeredNames(h), ['note_beside', 'note_waits']);
+  endsReply(h);
+  await settled();
+  // The next reply waits for nothing, so an answer waits for its end again.
+  says(h, 'Also');
+  await h.modelCallsInReply({ id: 'again', name: 'note_beside' });
+  await h.session.executeTool({ callId: h.id('again') });
+  assertEquals(answeredNames(h).length, 2);
+  endsReply(h);
+  await settled();
+  assertEquals(answeredNames(h).length, 3);
+  await h.close();
+});
+
+Deno.test('an answer after the person cut the reply off is sent at once', async () => {
+  const h = await repliesAndCalls({ note_cut: undefined });
+  h.mock.deliver({ serverContent: { interrupted: true } });
+  await settled();
+  await h.session.executeTool({ callId: h.id('note_cut') });
+  assertEquals(answeredNames(h), ['note_cut']);
+  endsReply(h);
+  await settled();
+  assertEquals(answeredNames(h), ['note_cut']);
+  await h.close();
+});
+
+Deno.test('a session that ends in the reply sends no answer that waited', async () => {
+  const h = await repliesAndCalls({ note_late: undefined });
+  await h.session.executeTool({ callId: h.id('note_late') });
+  await h.close();
+  assertEquals(answeredNames(h), []);
+});
+
+Deno.test('an answer that waited goes to the socket a promoted tool reopens, once, and not in its seed', async () => {
+  const h = await openHookCall(({ stage }) =>
+    stage === 'pre_turn' ? { promote: ['hook_t2'] } : undefined,
+  );
+  await h.session.sendText('what is this?');
+  await h.until(() => toolChanges(h.events).length === 1, 'the promote');
+  await h.session.executeTool({ callId: await h.calls(h.first, 'hook_t0') });
+  assertEquals(answeredOn(h.first), []);
+  endReply(h.first);
+  await h.until(() => answeredOn(h.sockets[1]).length > 0, 'the call answered on the new socket');
+  await h.settle();
+  assertEquals(answeredOn(h.first), []);
+  assertEquals(answeredOn(h.sockets[1]), ['hook_t0']);
+  const seed = (h.sockets[1]?.sent ?? []).filter((frame) => !frame.includes('"toolResponse"'));
+  assertEquals(
+    seed.some((frame) => frame.includes('"functionResponse"')),
+    false,
+  );
   await h.close();
 });

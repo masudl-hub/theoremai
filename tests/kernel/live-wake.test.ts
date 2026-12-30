@@ -216,7 +216,7 @@ Deno.test('a wake while the model answers folds into its before_end, whose injec
   await call.end();
 });
 
-Deno.test('a wake while a call is open folds into post_tool, where the late results land after the answer', async () => {
+Deno.test('a wake while a call is open folds into post_tool, whose late results land after the answer', async () => {
   const late = sourceAt((moment) => moment.stage === 'post_tool');
   const call = await openCall('live_wake_fold_call', { tool: true, lateResults: late.source });
   await call.session.sendText('look it up');
@@ -228,11 +228,12 @@ Deno.test('a wake while a call is open folds into post_tool, where the late resu
   const issued = eventsOf(call.events, 'tool').find((e) => e.tool.phase === undefined);
   if (!issued) throw new Error('the session never surfaced the call');
   await call.session.executeTool({ callId: issued.tool.callId });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
   await call.settle();
   const landed = eventsOf(call.events, 'late_results');
   assertEquals(
     landed.map(({ stage, operationIds, inReply }) => [stage, operationIds, inReply]),
-    [['post_tool', ['late-op'], true]],
+    [['pre_turn', ['late-op'], false]],
   );
   const order = call.socket.sent.map((sent) => Object.keys(JSON.parse(sent))[0]);
   assertEquals(order.slice(-2), ['toolResponse', 'realtimeInput']);
@@ -747,6 +748,7 @@ Deno.test('a pre_turn inject that settles while the model answers lands at the p
   const issued = eventsOf(call.events, 'tool').find((e) => e.tool.phase === undefined);
   if (!issued) throw new Error('the session never surfaced the call');
   await call.session.executeTool({ callId: issued.tool.callId });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
   await call.settle();
   assertEquals(
     eventsOf(call.events, 'stage')

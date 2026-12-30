@@ -56,7 +56,16 @@ final class CoreReply: Sendable {
     waiting?.resume(with: result)
   }
 
-  func wait(with continuation: CheckedContinuation<CoreValue, any Error>) {
+  /// The answer, once it is there. A task that is cancelled gets a `CancellationError`.
+  func value(isolation: isolated (any Actor)? = #isolation) async throws -> CoreValue {
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { wait(with: $0) }
+    } onCancel: {
+      give(.failure(CancellationError()))
+    }
+  }
+
+  private func wait(with continuation: CheckedContinuation<CoreValue, any Error>) {
     let given = state.withLock { state -> Result<CoreValue, any Error>? in
       if case .given(let result) = state { return result }
       state = .waiting(continuation)

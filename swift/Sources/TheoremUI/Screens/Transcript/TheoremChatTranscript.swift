@@ -55,7 +55,7 @@ public struct TheoremChatTranscript: View {
 }
 
 /// Where the list stands in its window.
-private struct ScrollPlace: Equatable {
+struct ScrollPlace: Equatable {
   /// How far the list is scrolled.
   var top: CGFloat = 0
   var height: CGFloat = 0
@@ -114,7 +114,7 @@ struct EarlierPager {
 }
 
 /// What the list knows of its scrolling. A plain class, so that a scroll draws nothing again.
-@MainActor private final class ScrollTrack {
+@MainActor final class ScrollTrack {
   var follower = EndFollower()
   var pager = EarlierPager()
   var place = ScrollPlace()
@@ -122,7 +122,7 @@ struct EarlierPager {
   /// The first row and the earlier messages of now, for a check that began before they changed.
   private(set) var top: (first: String?, earlier: Client.ChatEarlier) = (nil, .none_)
   let rows = RowPlaces()
-  private var hold: RowHold?
+  private(set) var hold: RowHold?
   private var isPuttingBack = false
   private var holding: Task<Void, Never>?
   var scroll: (_ key: String, _ anchor: UnitPoint) -> Void = { _, _ in }
@@ -238,7 +238,7 @@ struct ScrollingTranscript: View {
   let earlier: Client.ChatEarlier
   let kit: TranscriptKit
   let loadEarlier: @MainActor () -> Void
-  @State private var track = ScrollTrack()
+  @State var track = ScrollTrack()
   @State private var isAway = false
   /// A message came at the end while the person read further up.
   @State private var hasNew = false

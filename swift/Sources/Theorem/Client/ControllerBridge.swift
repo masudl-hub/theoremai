@@ -85,14 +85,14 @@ final class ControllerBridge {
   func run<Answer: Decodable & Sendable>(
     _ method: String, _ arguments: [HelperArgument]
   ) async throws -> Answer {
-    let request = try request(method, arguments)
-    return try await ClientError.from { try await answer(request) }.decode()
+    let reply = try start(method, arguments)
+    return try await ClientError.from { try await answer(reply) }.decode()
   }
 
   /// Runs a method to its end. The state says how it went, so what else goes wrong is reported.
   func finish(_ method: String, _ arguments: HelperArgument...) async {
     do {
-      _ = try await answer(try request(method, arguments))
+      _ = try await answer(try start(method, arguments))
     } catch is CancellationError {
       // The caller waits no longer. The core goes on.
     } catch let error as CoreError where error.isShutDown {
@@ -102,11 +102,18 @@ final class ControllerBridge {
     }
   }
 
+  // why: The core gets the call before anything waits. Two calls that wait first can go on in either
+  // order, and of two presses on an approval the first counts.
+  private func start(_ method: String, _ arguments: [HelperArgument]) throws -> CoreReply {
+    try Task.checkCancellation()
+    return engine.start("run", with: try request(method, arguments))
+  }
+
   /// The core's answer, once the main thread has had all that the core told before it.
-  private func answer(_ request: [CoreArgument]) async throws -> CoreValue {
+  private func answer(_ reply: CoreReply) async throws -> CoreValue {
     let result: Result<CoreValue, any Error>
     do {
-      result = .success(try await engine.call("run", with: request))
+      result = .success(try await reply.value())
     } catch {
       result = .failure(error)
     }

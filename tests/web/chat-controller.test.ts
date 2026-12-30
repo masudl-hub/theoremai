@@ -88,6 +88,13 @@ function heldHost() {
 /** Lets every pending promise and microtask run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Waits until `isTrue`: a busy machine sends a turn and draws a frame late. */
+async function until(isTrue: () => boolean): Promise<void> {
+  const end = Date.now() + 10_000;
+  while (!isTrue() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert(isTrue(), 'it never came true');
+}
+
 function textOf(request: TheoremTurnRequest): string | undefined {
   return request.input.text;
 }
@@ -109,24 +116,20 @@ function said(blocks: readonly { kind: string; text?: string }[]): [string, stri
 Deno.test("a chat says the model is thinking until the reply's next event, whether it shows the thoughts or not", async () => {
   const host = heldHost();
   const chat = createChatController({ transport: host.transport, iface: textInterface() });
-  const frame = () => new Promise((resolve) => setTimeout(resolve, 50));
   chat.setDraftText('Hello');
   const sent = chat.submit();
-  await settle();
+  await until(() => host.turns.length > 0);
   const [turn] = host.turns;
   assert(turn);
   assertEquals(chat.getState().thinking, false);
   for (const thought of [{ type: 'thinking' }, { type: 'thought', text: 'Hm' }] as const) {
     turn.line(thought);
-    await frame();
-    assertEquals(chat.getState().thinking, true);
+    await until(() => chat.getState().thinking);
     turn.line({ type: 'text', text: 'Well' });
-    await frame();
-    assertEquals(chat.getState().thinking, false);
+    await until(() => !chat.getState().thinking);
   }
   turn.line({ type: 'thinking' });
-  await frame();
-  assertEquals(chat.getState().thinking, true);
+  await until(() => chat.getState().thinking);
   turn.line({ type: 'done', stop: { kind: 'completed' } });
   turn.end();
   await sent;

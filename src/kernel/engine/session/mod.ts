@@ -273,7 +273,7 @@ export interface LiveLines {
   amend(line: Extract<LiveLine, { role: 'assistant' }>): Promise<void>;
 }
 
-/** A call's answer, held for the socket that declares the tools a call added. */
+/** A call's answer to the model, kept until it can be sent. */
 type HeldAnswer = {
   callId: string;
   name: string;
@@ -936,6 +936,10 @@ function buildLiveSession(args: {
   let cycle: 'idle' | 'open' = 'idle';
   /** The model is answering: it spoke, wrote, or called since the cycle's last boundary. */
   let responding = false;
+  /** Answers that came while the model was replying; `endReply` sends them, in order. */
+  let waiting: HeldAnswer[] = [];
+  /** The model called a `BLOCKING` tool in this reply, so the reply cannot end without answers. */
+  let replyWaits = false;
   /** The id of the wake that started the open cycle; its stage events carry it. */
   let cycleWake: string | undefined;
   /** An interrupt ended the reply; its `turnComplete` is still to come. */
@@ -1014,6 +1018,11 @@ function buildLiveSession(args: {
   let assistantAnnounced = false;
   /** What the model has said this turn: one line, kept when the turn ends. */
   let assistantLine = '';
+  /**
+   * What the model has said since the person last spoke, across its turns. A reply the person cut
+   * off or the host stopped counts as unsaid: they did not hear it whole.
+   */
+  let saidSinceUser = '';
   /** What the model has said and done this turn, in order, as the host received it. */
   let assistantEvents: LiveLineEvent[] = [];
   /** The audio of the model's line, so its work is kept where it was spoken. */
@@ -1148,6 +1157,7 @@ function buildLiveSession(args: {
   };
 
   const hearUser = (text: string, typed: boolean) => {
+    saidSinceUser = '';
     userLine.text = typed && userLine.text ? `${userLine.text} ${text}` : `${userLine.text}${text}`;
     noteGiven(text);
   };
@@ -1213,6 +1223,20 @@ function buildLiveSession(args: {
     connection.sendInput(input);
   };
 
+  /**
+   * Send the model a call's answer. When it has spoken since the person did, the answer ends with
+   * what it said: a result prompts the model to speak, and it may give the same answer again.
+   */
+  const sendAnswer = ({ callId, name, readBack, parts, scheduling }: HeldAnswer) => {
+    const said = saidSinceUser.trim();
+    // invariant: Only the wire carries the note; history and events keep the plain read-back.
+    const output =
+      said && scheduling !== 'SILENT'
+        ? `${readBack}\n\n${labelText('session.said_before_result', { said }, profile.labels)}`
+        : readBack;
+    connection.sendToolResponse(callId, name, output, parts, scheduling);
+  };
+
   const answerModel = (
     callId: string,
     held: HeldCall,
@@ -1245,8 +1269,42 @@ function buildLiveSession(args: {
       queueReopen([answer]);
       return;
     }
-    if (reopen?.started) reopen.sentDuring.add(callId);
-    connection.sendToolResponse(callId, held.name, readBack, parts, scheduling);
+    if (waitsForReply(scheduling)) waiting.push(answer);
+    else sendNow(answer);
+  };
+
+  const sendNow = (answer: HeldAnswer) => {
+    if (reopen?.started) reopen.sentDuring.add(answer.callId);
+    sendAnswer(answer);
+  };
+
+  /**
+   * An answer waits while the model replies: sent sooner, it is read before the model's words are
+   * all said, and the model says them again. A tool set to `INTERRUPT` or `SILENT` does not wait.
+   */
+  const waitsForReply = (scheduling: LiveToolScheduling | undefined): boolean =>
+    responding && !replyWaits && scheduling !== 'INTERRUPT' && scheduling !== 'SILENT';
+
+  /** The model's reply is over: the answers that waited for its end go now. */
+  const endReply = (interrupted: boolean) => {
+    responding = false;
+    replyWaits = false;
+    // why: The person did not hear a reply that was cut off, so it counts as unsaid.
+    if (interrupted) saidSinceUser = '';
+    const due = waiting;
+    waiting = [];
+    if (closed) return;
+    // why: The words that cut the reply off keep a reopen waiting for the turn they open, and the
+    // model needs the answers in that turn.
+    const nextTurnFirst = reopen?.afterTurn && interrupted && ingressInCycle;
+    // why: A stage can take off again what the reopen was to declare; then the socket stays.
+    const reopens = reopen && (reopen.answers.length > 0 || snapshot.wire.some(socketLacks));
+    for (const answer of due) {
+      // why: The open socket closes next, so an answer sent to it would get no reply.
+      if (reopen && !reopen.started && reopens && !nextTurnFirst) reopen.answers.push(answer);
+      else sendNow(answer);
+    }
+    if (due.length > 0) landAfterAnswer();
   };
 
   /** What the new socket is seeded with: history, less the answers it is sent after setup, plus what is open. */
@@ -1283,7 +1341,10 @@ function buildLiveSession(args: {
     pending.started = true;
     const end = trace.reconnect(snapshot.wire.filter(socketLacks).map((tool) => tool.name));
     const opened = connection.reopen((): LiveReopen => {
-      const answered = new Set([...pending.answers.map((a) => a.callId), ...pending.sentDuring]);
+      const answered = new Set([
+        ...[...pending.answers, ...waiting].map((answer) => answer.callId),
+        ...pending.sentDuring,
+      ]);
       const next = {
         wireTools: structuredClone(snapshot.wire),
         history: reseed(answered),
@@ -1293,8 +1354,7 @@ function buildLiveSession(args: {
       trace.rebind(next);
       return next;
     });
-    for (const a of pending.answers)
-      connection.sendToolResponse(a.callId, a.name, a.readBack, a.parts, a.scheduling);
+    for (const answer of pending.answers) sendAnswer(answer);
     opened.then(
       () => {
         end();
@@ -1312,6 +1372,16 @@ function buildLiveSession(args: {
     if (addedToSocket(held)) declareAdded();
   };
 
+  /** Lands what waited for a call to settle, behind the answer just sent. */
+  const landAfterAnswer = () => {
+    if (hasDeferred()) {
+      void withIngress(() => {
+        if (cycle === 'open') landDeferred('post_tool');
+      }).catch(() => undefined);
+    }
+    void landLateResultsBeside('post_tool', cycleStep);
+  };
+
   const settleHeld = (
     callId: string,
     held: HeldCall,
@@ -1321,13 +1391,9 @@ function buildLiveSession(args: {
     clearTimeout(held.lapse);
     calls.delete(callId);
     answerModel(callId, held, readBack, parts);
-    // why: The call's answer is sent first, so what landed late follows it, as in a text turn.
-    if (hasDeferred()) {
-      void withIngress(() => {
-        if (cycle === 'open') landDeferred('post_tool');
-      }).catch(() => undefined);
-    }
-    void landLateResultsBeside('post_tool', cycleStep);
+    // why: The call's answer is sent first, so what landed late follows it, as in a text turn; an
+    // answer that waits for the reply's end lands it then.
+    if (waiting.length === 0) landAfterAnswer();
   };
 
   /**
@@ -1412,6 +1478,7 @@ function buildLiveSession(args: {
       if (ev.type !== 'tool') continue;
       const tool = ev.tool;
       if (tool.phase === undefined) {
+        if (liveOf(tool.name)?.behavior === 'BLOCKING') replyWaits = true;
         const registered = args.tools.get(tool.name);
         const renders = registered && cycleRendered.take(registered, tool.arguments, tool.callId);
         calls.set(tool.callId, {
@@ -1670,7 +1737,10 @@ function buildLiveSession(args: {
         userLine.interim = '';
       }
       const hearing = interimTranscript(event, 'input_transcription');
-      if (hearing !== undefined) userLine.interim = hearing;
+      if (hearing !== undefined) {
+        userLine.interim = hearing;
+        if (hearing.trim()) saidSinceUser = '';
+      }
       const said =
         event.type === 'text'
           ? event.text
@@ -1680,6 +1750,7 @@ function buildLiveSession(args: {
       if (said) {
         recordAssistantText(said);
         assistantLine += said;
+        saidSinceUser += said;
         assistantSpeaking = true;
         if (lines) sayInLine(said);
       }
@@ -1950,7 +2021,7 @@ function buildLiveSession(args: {
     forgetCycleInjects();
     // why: Idle first, so a boundary the provider sends meanwhile does not end the cycle again.
     cycle = 'idle';
-    responding = false;
+    endReply(true);
     enqueuePending({ type: 'done', stop, interrupted: true });
     void startCycleStage('post_turn', { stop }).catch(() => undefined);
     cycleWake = undefined;
@@ -2321,7 +2392,8 @@ function buildLiveSession(args: {
               message: labelText('session.tool_aborted', { tool: name }, profile.labels),
             }),
           );
-          connection.sendToolResponse(callId, name, readBack, undefined, liveOf(name)?.scheduling);
+          const scheduling = liveOf(name)?.scheduling;
+          sendAnswer({ callId, name, readBack, ...(scheduling ? { scheduling } : {}) });
         }
         return false;
       }
@@ -2402,16 +2474,18 @@ function buildLiveSession(args: {
       !closesCutOff &&
       (turnPhase === 'complete' || turnPhase === 'abort' || withholdClose || ending.length > 0);
 
-    if (completeBoundary) responding = false;
     // why: Boundary batches (`interactionStatus: IDLE`, or bare `turnComplete` when the
     // provider sends no status) often have no folded `done` — still end the cycle.
     if (!completeBoundary || cycle !== 'open') {
+      if (completeBoundary) endReply(interrupted);
       for (const ev of ending) {
         yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
       }
       return;
     }
     await closeTurnLines(interrupted);
+    // why: After the line's note, which would otherwise land on the reply an answer starts.
+    endReply(interrupted);
     const boundaryDone = boundaryDoneEvents(ending, turnPhase, interrupted, withholdClose);
     for await (const ev of endCycleAroundDone(boundaryDone)) {
       yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);

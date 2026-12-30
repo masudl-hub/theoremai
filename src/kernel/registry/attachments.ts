@@ -1,7 +1,7 @@
 import type { BoundaryReader } from '../../guardrails/detect-at.ts';
 import { type ErrorCopy, TheoremError } from '../../guardrails/error.ts';
 import {
-  type LabelKey,
+  type ErrorLabelKey,
   type LabelOverrides,
   type LabelParams,
   labelText,
@@ -375,7 +375,7 @@ function attachmentIssues(
   return [...issues, ...limitIssues([...files, ...clips], rules.limits)];
 }
 
-const ISSUE_KEYS: Record<AttachmentValidationIssue['code'], LabelKey> = {
+const ISSUE_KEYS: Record<AttachmentValidationIssue['code'], ErrorLabelKey> = {
   text_too_long: 'text.too_long',
   mime_not_allowed: 'attachments.mime_not_allowed',
   too_many_files: 'attachments.too_many_files',

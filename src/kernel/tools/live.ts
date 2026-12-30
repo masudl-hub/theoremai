@@ -4,7 +4,7 @@ import { TheoremError } from '../../guardrails/error.ts';
 export const LIVE_TOOL_BEHAVIORS = [
   /** The model stops and waits for the result. */
   'BLOCKING',
-  /** The model goes on talking, and reads the result when it comes. */
+  /** The model goes on talking, and reads the result once its reply has ended. */
   'NON_BLOCKING',
 ] as const;
 /** What the model does while a live call runs. */
@@ -27,8 +27,9 @@ export interface ToolLive {
   /** Unset is `NON_BLOCKING`: the model goes on talking while the call runs. */
   behavior?: LiveToolBehavior;
   /**
-   * How the model takes each answer to the tool's call. Unset sends none, and the model takes it
-   * as it does by default. A `BLOCKING` tool takes none.
+   * How the model takes each answer to the tool's call. Unset sends none: the answer goes once the
+   * model's reply has ended, and the model takes it as it does by default. A `BLOCKING` tool takes
+   * none.
    */
   scheduling?: LiveToolScheduling;
 }

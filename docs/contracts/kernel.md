@@ -1904,10 +1904,19 @@ registerTool({
 | Field | Values | Unset |
 | --- | --- | --- |
 | `live.behavior` | `NON_BLOCKING`: the model goes on talking while the call runs. `BLOCKING`: the model stops and waits for the result. | `NON_BLOCKING` |
-| `live.scheduling` | `SILENT`: the model reads the result and says nothing about it. `WHEN_IDLE`: the model talks about it once it has stopped talking. `INTERRUPT`: the model stops and talks about it at once. | None is sent, and the model takes the result as it does by default |
+| `live.scheduling` | `SILENT`: the model reads the result and says nothing about it. `WHEN_IDLE`: the model talks about it once it has stopped talking. `INTERRUPT`: the model stops and talks about it at once. | None is sent. The session sends the result once the model's reply has ended, and the model takes it as it does by default |
 
 - The declaration carries `behavior`. Each answer to the tool's call carries `scheduling` at the top of its function response, beside `id` and `name`: results, failures, cancels, and a sign-in's pending note.
 - The session reads `scheduling` from the tool's declaration. So an answer from another process through `answerToolCall` keeps it, and so does an answer held while the socket reopens.
+- An answer waits for the end of the reply that the model is giving. When the reply ends, the session sends the waiting answers in the order they came. The model does not wait for them, so its reply ends without them. This rule covers every tool, except in these cases:
+  - An `INTERRUPT` answer goes at once, because it must stop the reply. A `SILENT` answer goes at once too, because it asks for no words.
+  - When the reply called a `BLOCKING` tool, every answer in that reply goes at once. The model waits for that tool, so its reply cannot end first.
+  - When the person cuts the reply off, or a stage stops it, the waiting answers go then.
+  - When a tool load opens a new socket, the waiting answers go to the new socket.
+- An answer that comes after the model has spoken tells it what it said. A result prompts the model to speak, so without this it gives the same answer again more often. The session adds the label `session.said_before_result` to the end of the answer, with the model's words since the person last spoke. The rule covers every tool, also a failure or an answer through `answerToolCall`.
+  - A `SILENT` answer has no such text, because it asks for no words.
+  - A reply that the person cut off, or that a stage stopped, does not count: the person did not hear all of it.
+  - Only the model reads the text. The history, the `complete` event and a new socket's seed keep the plain `readBack`.
 - `registerTool` throws a `config` error for `scheduling` on a `BLOCKING` tool, and for a value outside the lists above.
 - Other profile types ignore `live`.
 
@@ -1917,6 +1926,9 @@ Gemini sets limits of its own. The kernel does not check them:
 - probed 2026-12-14 on `gemini-4-live`: with thinking level LOW, MEDIUM or HIGH, the model made no tool call in 8 of 8 runs, whatever `behavior`. So no `scheduling` was sent. With no thinking level it called in 2 of 2.
 - probed 2026-12-14: `scheduling` inside `response` is read as part of the result. A bad value there gives no error, and `SILENT` there did not stop the model talking (3 of 3).
 - probed 2026-12-14: after a `SILENT` result, the socket sends no `generationComplete` and no `turnComplete`. The reply that made the call has already ended, so nothing waits for one.
+- probed 2026-12-29 on `gemini-live-1`, `gemini-4-live` and `gemini-3.1-flash-live-preview`: a reply that calls a `NON_BLOCKING` tool ends with `turnComplete`, although no answer was sent (35 of 35).
+- probed 2026-12-29, with a lookup that failed after the model had answered: with the wait and the text, `gemini-4-live` gave the same answer again in 1 of 14 calls. Without them it did so in 10 of 14. `gemini-live-1` spoke again in 19 of 32 calls, and in 29 of 32 without them. It gave the same answer again in 3 of 32 and in 2 of 32, so no change shows there.
+- probed 2026-12-29: `gemini-live-1` can end its turn in the middle of a sentence when it calls a tool, and finish the sentence in its next turn. It does this also when the answer goes at once.
 - Google's docs say `SILENT` may still let the model talk about a result now and then. They also say a `scheduling` value closes a `gemini-3.8` extended-thinking socket with `1007`. That claim is not probed.
 
 #### Loading tools on a live call
@@ -2562,7 +2574,7 @@ Use `wake()` and `SessionRequest.lateResults` when something must reach the mode
 **What the model reads.** It reads two things, at the moments a text turn reads them:
 
 - What your `onStage` handler injects at `pre_turn`, `post_tool` and `before_end`. A named inject (`injectId`) that lands is in that stage's `injected` list. The session reads injects at the `injected` guardrail boundary, as a turn does. When that check blocks one, none of the stage's injects is sent, none is in `injected`, and the call goes on. An inject message has the role `user` or `system` and plain text. A `user` message goes to the model inside the `<user_data>` fence, as the person's words. A `system` message goes as your own words, outside the fence, and history keeps it as a system message. An inject with any other role, or with parts, is refused whole (`inject_invalid_messages`).
-- What `SessionRequest.lateResults` gives: the background calls that settled after their turn. The source is the same `LateResultsSource` a text turn takes. The session asks it as a turn opens (`pre_turn`, after the stage), after each call settles and the model is sent its answer (`post_tool`), and once the model has answered (`before_end`, after the stage). The moment's `step` is the call's turn count, the step its stages get. Each landing is a `late_results` event, and a result lands once in the call: one its history holds is not sent again. With `allowSteering: false`, the session asks only at `pre_turn`. A source that throws is a `hook_failed` event, and the call goes on.
+- What `SessionRequest.lateResults` gives: the background calls that settled after their turn. The source is the same `LateResultsSource` a text turn takes. The session asks it as a turn opens (`pre_turn`, after the stage), after each call settles and the model is sent its answer (`post_tool`; an answer that waits for the reply to end is sent then), and once the model has answered (`before_end`, after the stage). The moment's `step` is the call's turn count, the step its stages get. Each landing is a `late_results` event, and a result lands once in the call: one its history holds is not sent again. With `allowSteering: false`, the session asks only at `pre_turn`. A source that throws is a `hook_failed` event, and the call goes on.
 
 **Nothing the session asks the host holds the person's input.** Audio, video and text go to the model at once. The session runs `onStage` at `pre_turn`, `before_end` and `post_turn`, and reads `lateResults`, beside that input. There is no time limit: what a handler or the source gives lands when it settles, at the next moment the call allows:
 
@@ -2572,6 +2584,8 @@ Use `wake()` and `SessionRequest.lateResults` when something must reach the mode
 | It was asked at `post_tool`, and that turn is still open | That turn, at once, as part of the reply | `post_tool` |
 | The model is answering | The next call that settles in the turn, or else the next turn | `post_tool`, or `pre_turn` |
 | No turn is open | It opens the next turn | `pre_turn` |
+
+An answer that waited is sent as its reply ends the turn. So what the session asks the source after that answer lands in the next turn.
 
 Nothing is dropped. An inject that lands is in the `injected` list of a `stage` event for the stage where it landed, which can differ from the stage that asked. A named inject (`injectId`) lands once per turn that is heard whole: when two stages answer with the same id, the second is not sent. When the turn it landed in ends interrupted or cancelled, a stage may land it again. The reply's `done` does not wait for `before_end`, so what `before_end` gives always lands in the next turn. A `wake()` reads `lateResults` before it takes its place among the inputs, so before its `pre_turn` stage.
 

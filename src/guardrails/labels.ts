@@ -174,6 +174,7 @@ export const LABEL_KEYS = [
   'session.gate_lapsed',
   'session.tool_denied',
   'session.tool_aborted',
+  'session.said_before_result',
   'session.sign_in',
   'sign_in.link',
   'sign_in.pending',
@@ -330,6 +331,23 @@ export const LABEL_KEYS = [
 
 /** One of {@linkcode LABEL_KEYS}. */
 export type LabelKey = (typeof LABEL_KEYS)[number];
+
+/**
+ * Keys whose words only the model reads, so no error names one and none goes to a page or an app.
+ *
+ * invariant: Add each new key of this sort here. An installed app cannot read an error that names a
+ * key it does not know. The older keys that only the model reads are not here: wire version 1 has
+ * them, and a word it has cannot be taken away.
+ */
+const MODEL_LABEL_KEYS = ['session.said_before_result'] as const satisfies readonly LabelKey[];
+
+/** A key an error can name for its wording. */
+export type ErrorLabelKey = Exclude<LabelKey, (typeof MODEL_LABEL_KEYS)[number]>;
+
+/** The keys an error can name for its wording. */
+export const ERROR_LABEL_KEYS: readonly ErrorLabelKey[] = LABEL_KEYS.filter(
+  (key): key is ErrorLabelKey => !(MODEL_LABEL_KEYS as readonly LabelKey[]).includes(key),
+);
 
 /**
  * The keys a browser client words or writes: what the user reads (errors,
@@ -691,6 +709,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'session.gate_lapsed': "Nobody answered the request to run '{tool}' before it stopped waiting.",
   'session.tool_denied': "User denied execution of '{tool}'.",
   'session.tool_aborted': "'{tool}' was stopped before it ran.",
+  'session.said_before_result':
+    'Since they last spoke, you have already told them: "{said}". Speak again only for what this changes or adds, or for an answer you still owe them; otherwise say nothing.',
   'session.sign_in': 'Please sign in to continue.',
   'sign_in.link': 'To do that I need your {service} account. Sign in here: {link}',
   'sign_in.pending':
@@ -934,6 +954,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'session.gate_lapsed': TOOL,
   'session.tool_denied': TOOL,
   'session.tool_aborted': TOOL,
+  'session.said_before_result': ['said'],
   'sign_in.link': ['service', 'link'],
   'sign_in.pending': SERVICE,
   'sign_in.done': SERVICE,

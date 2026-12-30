@@ -39,6 +39,8 @@ Keep what the app knows, and add beside it. The rule is in swift/old-app/README.
 
 "Breaks" has two forms. In a whole reply, such as a saved conversation, the app shows none of it. In a stream, the app drops the line.
 
+A new label key that only the model reads does not go to the app. Add it to `MODEL_LABEL_KEYS` in `src/guardrails/labels.ts`. Then no error can name it.
+
 "The app leaves it out" means that the person does not see the new part. If they must see it, send something the app knows beside it.
 
 The last test in `tests/old-app/old-app.test.ts` counts these cases for version 1. `lost` is the number of places where an addition breaks the app.

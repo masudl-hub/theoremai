@@ -779,7 +779,8 @@ Defaults are never forced: any profile type may carry a `labels` with any
 key except the `HOST_LABEL_KEYS` (provider and protocol errors, and the decision
 box hint), which only `overrideLabels` changes. A failure more specific than its kind carries its own copy
 (`TheoremError(kind, message, { copy: { key, params } })`, surfaced as
-`errorCopy`, typed `ErrorCopies`), which wins over the kind's line. A failure
+`errorCopy`, typed `ErrorCopies`), which wins over the kind's line. Its `key` is an `ErrorLabelKey`
+or a `ReasonKey`; `session.said_before_result`, which only the model reads, is not one. A failure
 that found several problems carries a list — one line per problem, joined by newlines (a refused
 turn's files: every reason, each naming its file). Tool-step wording may use
 `{tool}`. A tool step whose request never reached its host reads `tool.unreachable`,
@@ -1996,7 +1997,7 @@ placeholder, or a placeholder the key never fills in.
 | Quota | `quota.exhausted`, `quota.busy` | labels (`quotaExhausted`, `quotaBusy` → `rate_limit`) |
 | Repair / egress | `repair.*` (`repair.default_guidance` is the validation repair guidance), `egress.default_repair_guidance`, `egress.refusal`, `egress.refusal_cut`, `egress.rejection`, `egress.rejection_found`, `egress.hint_unscannable`, `egress.hint_provider_tool_leak`, `detect.hint.*` | labels |
 | Thoughts | `thought.omitted_image`, `thought.omitted_link`, `thought.omitted_instructions` (a leading space is dropped after whitespace) | labels |
-| Session | `session.abandon_gated`, `session.gate_lapsed`, `session.tool_denied`, `session.tool_aborted`, `session.sign_in`, `session.gate_expired`, `session.turn_ended`, `session.reply_unreachable`, `session.gate_pending`, `session.part_skipped`, `session.app_outdated` | labels |
+| Session | `session.abandon_gated`, `session.gate_lapsed`, `session.tool_denied`, `session.tool_aborted`, `session.said_before_result`, `session.sign_in`, `session.gate_expired`, `session.turn_ended`, `session.reply_unreachable`, `session.gate_pending`, `session.part_skipped`, `session.app_outdated` | labels |
 | Live | `live.session_ended` (the provider ended the call after warning it would) | labels (the Live session words the ended signal's `message` when it closes) |
 | Voice (browser recording) | `voice.unsupported`, `voice.permission`, `voice.unavailable`, `voice.failed`, `voice.empty` | labels |
 | Stops | `stop.<kind>` for each kind that ends a reply short: `cancelled`, `interrupted`, `length`, `filtered`, `provider_error`, `stream_incomplete`, `step_limit`, `answer_missing`. A turn whose transcript has an error shows the error instead; `stopText(stop, blocks, labels)` applies that rule | labels |
@@ -2064,7 +2065,7 @@ From `src/guardrails/mod.ts`:
 | Egress / Live | `hitRules`, `EGRESS_RULES`, `BlockedReplySpec`, `BlockedReplyOnBlock`, `BLOCKED_REPLY_ON_BLOCK`, `ResolvedBlockedReply`, `LiveSpeechMode`, `LIVE_SPEECH_MODES`, `UrlAllow`, `NameAllow`, `UrlDetector`, `ResolvedAllow`, `GivenUrls`, `createOutboundProgressiveGate`, `createProgressiveYieldGate`, `createLiveOutboundGateSession`, `processLiveOutboundBatch`, `finalizeLiveOutboundTurn`, `abortLiveOutboundTurn`, `LiveHeldOutput`, `LiveOutboundBatchResult`, `LiveOutboundGateSession`, `ProgressiveYieldGate`, `ProgressiveYieldGateOptions`, `ProgressiveYieldResult` |
 | Network | `assertSafeUrl`, `fetchGuarded`, `dnsOverHttpsResolver`, `isLocalhostName`, `isPrivateOrLocalAddress`, `GuardedFetchOptions`, `ResolveHost`, `DnsOverHttpsOptions`, `NetworkGuardrailSpec` |
 | Quota | `QuotaSlotStatus`, `clientIp`, `quotaBusy`, `quotaExhausted`, `releaseSlot`, `resetSlots`, `skipQuota`, `takeSlot` |
-| Labels | `LABEL_KEYS`, `LabelKey`, `CLIENT_LABEL_KEYS`, `ClientLabelKey`, `HOST_LABEL_KEYS`, `LabelOverrides`, `ReasonKey`, `LabelParams`, `labelCatalogRows`, `labelDefault`, `labelText`, `overrideLabels`, `resetLabels`, `validateLabelOverrides` |
+| Labels | `LABEL_KEYS`, `LabelKey`, `ErrorLabelKey`, `CLIENT_LABEL_KEYS`, `ClientLabelKey`, `HOST_LABEL_KEYS`, `LabelOverrides`, `ReasonKey`, `LabelParams`, `labelCatalogRows`, `labelDefault`, `labelText`, `overrideLabels`, `resetLabels`, `validateLabelOverrides` |
 
 From `src/guardrails/compile-egress.ts` (build time only):
 

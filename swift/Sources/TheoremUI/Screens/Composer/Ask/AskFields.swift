@@ -60,7 +60,8 @@ struct RowSurface: ViewModifier {
   }
 }
 
-/// An option's name and the line under it.
+/// An option's name and the line under it, read whole. What stands beside them is level with their
+/// first line.
 struct OptionWords: View {
   let label: String
   var detail: String?
@@ -76,7 +77,7 @@ struct OptionWords: View {
       }
     }
     .multilineTextAlignment(.leading)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
   }
 }
 
@@ -192,7 +193,7 @@ struct SelectField: View {
         Button {
           Self.toggle(option.id, of: question, in: field)
         } label: {
-          HStack(spacing: theme.space(2)) {
+          HStack(alignment: .top, spacing: theme.space(2)) {
             if !isMultiple, index < 9 { PlaceMark(place: index + 1) }
             OptionWords(label: option.label, detail: option.description)
             if isMultiple { CheckMark(isOn: isPicked) }
@@ -224,6 +225,7 @@ struct SelectField: View {
 
 private struct CheckMark: View {
   let isOn: Bool
+  @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
@@ -232,6 +234,7 @@ private struct CheckMark: View {
       .overlay { shape.strokeBorder(isOn ? ThemeColor(.clear) : theme.colors.borderControl) }
       .overlay { if isOn { IconView(.check, size: 12).foregroundStyle(theme.colors.onAccent) } }
       .frame(width: 18, height: 18)
+      .frame(minHeight: max(24, 22 * growth))
       .accessibilityHidden(true)
   }
 }

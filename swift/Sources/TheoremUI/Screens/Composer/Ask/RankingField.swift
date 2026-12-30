@@ -111,7 +111,7 @@ private struct RankRow: View {
 
   var body: some View {
     if let place {
-      HStack(spacing: theme.space(2)) {
+      HStack(alignment: .top, spacing: theme.space(2)) {
         PlaceMark(place: place + 1, isFilled: false)
         OptionWords(label: label, detail: detail)
         IconButton(.remove, label: words(.askRemove), size: 12, action: action)
@@ -120,7 +120,6 @@ private struct RankRow: View {
     } else {
       Button(action: action) {
         OptionWords(label: label, detail: detail)
-          .frame(minHeight: 24)
           .modifier(RowSurface(fill: isOver ? .picked : .open))
       }
       .buttonStyle(PressableRowStyle())

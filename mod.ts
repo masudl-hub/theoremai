@@ -40,6 +40,7 @@ export {
 } from './src/guardrails/hits.ts';
 export type {
   ClientLabelKey,
+  ErrorLabelKey,
   LabelKey,
   LabelOverrides,
   LabelParams,

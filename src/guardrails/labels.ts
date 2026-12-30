@@ -333,6 +333,23 @@ export const LABEL_KEYS = [
 export type LabelKey = (typeof LABEL_KEYS)[number];
 
 /**
+ * Keys whose words only the model reads, so no error names one and none goes to a page or an app.
+ *
+ * invariant: Add each new key of this sort here. An installed app cannot read an error that names a
+ * key it does not know. The older keys that only the model reads are not here: wire version 1 has
+ * them, and a word it has cannot be taken away.
+ */
+const MODEL_LABEL_KEYS = ['session.said_before_result'] as const satisfies readonly LabelKey[];
+
+/** A key an error can name for its wording. */
+export type ErrorLabelKey = Exclude<LabelKey, (typeof MODEL_LABEL_KEYS)[number]>;
+
+/** The keys an error can name for its wording. */
+export const ERROR_LABEL_KEYS: readonly ErrorLabelKey[] = LABEL_KEYS.filter(
+  (key): key is ErrorLabelKey => !(MODEL_LABEL_KEYS as readonly LabelKey[]).includes(key),
+);
+
+/**
  * The keys a browser client words or writes: what the user reads (errors,
  * attachment and voice problems, session states), the tool lines the client
  * puts into history, and the words of a card's answers, which the client

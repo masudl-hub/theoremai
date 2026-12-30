@@ -18,6 +18,9 @@ import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
+/** The model ends its turn right after it calls a tool, before any answer (probed on Gemini Live). */
+const TURN_ENDS = { serverContent: { turnComplete: true } };
+
 Deno.test('native live approval dispatch uses saved prepared input and settles one authoritative result', async () => {
   const scope = createKernelScope();
   scope.providers.register(geminiProvider);
@@ -67,11 +70,13 @@ Deno.test('native live approval dispatch uses saved prepared input and settles o
   );
   // The kernel mints the call's id; the wire's id ('call') never reaches the host.
   const called = Promise.withResolvers<string>();
+  const turnEnded = Promise.withResolvers<void>();
   let effects = 0;
   const events: TurnEvent[] = [];
   const drain = (async () => {
     for await (const event of session.events()) {
       events.push(event);
+      if (event.type === 'done') turnEnded.resolve();
       if (event.type !== 'tool') continue;
       if (event.tool.phase === undefined) called.resolve(event.tool.callId);
       if (event.tool.phase !== 'dispatch') continue;
@@ -96,7 +101,9 @@ Deno.test('native live approval dispatch uses saved prepared input and settles o
     socket.deliver({
       toolCall: { functionCalls: [{ id: 'call', name: 'page_write', args: { id: 'original' } }] },
     });
+    socket.deliver(TURN_ENDS);
     const callId = await called.promise;
+    await turnEnded.promise;
     assert(callId !== 'call');
     const held = await session.executeTool({ callId });
     assertEquals(held.gated?.kind, 'confirmation');
@@ -167,8 +174,10 @@ Deno.test('a page tool run by a brain process: the relay hands the page its gran
     },
   );
   const called = Promise.withResolvers<{ callId: string; operationId?: string }>();
+  const turnEnded = Promise.withResolvers<void>();
   const drain = (async () => {
     for await (const event of session.events()) {
+      if (event.type === 'done') turnEnded.resolve();
       if (event.type === 'tool' && event.tool.phase === undefined) {
         called.resolve({ callId: event.tool.callId, operationId: event.tool.operationId });
       }
@@ -178,7 +187,9 @@ Deno.test('a page tool run by a brain process: the relay hands the page its gran
     socket.deliver({
       toolCall: { functionCalls: [{ id: 'call', name: 'page_mark', args: { id: 'x' } }] },
     });
+    socket.deliver(TURN_ENDS);
     const { callId, operationId } = await called.promise;
+    await turnEnded.promise;
     assert(operationId);
     const ran: TurnEvent[] = [];
     for await (const event of scope.invokeTool({
@@ -263,8 +274,10 @@ Deno.test('an always_confirm page tool run by a brain process: the gate, then th
     },
   );
   const called = Promise.withResolvers<{ callId: string; operationId?: string }>();
+  const turnEnded = Promise.withResolvers<void>();
   const drain = (async () => {
     for await (const event of session.events()) {
+      if (event.type === 'done') turnEnded.resolve();
       if (event.type === 'tool' && event.tool.phase === undefined) {
         called.resolve({ callId: event.tool.callId, operationId: event.tool.operationId });
       }
@@ -274,7 +287,9 @@ Deno.test('an always_confirm page tool run by a brain process: the gate, then th
     socket.deliver({
       toolCall: { functionCalls: [{ id: 'call', name: 'page_mark', args: { id: 'x' } }] },
     });
+    socket.deliver(TURN_ENDS);
     const { callId, operationId } = await called.promise;
+    await turnEnded.promise;
     assert(operationId);
     const run = async (resume?: { granted: true }) => {
       const ran: TurnEvent[] = [];
@@ -389,8 +404,10 @@ Deno.test('a page tool run by a brain process that answers with a picture: Gemin
     },
   );
   const called = Promise.withResolvers<{ callId: string; operationId?: string }>();
+  const turnEnded = Promise.withResolvers<void>();
   const drain = (async () => {
     for await (const event of session.events()) {
+      if (event.type === 'done') turnEnded.resolve();
       if (event.type === 'tool' && event.tool.phase === undefined) {
         called.resolve({ callId: event.tool.callId, operationId: event.tool.operationId });
       }
@@ -399,7 +416,9 @@ Deno.test('a page tool run by a brain process that answers with a picture: Gemin
   const picture = { type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/4AAQ' };
   try {
     socket.deliver({ toolCall: { functionCalls: [{ id: 'call', name: 'page_look', args: {} }] } });
+    socket.deliver(TURN_ENDS);
     const { callId, operationId } = await called.promise;
+    await turnEnded.promise;
     assert(operationId);
     const ran: TurnEvent[] = [];
     for await (const event of scope.invokeTool({

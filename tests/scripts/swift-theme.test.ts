@@ -44,6 +44,7 @@ const COLORS: Record<string, string> = {
   border: 'border',
   borderStrong: 'border-emphasized',
   borderControl: 'border-control',
+  tileBorder: 'border',
   skeleton: 'skeleton',
   track: 'track',
   tagRed: 'background-red',
@@ -67,6 +68,7 @@ const MIXED_SYNTAX: Record<string, string> = {
 const RADIUS: Record<string, string> = {
   inner: 'inner',
   element: 'element',
+  tile: 'element',
   container: 'container',
   page: 'page',
   chat: 'chat',

@@ -131,6 +131,8 @@ struct EarlierPager {
   var scroll: (_ key: String, _ anchor: UnitPoint) -> Void = { _, _ in }
   var redraw: () -> Void = {}
   /// Whether the person moves the list. Nil until the system says.
+  /// Whether the person moved the list since it last went to its end.
+  var isPlacedByHand = false
   var isMoving: Bool? { didSet { if isMoving != false { hold = nil } } }
 
   init() { rows.onChange = { [weak self] in self?.putBack() } }
@@ -157,15 +159,22 @@ struct EarlierPager {
   }
 
   /// Looks once more where the list lies after it told its place. Gives a place it did not tell.
-  func lookAgain(_ move: @escaping @MainActor (ScrollPlace) -> Void) {
+  func lookAgain(
+    _ move: @escaping @MainActor (ScrollPlace) -> Void, toEnd: @escaping @MainActor () -> Void
+  ) {
     looking?.cancel()
     // why: The SwiftUI of macOS 15 can leave out the last report of a scroll. A row held by the
     // report before it would be put back some points from where the person reads it.
     looking = Task { [weak self] in
       try? await Task.sleep(for: .milliseconds(50))
-      guard !Task.isCancelled, let self, let found = self.look(), found != self.place
-      else { return }
-      move(found)
+      guard !Task.isCancelled, let self, let found = self.look() else { return }
+      guard found == self.place else { return move(found) }
+      // why: A list that comes in as it goes to its end can stop some points short of it.
+      if self.follower.isFollowing, self.isMoving == false, !self.isPlacedByHand,
+        found.toEnd > 0.5
+      {
+        toEnd()
+      }
     }
   }
 
@@ -241,7 +250,9 @@ struct TranscriptNews: Equatable {
   }
 
   @MainActor private static func words(of notice: Client.TurnNotice?) -> String? {
-    notice.map { $0.kind == .failed ? joined([TheoremUI.words(.transcriptFailed), $0.text]) : $0.text }
+    notice.map {
+      $0.kind == .failed ? joined([TheoremUI.words(.transcriptFailed), $0.text]) : $0.text
+    }
   }
 
   private static func joined(_ parts: [String?]) -> String {
@@ -279,28 +290,34 @@ struct ScrollingTranscript: View {
       GeometryReader { window in
         ScrollViewReader { reader in
           ScrollView {
-            content(isLazy: true)
-              .coordinateSpace(name: RowPlaces.space)
-              .background {
-                GeometryReader { list in
-                  Color.clear.onAppear {
-                    track.look = {
-                      let place = Self.place(of: list, window: window.size.height)
-                      return place.height > 0 ? place : nil
+            VStack(spacing: 0) {
+              content(isLazy: true)
+                .frame(minHeight: window.size.height, alignment: .top)
+                .coordinateSpace(name: RowPlaces.space)
+                .background {
+                  GeometryReader { list in
+                    Color.clear.onAppear {
+                      track.look = {
+                        let place = Self.place(of: list, window: window.size.height)
+                        return place.height > 0 ? place : nil
+                      }
                     }
                   }
                 }
-              }
-              .onGeometryChange(for: ScrollPlace.self) { [height = window.size.height] list in
-                Self.place(of: list, window: height)
-              } action: { place in
-                move(to: place, reader)
-              }
-            Color.clear.frame(height: 0).id(Self.end)
+                .onGeometryChange(for: ScrollPlace.self) { [height = window.size.height] list in
+                  Self.place(of: list, window: height)
+                } action: { place in
+                  move(to: place, reader)
+                }
+              Color.clear.frame(height: 0).id(Self.end)
+            }
           }
           .scrollPosition(id: place, anchor: .top)
           .modifier(OpensAtEnd())
-          .onScrollMotion { track.isMoving = $0 }
+          .onScrollMotion { isMoving, isByHand in
+            track.isMoving = isMoving
+            if isByHand { track.isPlacedByHand = true }
+          }
           .onAppear {
             track.scroll = { reader.scrollTo($0, anchor: $1) }
             track.redraw = { putBacks += 1 }
@@ -347,9 +364,10 @@ struct ScrollingTranscript: View {
       places: isLazy ? track.rows : nil
     )
     .equatable()
-    .padding(.vertical, theme.space(4))
+    .padding(.top, theme.space(8))
+    .padding(.bottom, kit.look.roomAtEnd ?? theme.space(4))
     .inReadingColumn()
-    .padding(.horizontal, theme.space(3))
+    .padding(.horizontal, theme.space(4))
   }
 
   // why: The line can be above what is on screen, and one drawn again would say it again.
@@ -382,10 +400,16 @@ struct ScrollingTranscript: View {
 
   private func move(to place: ScrollPlace, _ reader: ScrollViewProxy) {
     track.place = place
-    track.lookAgain { move(to: $0, reader) }
+    kit.slots.onScroll?(place.top)
+    track.lookAgain {
+      move(to: $0, reader)
+    } toEnd: {
+      reader.scrollTo(Self.end, anchor: .bottom)
+    }
     track.putBack()
     if place.top < place.window * EarlierPager.reach || track.pager.isWaiting { checkTop() }
     if track.follower.move(top: place.top, height: place.height, window: place.window) {
+      track.isPlacedByHand = false
       reader.scrollTo(Self.end, anchor: .bottom)
     }
     let away = !track.follower.isFollowing
@@ -408,18 +432,24 @@ struct ScrollingTranscript: View {
       }
     } label: {
       HStack(spacing: theme.space(1)) {
-        IconView(.chevronDown, size: 16)
+        IconView(.chevronDown, size: 20)
         if hasNew { Text(verbatim: label).typeStyle(theme.type.label) }
       }
-      .padding(.horizontal, hasNew ? theme.space(3) : 0)
+      .foregroundStyle(theme.colors.text)
+      .padding(.leading, hasNew ? theme.space(2) : 0)
+      .padding(.trailing, hasNew ? theme.space(3) : 0)
     }
     .buttonStyle(IconButtonStyle())
     .accessibilityLabel(label)
     .help(label)
-    .background(theme.colors.popover, in: Capsule())
-    .overlay(Capsule().strokeBorder(theme.colors.border).allowsHitTesting(false))
-    .themeShadow(theme.shadows.medium)
-    .padding(.bottom, theme.space(3))
+    .background {
+      if let ground = kit.slots.endButtonGround {
+        ground().clipShape(.capsule(style: .circular)).themeShadow(theme.shadows.medium)
+      } else {
+        Capsule(style: .circular).fill(theme.colors.popover).themeShadow(theme.shadows.medium)
+      }
+    }
+    .padding(.bottom, theme.space(3) + kit.look.endButtonLift)
     .transition(.opacity)
   }
 }

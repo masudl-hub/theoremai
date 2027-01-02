@@ -82,7 +82,7 @@ public struct QrCode<Mark: View>: View {
     }
     .background(
       theme.colors.card.color(in: .light),
-      in: RoundedRectangle(cornerRadius: theme.radius.container)
+      in: RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
     )
     // A code is never mirrored: a mirrored one cannot be read.
     .environment(\.layoutDirection, .leftToRight)

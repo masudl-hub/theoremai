@@ -35,7 +35,7 @@ private struct ToolRunList: View {
       } header: {
         if isOpen {
           HStack(spacing: theme.space(2)) {
-            IconView(.toolFunction, size: 14).foregroundStyle(theme.colors.iconSecondary)
+            IconView(.toolGroup, size: 14).foregroundStyle(theme.colors.iconSecondary)
               .accessibilityHidden(true)
             Text(verbatim: count).typeStyle(theme.type.body)
               .foregroundStyle(theme.colors.textSecondary)
@@ -45,7 +45,7 @@ private struct ToolRunList: View {
           HStack(spacing: theme.space(2)) {
             ToolRowFace(call: latest, showsEnd: false)
             HStack(spacing: theme.space(1)) {
-              IconView(.toolFunction, size: 12)
+              IconView(.toolGroup, size: 12)
               Text(verbatim: Formats.number(Double(calls.count)))
                 .typeStyle(theme.type.supporting, tabular: true)
             }
@@ -125,6 +125,7 @@ private struct ToolRowFace: View {
 private struct ToolStatusMark: View {
   let status: Client.ToolCallRowStatus
   let error: String?
+  @Environment(\.transcript) private var transcript
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
@@ -132,7 +133,9 @@ private struct ToolStatusMark: View {
       switch status {
       case .running, .pending: ProgressView().controlSize(.small)
       case .complete: IconView(.success, size: 14).foregroundStyle(theme.colors.iconSecondary)
-      case .error: IconView(.error, size: 14).foregroundStyle(theme.colors.error).help(error ?? "")
+      case .error:
+        IconView(.error, size: 14)
+          .foregroundStyle(transcript.look.failureColor ?? theme.colors.error).help(error ?? "")
       case .unknown: Color.clear
       }
     }

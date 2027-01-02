@@ -180,7 +180,7 @@ private struct PendingRow: View {
         .frame(width: side, height: side)
         .background(
           isSteer ? theme.colors.infoMuted : theme.colors.neutral,
-          in: RoundedRectangle(cornerRadius: theme.radius.inner)
+          in: RoundedRectangle(cornerRadius: theme.radius.inner, style: .circular)
         )
         .help(plan.description)
       Text(verbatim: text)

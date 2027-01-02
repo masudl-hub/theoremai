@@ -50,8 +50,10 @@ public struct LiveComposerBar: View {
       }
       .padding(theme.space(3))
       .background {
-        RoundedRectangle(cornerRadius: theme.radius.chat).fill(theme.colors.popover)
-          .themeShadow(theme.shadows.low)
+        RoundedRectangle(cornerRadius: theme.radius.chat, style: .circular).fill(
+          theme.colors.popover
+        )
+        .themeShadow(theme.shadows.low)
       }
       .overlay(alignment: .topLeading) {
         TriggerMenu(menu: menu).alignmentGuide(.top) { [gap = theme.space(1)] in $0[.bottom] + gap }

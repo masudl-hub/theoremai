@@ -68,7 +68,9 @@ private struct CitationFace: View {
 
   private var icon: URL? { item.site.flatMap { icons.citation?($0) } }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.element) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+  }
 }
 
 /// A site's small picture, in the room it takes whether or not it loads.
@@ -78,7 +80,8 @@ struct CitationIcon: View {
   var body: some View {
     MediaReader(url: url) { state in
       if case .loaded(let picture) = state {
-        PictureFace(picture: picture).scaledToFit().clipShape(RoundedRectangle(cornerRadius: 3))
+        PictureFace(picture: picture).scaledToFit().clipShape(
+          RoundedRectangle(cornerRadius: 3, style: .circular))
       } else {
         Color.clear
       }

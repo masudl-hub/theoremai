@@ -18,7 +18,9 @@ public enum TheoremIcon: String, Sendable, CaseIterable, Hashable {
   case trace
   case videoOff, videoOn, viewRendered, viewSource, zoomOut
   // Drawn by the parts themselves.
-  case chevronForward, chevronDown, check, externalLink, sidePanel, play, pause, volume
+  case chevronForward, chevronDown, check, copyCode, delivered, externalLink, sending, stopReply,
+    toolGroup
+  case sidePanel, play, pause, volume
   case fileDocument, fileImage, fileVideo, fileAudio, warning, success, error, info
 }
 
@@ -32,6 +34,8 @@ public enum IconArt: Sendable {
   case mcp
   /// A ring that turns, or that stands still where motion is reduced.
   case spinner
+  /// A view of the app's own, drawn for the side it is given. It can move.
+  case view(@MainActor @Sendable (CGFloat) -> AnyView)
   /// Nothing, with no room kept.
   case none
 }
@@ -67,6 +71,7 @@ public struct TheoremIcons: Sendable {
   /// The icons that no symbol draws.
   static let drawn: [TheoremIcon: IconArt] = [
     .composerBackgroundJob: .spinner, .composerWorking: .spinner, .toolMcp: .mcp,
+    .delivered: .view { side in AnyView(TwoChecks(side: side)) },
   ]
 
   static let symbols: [TheoremIcon: String] = [
@@ -74,9 +79,10 @@ public struct TheoremIcons: Sendable {
     .add: "plus", .anotherDevice: "laptopcomputer.and.iphone", .askAddImage: "photo.badge.plus",
     .askLess: "minus", .askMore: "plus", .attach: "paperclip", .attachThisDevice: "folder",
     .back: "chevron.backward", .callMessages: "bubble.left", .camera: "camera",
-    .captions: "captions.bubble", .close: "xmark", 
+    .captions: "captions.bubble", .close: "xmark",
     .composerStop: "stop.fill", .copied: "checkmark",
-    .copy: "doc.on.doc", .download: "arrow.down.to.line", .edit: "square.and.pencil",
+    .copy: "doc.on.doc", .copyCode: "doc.on.doc", .stopReply: "stop.fill", .toolGroup: "function",
+    .download: "arrow.down.to.line", .edit: "square.and.pencil",
     .effort: "brain", .endCall: "phone.down.fill",
     .expandCall: "arrow.up.left.and.arrow.down.right",
     .flipCamera: "arrow.triangle.2.circlepath.camera", .guardBlocked: "hand.raised",
@@ -85,9 +91,11 @@ public struct TheoremIcons: Sendable {
     .minimizeCall: "arrow.down.right.and.arrow.up.left", .model: "sparkles",
     .moveDown: "arrow.down", .moveUp: "arrow.up", .next: "chevron.forward",
     .options: "slider.horizontal.3", .paneError: "exclamationmark.triangle",
-    .previous: "chevron.backward", .queue: "list.bullet.indent", .queueStashed: "arrow.turn.down.left",
+    .previous: "chevron.backward", .queue: "list.bullet.indent",
+    .queueStashed: "arrow.turn.down.left",
     .record: "mic", .recording: "record.circle", .remove: "xmark", .search: "magnifyingglass",
-    .send: "arrow.up", .sendNow: "arrowshape.forward", .sendOptions: "square.stack",
+    .send: "arrow.up", .sending: "clock", .sendNow: "arrowshape.forward",
+    .sendOptions: "square.stack",
     .signedIn: "checkmark", .spanError: "exclamationmark.triangle",
     .spanHost: "server.rack", .spanMessage: "bubble.left", .spanModel: "sparkles",
     .spanTheorem: "bolt", .spanTool: "wrench", .spanUser: "person", .splitCommas: "quote.closing",
@@ -105,6 +113,20 @@ public struct TheoremIcons: Sendable {
     .success: "checkmark.circle.fill", .error: "exclamationmark.circle.fill",
     .info: "info.circle.fill",
   ]
+}
+
+/// Two check marks, one over the other's end, in the room of one icon.
+private struct TwoChecks: View {
+  let side: CGFloat
+
+  var body: some View {
+    HStack(spacing: -side * 0.3) {
+      ForEach(0..<2, id: \.self) { _ in
+        Image(systemName: "checkmark").resizable().scaledToFit().frame(width: side * 0.65)
+      }
+    }
+    .frame(width: side, height: side)
+  }
 }
 
 private struct IconsKey: EnvironmentKey {
@@ -153,6 +175,7 @@ public struct IconView: View {
       image.resizable().scaledToFit().frame(width: side, height: side)
     case .mcp: McpMark().frame(width: side, height: side)
     case .spinner: SpinnerMark(side: side)
+    case .view(let draw): draw(side).frame(width: side, height: side)
     case .none: EmptyView()
     }
   }

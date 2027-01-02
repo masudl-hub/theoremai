@@ -61,7 +61,10 @@ private struct TraceBeside: ViewModifier {
 
   private var opener: some View {
     IconButton(.trace, label: labels.show) { open.wrappedValue = true }
-      .background(theme.colors.card, in: RoundedRectangle(cornerRadius: theme.radius.element))
+      .background(
+        theme.colors.card,
+        in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+      )
       .padding(theme.space(2))
   }
 

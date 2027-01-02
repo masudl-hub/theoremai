@@ -275,7 +275,7 @@ struct FailureBanner: View {
     .padding(theme.space(3))
     .background(
       isWarning ? theme.colors.warningMuted : theme.colors.errorMuted,
-      in: RoundedRectangle(cornerRadius: theme.radius.container)
+      in: RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
     )
     // why: Text that can be selected has no words for a parent to combine on the Mac.
     .accessibilityElement(children: .ignore)

@@ -61,7 +61,7 @@ struct WordTag: View {
     .foregroundStyle(ink)
     .padding(.horizontal, theme.space(1.5))
     .padding(.vertical, theme.space(0.5))
-    .background(fill, in: RoundedRectangle(cornerRadius: theme.radius.inner))
+    .background(fill, in: RoundedRectangle(cornerRadius: theme.radius.inner, style: .circular))
     .accessibilityElement(children: .combine)
   }
 
@@ -161,7 +161,7 @@ struct TraceRow<Label: View, Detail: View, End: View>: View {
     .frame(minHeight: rowHeight)
     .background(
       isSelected ? theme.colors.hovered : ThemeColor(.clear),
-      in: RoundedRectangle(cornerRadius: theme.radius.element))
+      in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular))
   }
 
   private var rowHeight: CGFloat? {

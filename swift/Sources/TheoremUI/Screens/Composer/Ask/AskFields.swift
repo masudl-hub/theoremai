@@ -38,7 +38,7 @@ struct RowSurface: ViewModifier {
   static let picked = ThemeColor(0x000000, 0xffffff, lightOpacity: 0.14, darkOpacity: 0.16)
 
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: 8)
+    let shape = RoundedRectangle(cornerRadius: 8, style: .circular)
     content
       .padding(theme.space(2))
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -106,7 +106,8 @@ struct PlaceMark: View {
       .foregroundStyle(isFilled ? theme.colors.text : theme.colors.textSecondary)
       .frame(minWidth: 24, minHeight: 24)
       .background(
-        isFilled ? theme.colors.neutral : ThemeColor(.clear), in: RoundedRectangle(cornerRadius: 4))
+        isFilled ? theme.colors.neutral : ThemeColor(.clear),
+        in: RoundedRectangle(cornerRadius: 4, style: .circular))
   }
 }
 
@@ -155,10 +156,11 @@ private struct WordsField: View {
     .frame(height: 4 * 22 * growth, alignment: .topLeading)
     .padding(.horizontal, theme.space(1))
     .padding(.vertical, theme.space(1.5))
-    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8))
+    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8, style: .circular))
     .overlay {
       if field.isInvalid {
-        RoundedRectangle(cornerRadius: 8).strokeBorder(theme.colors.error, lineWidth: 1)
+        RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(
+          theme.colors.error, lineWidth: 1)
       }
     }
     .onAppear { isFocused = true }
@@ -229,7 +231,7 @@ private struct CheckMark: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 4)
+    let shape = RoundedRectangle(cornerRadius: 4, style: .circular)
     shape.fill(isOn ? theme.colors.accent : ThemeColor(.clear))
       .overlay { shape.strokeBorder(isOn ? ThemeColor(.clear) : theme.colors.borderControl) }
       .overlay { if isOn { IconView(.check, size: 12).foregroundStyle(theme.colors.onAccent) } }
@@ -268,7 +270,7 @@ private struct ScaleField: View {
               .frame(maxWidth: .infinity, minHeight: 32)
               .background(
                 isPicked ? theme.colors.accent : theme.colors.neutral,
-                in: RoundedRectangle(cornerRadius: 4))
+                in: RoundedRectangle(cornerRadius: 4, style: .circular))
           }
           .buttonStyle(PressableRowStyle())
           .accessibilityLabel(label(stop, of: stops))
@@ -305,7 +307,10 @@ private struct StepButton: View {
       IconView(isMore ? .askMore : .askLess, size: isSmall ? 12 : 16)
         .foregroundStyle(theme.colors.icon)
         .frame(width: side, height: side)
-        .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: isSmall ? 4 : 8))
+        .background(
+          theme.colors.neutral,
+          in: RoundedRectangle(cornerRadius: isSmall ? 4 : 8, style: .circular)
+        )
         .touchTarget(side)
     }
     .buttonStyle(PressableRowStyle())
@@ -507,7 +512,7 @@ private struct AllocationField: View {
   private func boxes(_ count: Double, filled: Double) -> some View {
     HStack(spacing: 2) {
       ForEach(Array(0..<Int(count)), id: \.self) { box in
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: 2, style: .circular)
           .fill(Double(box) < filled ? theme.colors.textSecondary : theme.colors.neutral)
       }
     }
@@ -560,7 +565,7 @@ private struct RequirementField: View {
       half(option, isHard: true)
     }
     .padding(2)
-    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8))
+    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8, style: .circular))
     .fixedSize()
     .accessibilityElement(children: .contain)
     .accessibilityLabel(option.label)
@@ -577,7 +582,8 @@ private struct RequirementField: View {
         .padding(.horizontal, theme.space(3))
         .frame(minHeight: 28)
         .background(
-          isOn ? RowSurface.picked : ThemeColor(.clear), in: RoundedRectangle(cornerRadius: 6))
+          isOn ? RowSurface.picked : ThemeColor(.clear),
+          in: RoundedRectangle(cornerRadius: 6, style: .circular))
     }
     .buttonStyle(PressableRowStyle())
     .accessibilityAddTraits(isOn ? .isSelected : [])

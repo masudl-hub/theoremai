@@ -35,7 +35,7 @@ private struct LiveBanner: View {
     .padding(theme.space(3))
     .background(
       isError ? theme.colors.errorMuted : theme.colors.infoMuted,
-      in: RoundedRectangle(cornerRadius: theme.radius.container)
+      in: RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
     )
     .accessibilityElement(children: .combine)
     .onChange(of: text, initial: true) {

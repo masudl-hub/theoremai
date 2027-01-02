@@ -222,7 +222,7 @@ private struct ScoreAnswer: View {
   private func columns(_ reading: Client.ScoreReading) -> some View {
     HStack(alignment: .bottom, spacing: 4) {
       ForEach(reading.levels.indices, id: \.self) { level in
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: 4, style: .circular)
           .fill(theme.charts.style(level == reading.nearest ? .clear : .shade2, in: scheme))
           .frame(height: 56 * CGFloat(min(max(reading.levels[level].share, 0.04), 1)))
           .frame(maxWidth: .infinity)
@@ -282,7 +282,7 @@ private struct BoxFrame: View {
 
   var body: some View {
     GeometryReader { room in
-      RoundedRectangle(cornerRadius: 2)
+      RoundedRectangle(cornerRadius: 2, style: .circular)
         .fill(theme.charts.style(.clear, in: scheme))
         .frame(
           width: max(0, room.size.width * CGFloat(box.right - box.left)),
@@ -292,7 +292,7 @@ private struct BoxFrame: View {
     }
     .environment(\.layoutDirection, .leftToRight)
     .frame(height: 72)
-    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.colors.border))
+    .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(theme.colors.border))
     .accessibilityHidden(true)
   }
 }
@@ -353,7 +353,7 @@ private struct BoxCrop: View {
           }
           .environment(\.layoutDirection, .leftToRight)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .circular))
         .frame(maxHeight: 168)
         .frame(minHeight: 44)
         .contentShape(Rectangle())

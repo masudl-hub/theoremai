@@ -229,7 +229,7 @@ public struct MediaViewer: View {
             .typeStyle(theme.type.supporting, tabular: true)
             .padding(.horizontal, theme.space(3))
             .padding(.vertical, theme.space(1.5))
-            .background(.black.opacity(0.5), in: Capsule())
+            .background(.black.opacity(0.5), in: Capsule(style: .circular))
         }
         Spacer()
         button(.close, labels.close, key: .cancelAction, action: onClose)
@@ -242,7 +242,9 @@ public struct MediaViewer: View {
         }
         .frame(maxHeight: 140)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: theme.radius.container))
+        .background(
+          .black.opacity(0.5),
+          in: RoundedRectangle(cornerRadius: theme.radius.container, style: .circular))
       }
     }
   }

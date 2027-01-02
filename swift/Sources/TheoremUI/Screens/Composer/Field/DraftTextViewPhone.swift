@@ -22,6 +22,8 @@
       editor.onFocus = { [focus = $isFocused] in focus.wrappedValue = $0 }
       editor.ink = ink
       editor.show(draft)
+      text.textContainerInset.top = ink.roomInLine / 2
+      text.textContainerInset.bottom = ink.roomInLine / 2
       text.isEditable = isEnabled
       text.accessibilityLabel = label
       context.coordinator.follow(isFocused && isEnabled, in: text)

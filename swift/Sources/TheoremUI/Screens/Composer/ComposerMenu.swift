@@ -35,27 +35,35 @@ struct ComposerMenu<Content: View, Face: View>: View {
   }
 }
 
+extension EnvironmentValues {
+  /// How wide and tall the composer's round buttons are.
+  @Entry var composerPress: CGFloat = 32
+}
+
 /// The face of a round button: filled where it is the main one.
 struct RoundStyle: ButtonStyle {
   var isMain = false
   var kind: ActionKind?
+  @Environment(\.composerPress) private var press
   @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
 
   func makeBody(configuration: Configuration) -> some View {
     // The icon grows to twice its size, and its ground with it.
-    let side = 32 * max(1, min(growth, 2) * 0.75)
+    let side = press * max(1, min(growth, 2) * 0.75)
     return configuration.label
       .foregroundStyle(ink)
       .frame(minWidth: side, minHeight: side)
-      .background(fill, in: Capsule())
-      .overlay { if configuration.isPressed { Capsule().fill(theme.colors.pressed) } }
-      .touchTarget()
+      .background(fill, in: Capsule(style: .circular))
+      .overlay {
+        if configuration.isPressed { Capsule(style: .circular).fill(theme.colors.pressed) }
+      }
+      .touchTarget(side)
   }
 
   private var ink: ThemeColor {
     if kind == .destructive { return theme.colors.textError }
-    return isMain ? theme.colors.onAccent : theme.colors.iconSecondary
+    return isMain ? theme.colors.onAccent : theme.colors.text
   }
   private var fill: ThemeColor {
     if kind == .destructive { return theme.colors.errorMuted }
@@ -78,7 +86,7 @@ struct MenuRow: View {
       switch icons[icon] {
       case .symbol(let name): Image(systemName: name)
       case .image(let image): image
-      case .mcp, .spinner, .none: EmptyView()
+      case .mcp, .spinner, .view, .none: EmptyView()
       }
       Text(
         verbatim: [title, shortcut.flatMap(ShortcutKeys.shown)].compactMap { $0 }.joined(

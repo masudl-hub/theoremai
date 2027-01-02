@@ -5,12 +5,20 @@ struct MarkdownStyle: Equatable {
   var isCompact: Bool
   var isThought: Bool
   var headingLevelStart: Int
+  /// The margins that the app gives in place of these.
+  var given: MarkdownMargins?
+  /// What the numbers of a list take beside the room that every marker has.
+  var numbersRoom: CGFloat = 0
 
   /// The room before and after a block, in points. Two that meet do not add up.
   func margins(of block: MarkdownBlock) -> (before: CGFloat, after: CGFloat) {
+    if let given {
+      if case .heading = block { return (given.heading.before, given.heading.after) }
+      return (given.block.before, given.block.after)
+    }
     switch block {
     case .heading(let level, _):
-      let isLarge = level + headingLevelStart - 1 <= 2
+      let isLarge = level <= 3
       if isCompact { return isLarge ? (16, 8) : (12, 4) }
       return isLarge ? (24, 12) : (16, 8)
     case .paragraph, .list: return isCompact ? (4, 4) : (12, 12)
@@ -18,6 +26,36 @@ struct MarkdownStyle: Equatable {
     case .rule: return isCompact ? (12, 12) : (24, 24)
     case .image: return isCompact ? (8, 8) : (12, 12)
     }
+  }
+}
+
+/// The room over and under each of a text's blocks, for words set at their own rhythm, such as an
+/// article's. Two margins that meet do not add up: the larger one stands.
+public struct MarkdownMargins: Sendable, Hashable {
+  public struct Pair: Sendable, Hashable {
+    public var before: CGFloat
+    public var after: CGFloat
+
+    public init(before: CGFloat, after: CGFloat) {
+      self.before = before
+      self.after = after
+    }
+  }
+
+  /// A heading's, at every level.
+  public var heading: Pair
+  /// Every other block's.
+  public var block: Pair
+  /// The ends of the text where the margin of the block there shows too.
+  public var outer: Set<VerticalEdge>
+  /// Room that already stands over the text, which the first block's margin takes in.
+  public var above: CGFloat
+
+  public init(heading: Pair, block: Pair, outer: Set<VerticalEdge> = [], above: CGFloat = 0) {
+    self.heading = heading
+    self.block = block
+    self.outer = outer
+    self.above = above
   }
 }
 
@@ -69,10 +107,19 @@ struct InlineText: View {
   }
 
   var body: some View {
-    Text(styled)
-      .typeStyle(type)
+    words
       .textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
+  }
+
+  @ViewBuilder private var words: some View {
+    let styled = styled
+    if #available(iOS 18, macOS 15, *), styled.runs.contains(where: { $0.backgroundColor != nil }) {
+      CodeGround.marked(styled).typeStyle(type)
+        .textRenderer(CodeGround(color: theme.colors.neutral.color(in: scheme)))
+    } else {
+      Text(styled).typeStyle(type)
+    }
   }
 
   private var styled: AttributedString {
@@ -87,11 +134,16 @@ struct InlineText: View {
         // Code in a heading keeps the heading's size.
         code.size = type.size * theme.type.code.size / max(1, theme.type.body.size)
         code.weight = type.weight
+        let room = theme.type.noBreakSpace(code, scale: growth, width: theme.space(1))
+        part = room + part + room
+        part.foregroundColor = ink
         part.font = theme.type.font(code, scale: growth)
         part.backgroundColor = theme.colors.neutral.color(in: scheme)
       } else if !intent.isDisjoint(with: [.emphasized, .stronglyEmphasized]) {
         var style = type
-        if intent.contains(.stronglyEmphasized), style.weight != .bold { style.weight = .semibold }
+        if intent.contains(.stronglyEmphasized), style.weight != .bold {
+          style.weight = theme.type.strong
+        }
         let font = theme.type.font(style, scale: growth)
         part.font = intent.contains(.emphasized) ? font.italic() : font
       }
@@ -107,6 +159,7 @@ struct InlineText: View {
       styled.append(part)
     }
     if let fade { dim(&styled, fade) }
+    styled.append(AttributedString(LineEnd.joiners))
     return styled
   }
 
@@ -122,5 +175,46 @@ struct InlineText: View {
       end = start
       if end == text.startIndex { return }
     }
+  }
+}
+
+/// Draws the ground under code in a line of text, with round corners.
+@available(iOS 18, macOS 15, *)
+private struct CodeGround: TextRenderer {
+  private struct Mark: TextAttribute {}
+
+  let color: Color
+
+  /// `text` with its code marked for this to draw the ground of.
+  static func marked(_ text: AttributedString) -> Text {
+    text.runs[\.backgroundColor].reduce(Text(verbatim: "")) { words, run in
+      var part = AttributedString(text[run.1])
+      guard run.0 != nil else { return words + Text(part) }
+      part.backgroundColor = nil
+      return words + Text(part).customAttribute(Mark())
+    }
+  }
+
+  func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+    for line in layout {
+      var ground: CGRect?
+      for run in line {
+        if run[Mark.self] != nil {
+          let box = run.typographicBounds.rect
+          ground = ground?.union(box) ?? box
+        } else {
+          fill(&ground, in: context)
+        }
+      }
+      fill(&ground, in: context)
+      context.draw(line)
+    }
+  }
+
+  private func fill(_ ground: inout CGRect?, in context: GraphicsContext) {
+    guard let box = ground else { return }
+    context.fill(
+      Path(roundedRect: box, cornerRadius: 4, style: .circular), with: .color(color))
+    ground = nil
   }
 }

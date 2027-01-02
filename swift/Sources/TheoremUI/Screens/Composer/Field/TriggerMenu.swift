@@ -217,7 +217,7 @@ struct TriggerMenu: View {
 
   var body: some View {
     if let open = menu.open, menu.isShown {
-      let shape = RoundedRectangle(cornerRadius: theme.radius.container)
+      let shape = RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
       Group {
         if menu.found.isEmpty {
           Text(
@@ -274,7 +274,7 @@ struct TriggerMenu: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .background(
             at == menu.picked ? theme.colors.hovered : ThemeColor(.clear),
-            in: RoundedRectangle(cornerRadius: theme.radius.inner))
+            in: RoundedRectangle(cornerRadius: theme.radius.inner, style: .circular))
         }
         .buttonStyle(PressableRowStyle())
         .accessibilityAddTraits(at == menu.picked ? .isSelected : [])

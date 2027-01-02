@@ -13,6 +13,8 @@ import TheoremWire
   var loads = 0
   var onLoad: () -> Void = {}
   @ObservationIgnored let track = ScrollTrack()
+  @ObservationIgnored var slots = ChatTranscriptSlots()
+  @ObservationIgnored var look = ChatTranscriptLook()
   init(_ rows: [Client.ChatRow]) { self.rows = rows }
 }
 
@@ -23,7 +25,7 @@ private struct BookView: View {
     ScrollingTranscript(
       rows: book.rows, earlier: book.earlier,
       kit: calls.kit(
-        actions: ChatTranscriptActions(), slots: ChatTranscriptSlots(), look: ChatTranscriptLook(),
+        actions: ChatTranscriptActions(), slots: book.slots, look: book.look,
         agent: nil, blocks: []),
       loadEarlier: {
         book.loads += 1
@@ -190,6 +192,31 @@ private struct BookView: View {
     scroll(view, to: view.contentView.bounds.minY - 900, stage)
     stage.settle(0.3)
     #expect(stage.element(jump) != nil)
+  }
+
+  @Test func anAppHearsHowFarItScrolled() throws {
+    let book = Book(said(0..<60))
+    var heard: [Double] = []
+    book.slots.onScroll = { heard.append($0) }
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    stage.settle(0.3)
+    let view = try scroller(stage)
+    #expect(abs(try #require(heard.last) - view.contentView.bounds.minY) < 2)
+    scroll(view, to: view.contentView.bounds.minY - 900, stage)
+    stage.settle(0.3)
+    #expect(abs(try #require(heard.last) - view.contentView.bounds.minY) < 2)
+  }
+
+  @Test func anAppGivesTheRoomUnderTheLastMessage() throws {
+    // Every row is on screen both times, so the list measures each of them.
+    func height(_ room: CGFloat) throws -> CGFloat {
+      let book = Book(said(0..<3))
+      book.look.roomAtEnd = room
+      let stage = Stage(width: 390, height: 320) { BookView(book: book) }
+      stage.settle(0.3)
+      return try #require(scroller(stage).documentView).frame.height
+    }
+    #expect(try height(80) == height(60) + 20)
   }
 
   @Test func newsIsSaidOnceWhenItIsWhole() {

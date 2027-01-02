@@ -84,7 +84,9 @@ public struct VoiceNote: View {
     }
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.card) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.card, style: .circular)
+  }
 
   /// A soft swell that stands in for the clip's own loudness.
   static func level(at seconds: Double) -> Double {

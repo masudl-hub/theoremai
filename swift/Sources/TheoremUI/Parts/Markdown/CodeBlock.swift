@@ -34,6 +34,7 @@ public struct CodeBlock: View {
   private let folds: Bool
   @State private var isOpen = true
   @State private var pages = CodePages()
+  @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -65,29 +66,40 @@ public struct CodeBlock: View {
         }
       } else {
         HStack(alignment: .top, spacing: 0) {
-          content(name).padding(.vertical, theme.space(3))
-          copy.padding(theme.space(1))
+          content(name).padding(.vertical, theme.syntax.inset)
+          // The button's middle is the middle of the first line with its room.
+          copy.frame(height: firstLine).padding(.trailing, theme.space(2))
         }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(theme.syntax.background)
     .clipShape(shape)
-    .overlay(shape.strokeBorder(theme.colors.border))
+    .overlay {
+      if let outline = theme.syntax.outline { shape.strokeBorder(outline) }
+    }
     .environment(\.layoutDirection, .leftToRight)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(title ?? labels.code)
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.container) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
+  }
 
   /// Whether there is enough code to fold: ten lines or more.
   static func isLong(_ code: String) -> Bool {
     code.utf8.dropLast(code.hasSuffix("\n") ? 1 : 0).lazy.filter { $0 == 0x0a }.prefix(9).count == 9
   }
 
+  private var firstLine: CGFloat {
+    theme.type.code.size * growth * theme.type.code.leading + theme.space(6)
+  }
+
   private var copy: some View {
-    CopyButton(text: code, label: labels.copy, copiedLabel: labels.copied)
+    CopyButton(
+      text: code, label: labels.copy, copiedLabel: labels.copied, icon: .copyCode, doneIcon: .check,
+      size: 16, side: 28)
   }
 
   @ViewBuilder private func content(_ name: CodeName) -> some View {
@@ -125,7 +137,6 @@ public struct CodeBlock: View {
     }
     .padding(.leading, theme.space(4))
     .padding(.trailing, theme.space(2))
-    .padding(.vertical, theme.space(0.5))
   }
 
   private func face(_ title: String) -> some View {
@@ -133,7 +144,8 @@ public struct CodeBlock: View {
       .typeStyle(codeTitle)
       .lineLimit(1)
       .foregroundStyle(theme.syntax.comment)
-      .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+      .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+      .padding(.vertical, theme.space(2))
   }
 
   private var codeTitle: TypeStyle {

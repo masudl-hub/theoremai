@@ -11,11 +11,15 @@ public struct TheoremTheme: Sendable, Equatable {
   public var syntax: SyntaxColors
   /// The unit that every gap and padding is a multiple of.
   public var spacingUnit: CGFloat
+  /// Steps that the app draws as another step, for an app whose spacing has fewer of them: `[3: 2]`
+  /// draws each gap of three units as two.
+  public var spacingSteps: [CGFloat: CGFloat]
 
   public init(
     colors: Colors = Colors(), type: TypeScale = .standard, radius: Radius = Radius(),
     shadows: Shadows = Shadows(), motion: Motion = Motion(), charts: ChartColors = ChartColors(),
-    syntax: SyntaxColors = SyntaxColors(), spacingUnit: CGFloat = 4
+    syntax: SyntaxColors = SyntaxColors(), spacingUnit: CGFloat = 4,
+    spacingSteps: [CGFloat: CGFloat] = [:]
   ) {
     self.colors = colors
     self.type = type
@@ -25,12 +29,13 @@ public struct TheoremTheme: Sendable, Equatable {
     self.charts = charts
     self.syntax = syntax
     self.spacingUnit = spacingUnit
+    self.spacingSteps = spacingSteps
   }
 
   public static let standard = TheoremTheme()
 
-  /// A gap of `steps` units.
-  public func space(_ steps: CGFloat) -> CGFloat { steps * spacingUnit }
+  /// A gap of `steps` units, or of the step that `spacingSteps` gives in its place.
+  public func space(_ steps: CGFloat) -> CGFloat { (spacingSteps[steps] ?? steps) * spacingUnit }
 }
 
 extension TheoremTheme {
@@ -159,6 +164,10 @@ extension TheoremTheme {
     public var property = ThemeDefaults.syntaxProperty
     public var punctuation = ThemeDefaults.syntaxPunctuation
     public var background = ThemeDefaults.syntaxBackground
+    /// The line around a block of code, or nil for none.
+    public var outline: ThemeColor? = ThemeDefaults.colorBorder
+    /// The room over and under code that has no title, in points.
+    public var inset: CGFloat = 12
     /// No web token: the web mixes these from the muted colours, at 25%.
     public var added = ThemeColor(0x198100, 0x64af4c, lightOpacity: 0.14, darkOpacity: 0.2)
     public var removed = ThemeColor(0xc9303a, 0xff705d, lightOpacity: 0.12, darkOpacity: 0.2)

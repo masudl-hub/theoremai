@@ -9,7 +9,7 @@ struct FloatingCard: ViewModifier {
   @Environment(\.theoremTheme) private var theme
 
   func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: radius)
+    let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
     content
       .padding(padding)
       .background {
@@ -70,7 +70,7 @@ struct PillRow: View {
       ForEach(model.content.backgroundJobs, id: \.callId) { job in
         let label = toolWords(
           job.label, unlabelled: job.unlabelledTool, labelCase: model.options.labelCase)
-        Pill(icon: .composerBackgroundJob) {
+        Pill(icon: .composerBackgroundJob, fill: model.options.pillFill) {
           PillText(words: .background(label, tool: job.tool), draw: model.options.pillWords)
         }
         .help(words(.composerPillBackground))
@@ -78,7 +78,9 @@ struct PillRow: View {
         .accessibilityHint(words(.composerPillBackground))
       }
       ForEach(own) { pill in
-        let face = Pill(icon: pill.icon) { PillLabel(text: pill.label) }
+        let face = Pill(icon: pill.icon, fill: model.options.pillFill) {
+          PillLabel(text: pill.label)
+        }
         if let action = pill.action {
           Button(action: action) { face }.buttonStyle(PressableRowStyle())
         } else {
@@ -180,7 +182,8 @@ private struct PillText: View {
 
   var body: some View {
     if let draw {
-      draw(words).frame(width: width, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel(words.text)
+      draw(words).frame(width: width, alignment: .leading).accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.text)
     } else {
       PillLabel(text: words.text, width: width)
     }
@@ -209,18 +212,21 @@ private struct Pill<Content: View>: View {
   static var height: CGFloat { 36 }
   var icon: TheoremIcon?
   var isTight = false
+  var fill: ThemeColor?
   @ViewBuilder let content: Content
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    HStack(spacing: theme.space(1.5)) {
-      if let icon { IconView(icon, size: 14).foregroundStyle(theme.colors.iconSecondary) }
+    HStack(spacing: theme.space(1)) {
+      if let icon { IconView(icon, size: 16).foregroundStyle(theme.colors.text) }
       content
     }
-    .padding(.leading, theme.space(3))
-    .padding(.trailing, isTight ? theme.space(1) : theme.space(3))
+    .padding(.leading, theme.space(2))
+    .padding(.trailing, isTight ? theme.space(1) : theme.space(2))
     .frame(minHeight: Self.height)
-    .background { Capsule().fill(theme.colors.popover).themeShadow(theme.shadows.low) }
+    .background {
+      Capsule(style: .circular).fill(fill ?? theme.colors.popover).themeShadow(theme.shadows.low)
+    }
   }
 }
 
@@ -233,24 +239,26 @@ private struct WorkingPill: View {
   var body: some View {
     let live = ComposerActivity(model.content, labelCase: model.options.labelCase)
     let activity = held?.says(live) ?? live
-    Pill(icon: .composerWorking, isTight: true) {
-      if let since = model.content.workingSince {
-        TimelineView(.periodic(from: since, by: 1)) { timeline in
-          said(activity, at: timeline.date)
+    Pill(icon: .composerWorking, isTight: true, fill: model.options.pillFill) {
+      HStack(spacing: theme.space(2)) {
+        if let since = model.content.workingSince {
+          TimelineView(.periodic(from: since, by: 1)) { timeline in
+            said(activity, at: timeline.date)
+          }
+        } else {
+          said(activity, at: .now)
         }
-      } else {
-        said(activity, at: .now)
+        Button(action: model.stop) {
+          IconView(.composerStop, size: 12)
+            .foregroundStyle(theme.colors.icon)
+            .frame(width: 28, height: 28)
+            .background(theme.colors.neutral, in: Circle())
+            .touchTarget(28)
+        }
+        .buttonStyle(PressableRowStyle())
+        .accessibilityLabel(words(.composerPillStop))
+        .help(words(.composerPillStop))
       }
-      Button(action: model.stop) {
-        IconView(.composerStop, size: 12)
-          .foregroundStyle(theme.colors.icon)
-          .frame(width: 28, height: 28)
-          .background(theme.colors.neutral, in: Circle())
-          .touchTarget(28)
-      }
-      .buttonStyle(PressableRowStyle())
-      .accessibilityLabel(words(.composerPillStop))
-      .help(words(.composerPillStop))
     }
     .task(id: live) { await say(live) }
   }

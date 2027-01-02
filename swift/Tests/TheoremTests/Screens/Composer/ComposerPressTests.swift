@@ -12,10 +12,11 @@ import TheoremWire
   @ObservationIgnored var asked: [String] = []
 
   init(
-    voice: Bool = false, canMove: Bool = true, _ change: (inout ComposerContent) -> Void = { _ in }
+    _ kind: String = "text", canMove: Bool = true,
+    _ change: (inout ComposerContent) -> Void = { _ in }
   ) throws {
     self.canMove = canMove
-    let text = try #require(try ScenarioFiles.interfaces()[voice ? "voice" : "text"])
+    let text = try #require(try ScenarioFiles.interfaces()[kind])
     let profile = try JSONDecoder().decode(
       Wire.ProfileInterfaceText.self, from: try JSONEncoder().encode(text))
     content = ComposerContent(profile: profile)
@@ -45,7 +46,10 @@ import TheoremWire
 
 private struct DeskView: View {
   let desk: Desk
-  var body: some View { ChatComposerBar(desk.content, actions: desk.actions) }
+  var options = ComposerOptions()
+  var body: some View {
+    ChatComposerBar(desk.content, options: options, actions: desk.actions)
+  }
 }
 
 /// A microphone that opens nothing.
@@ -96,6 +100,60 @@ private struct DeskView: View {
     defer { screen.close() }
     #expect(screen.has(words(.astryxChatSendButtonSend)))
     #expect(!screen.isEnabled(words(.astryxChatSendButtonSend)))
+  }
+
+  @Test(arguments: [ComposerLayout.row, .stacked])
+  func anAppCanPutTheFilesButtonAway(_ layout: ComposerLayout) throws {
+    // With one source of files, the button is a button and not a menu.
+    let desk = try Desk("photos") { $0.profile.inputs.attachments?.accept = ["application/pdf"] }
+    var options = ComposerOptions()
+    options.layout = layout
+    let screen = Screen { DeskView(desk: desk, options: options) }
+    defer { screen.close() }
+    #expect(screen.has(words(.composerAttach)))
+    options.showsAttach = false
+    let bare = Screen { DeskView(desk: desk, options: options) }
+    defer { bare.close() }
+    #expect(!bare.has(words(.composerAttach)))
+  }
+
+  /// How tall the composer is, in points.
+  private func height(
+    _ change: (inout ComposerOptions) -> Void = { _ in },
+    _ content: (inout ComposerContent) -> Void = { _ in }
+  ) throws -> CGFloat {
+    let desk = try Desk("text", content)
+    var options = ComposerOptions()
+    options.layout = .row
+    change(&options)
+    let shot = try Snapshot.draw("composer-measures") { DeskView(desk: desk, options: options) }
+    return CGFloat(shot.light.height) / 2
+  }
+
+  @Test func anAppGivesTheComposersMeasures() throws {
+    let plain = try height()
+    #expect(try height { $0.pressSize = 44 } == plain + 12)
+    #expect(try height { $0.padding = 8 } == plain - 8)
+  }
+
+  @Test func pillsThatFloatTakeNoRoom() throws {
+    let runs: (inout ComposerContent) -> Void = { $0.phase = .streaming }
+    let plain = try height()
+    #expect(try height({ _ in }, runs) > plain)
+    #expect(try height({ $0.pillsFloat = true }, runs) == plain)
+  }
+
+  @Test func anAppGivesThePillsGround() throws {
+    func picture(_ fill: ThemeColor?) throws -> Data? {
+      let desk = try Desk()
+      var options = ComposerOptions()
+      (options.layout, options.pillFill) = (.row, fill)
+      options.pills = [ComposerPill(id: "own", label: "Own")]
+      return try Snapshot.draw("composer-pill-ground") { DeskView(desk: desk, options: options) }
+        .light.dataProvider?.data as Data?
+    }
+    #expect(try picture(nil) == picture(TheoremTheme.phone.colors.popover))
+    #expect(try picture(nil) != picture(ThemeColor(.green)))
   }
 
   @Test func aWaitingMessageDoesWhatItsButtonsSay() throws {
@@ -149,7 +207,7 @@ private struct DeskView: View {
 
   @Test func aVoiceNoteIsRecordedAndStopped() async throws {
     let recorder = QuietRecorder()
-    let desk = try Desk(voice: true)
+    let desk = try Desk("voice")
     let screen = Screen { DeskView(desk: desk).environment(\.voiceRecorder) { recorder } }
     defer { screen.close() }
     try screen.press(words(.composerRecord))

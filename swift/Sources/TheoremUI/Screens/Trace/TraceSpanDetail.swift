@@ -176,7 +176,9 @@ private struct FoldedPanel: View {
       PanelBody(content: panel.body)
         .padding(theme.space(3))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.surface, in: RoundedRectangle(cornerRadius: theme.radius.card))
+        .background(
+          theme.colors.surface,
+          in: RoundedRectangle(cornerRadius: theme.radius.card, style: .circular))
     }
   }
 

@@ -149,7 +149,8 @@ private struct ChatBody<EmptyState: View>: View {
       dock
         .inReadingColumn()
         .padding(.horizontal, theme.space(3))
-        .padding(.bottom, theme.space(Self.underDock))
+        // An app with a composer of its own gives the room under the transcript itself.
+        .padding(.bottom, composer == nil ? 0 : theme.space(Self.underDock))
         .layoutPriority(2)
       if isLanding { Spacer(minLength: 0) }
     }
@@ -159,7 +160,7 @@ private struct ChatBody<EmptyState: View>: View {
   @ViewBuilder private var dock: some View {
     if let composer {
       TheoremChatComposer(chat, options: composer)
-    } else if let failure = chat.state.failure {
+    } else if look.showsFailure, let failure = chat.state.failure {
       FailureNote(text: failure.error)
     }
   }
@@ -178,7 +179,9 @@ private struct FailureNote: View {
     }
     .foregroundStyle(theme.colors.error)
     .padding(theme.space(3))
-    .background(theme.colors.errorMuted, in: .rect(cornerRadius: theme.radius.container))
+    .background(
+      theme.colors.errorMuted, in: .rect(cornerRadius: theme.radius.container, style: .circular)
+    )
     .accessibilityElement(children: .combine)
     .onAppear { AccessibilityNotification.Announcement(text).post() }
   }

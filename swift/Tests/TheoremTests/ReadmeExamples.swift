@@ -125,6 +125,17 @@ struct ThemedChat: View {
   var body: some View { TheoremChat(chat).theoremTheme(theme) }
 }
 
+struct CloserChat: View {
+  let chat: ChatController
+  private var theme: TheoremTheme {
+    var theme = TheoremTheme.standard
+    theme.spacingSteps = [3: 2, 5: 4]
+    return theme
+  }
+
+  var body: some View { TheoremChat(chat).theoremTheme(theme) }
+}
+
 struct OwnFailureChat: View {
   let chat: ChatController
   private var slots: ChatTranscriptSlots {

@@ -71,7 +71,7 @@ struct ShareBar: View {
 
   var body: some View {
     GeometryReader { room in
-      RoundedRectangle(cornerRadius: 4)
+      RoundedRectangle(cornerRadius: 4, style: .circular)
         .fill(theme.charts.style(isLead ? .clear : .shade2, in: scheme))
         .frame(width: room.size.width * CGFloat(min(max(share, 0.01), 1)))
     }

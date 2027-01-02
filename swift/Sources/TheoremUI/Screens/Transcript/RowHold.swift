@@ -120,9 +120,11 @@ extension View {
   }
 
   /// Says when a person moves the list, and when it comes to rest. Before iOS 18 nothing says so.
-  @ViewBuilder func onScrollMotion(_ action: @escaping (_ isMoving: Bool) -> Void) -> some View {
+  @ViewBuilder func onScrollMotion(_ action: @escaping (_ isMoving: Bool, _ isByHand: Bool) -> Void)
+    -> some View
+  {
     if #available(iOS 18, macOS 15, *) {
-      onScrollPhaseChange { _, phase in action(phase != .idle) }
+      onScrollPhaseChange { _, phase in action(phase != .idle, phase == .interacting) }
     } else {
       self
     }

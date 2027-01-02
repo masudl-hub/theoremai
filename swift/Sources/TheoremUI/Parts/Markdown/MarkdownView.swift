@@ -32,17 +32,22 @@ public struct MarkdownView: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
   /// `headingLevelStart` is the level a first-level heading takes, so that a reply's headings sit
-  /// under the page's own. `detectLanguage` names the language of code whose fence names none.
+  /// under the page's own. `margins` replaces the room around each block. `detectLanguage` names the
+  /// language of code whose fence names none.
+  /// `numbersRoom` widens the room that an outer list's numbers stand in, for large words in a box
+  /// that clips.
   public init(
     _ text: String, isStreaming: Bool = false, density: Density = .regular,
     tone: Tone = .reply, headingLevelStart: Int = 1, labels: MarkdownLabels,
+    margins: MarkdownMargins? = nil, numbersRoom: CGFloat = 0,
     detectLanguage: (@Sendable (String) -> String?)? = nil
   ) {
     self.text = text
     self.isStreaming = isStreaming
     self.style = MarkdownStyle(
       isCompact: density == .compact || tone == .thought, isThought: tone == .thought,
-      headingLevelStart: headingLevelStart)
+      headingLevelStart: headingLevelStart, given: margins,
+      numbersRoom: numbersRoom)
     self.labels = labels
     self.detectLanguage = detectLanguage
   }
@@ -65,6 +70,8 @@ public struct MarkdownView: View {
         .equatable()
       }
     }
+    .padding(.top, outerRoom(.top, sections.first?.blocks.first))
+    .padding(.bottom, outerRoom(.bottom, sections.last?.blocks.last))
     .frame(maxWidth: .infinity, alignment: .leading)
     .task(id: Clock(isOn: reveals, length: reveals ? text.utf8.count : 0)) {
       guard reveals else { return }
@@ -74,6 +81,12 @@ public struct MarkdownView: View {
       }
       if !Task.isCancelled { tick &+= 1 }
     }
+  }
+
+  private func outerRoom(_ edge: VerticalEdge, _ block: MarkdownBlock?) -> CGFloat {
+    guard let given = style.given, given.outer.contains(edge), let block else { return 0 }
+    let margins = style.margins(of: block)
+    return edge == .top ? max(0, margins.before - given.above) : margins.after
   }
 
   private struct Clock: Hashable {
@@ -169,22 +182,25 @@ struct MarkdownBlocks: View, Equatable {
   }
 
   var body: some View {
-    let rows = rows
+    let laidOut = laidOut
+    let rows = laidOut.rows
     VStack(alignment: .leading, spacing: 0) {
       ForEach(rows) { row in
         MarkdownRowView(
           row: row, style: style, labels: labels, fade: row.id == rows.last?.id ? fade : nil)
       }
     }
+    .padding(.bottom, laidOut.room)
   }
 
-  private var rows: [MarkdownRow] {
+  private var laidOut: MarkdownRows {
     let type = style.isThought ? theme.type.supporting : theme.type.body
     var rows = MarkdownRows(
-      style: style, quoteInset: theme.space(4), markerGap: theme.space(2),
-      letterSize: type.size * growth, itemGap: { [theme] in theme.space($0 ? 0.5 : 1) })
+      style: style, quoteInset: theme.space(4) + QuoteBars.width, markerGap: theme.space(2),
+      markerSide: theme.space(4) * growth, letterSize: type.size * growth,
+      numbersRoom: style.numbersRoom * growth, itemGap: theme.space(1), itemInset: theme.space(1))
     rows.add(blocks, under: above, direction: direction)
-    return rows.rows
+    return rows
   }
 }
 
@@ -259,7 +275,7 @@ private struct MarkdownRowView: View {
     return InlineText(
       text,
       type: style.isThought
-        ? theme.type.supporting.with(weight: .semibold) : theme.type.heading(level),
+        ? theme.type.supporting.with(weight: theme.type.strong) : theme.type.heading(level),
       color: ink, fade: fade
     )
     .accessibilityAddTraits(.isHeader)
@@ -290,11 +306,30 @@ private struct MarkdownMarker: View {
         .foregroundStyle(ink)
         .fixedSize()
     } else {
-      Text(verbatim: ["•", "◦", "▪"][min(marker.depth, 2)])
+      // The words' own line, which the dot stands in the middle of.
+      Text(verbatim: " ")
         .typeStyle(type)
-        .foregroundStyle(ink)
+        .frame(width: marker.width)
+        .overlay { ListDot(depth: marker.depth, side: 6 * growth).foregroundStyle(ink) }
         .accessibilityHidden(true)
     }
+  }
+}
+
+/// The dot of a list, a ring in a list that one holds, and a square deeper.
+private struct ListDot: View {
+  let depth: Int
+  let side: CGFloat
+
+  var body: some View {
+    Group {
+      switch depth % 3 {
+      case 0: Circle()
+      case 1: Circle().strokeBorder(lineWidth: 1)
+      default: Rectangle()
+      }
+    }
+    .frame(width: side, height: side)
   }
 }
 
@@ -355,7 +390,8 @@ private struct MarkdownImage: View {
       Button {
         asked = url
       } label: {
-        FileToken([alt, url.host() ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), icon: .fileImage)
+        FileToken(
+          [alt, url.host() ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), icon: .fileImage)
       }
       .buttonStyle(PressableRowStyle())
     }
@@ -368,12 +404,12 @@ private struct MarkdownImage: View {
         PictureFace(picture: picture)
           .aspectRatio(picture.size, contentMode: .fit)
           .frame(maxWidth: picture.size.width)
-          .clipShape(RoundedRectangle(cornerRadius: theme.radius.element))
+          .clipShape(RoundedRectangle(cornerRadius: theme.radius.element, style: .circular))
           .accessibilityElement()
           .accessibilityLabel(alt)
           .accessibilityAddTraits(.isImage)
       case .loading:
-        RoundedRectangle(cornerRadius: theme.radius.element)
+        RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
           .fill(theme.colors.neutral)
           .frame(maxWidth: 320)
           .frame(height: 160)

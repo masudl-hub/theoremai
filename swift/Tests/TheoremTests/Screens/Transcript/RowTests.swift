@@ -219,6 +219,20 @@ private let prose =
     return stage.elements.map(\.label)
   }
 
+  @Test func anAppGivesTheColourOfWhatFailed() throws {
+    let failed = Rows.asked(
+      "Hello", more: #","notSent":{"id":"m1","reason":"No network","isEditable":true}"#)
+    func picture(_ color: ThemeColor?) throws -> Data? {
+      var look = ChatTranscriptLook()
+      look.failureColor = color
+      return try Snapshot.draw("rows-failure-colour") { ChatTranscript([failed], look: look) }
+        .light.dataProvider?.data as Data?
+    }
+    let plain = try picture(nil)
+    #expect(try plain == picture(TheoremTheme.phone.colors.error))
+    #expect(try plain != picture(ThemeColor(.green)))
+  }
+
   @Test func failedTurnsSayWhy() throws {
     try draw(
       "failed",

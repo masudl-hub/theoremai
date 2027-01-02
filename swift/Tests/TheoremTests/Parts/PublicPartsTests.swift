@@ -71,7 +71,13 @@ import TheoremWire
     #expect(theme != .standard)
     #expect(theme.space(2) == 10)
 
-    let icons = TheoremIcons([.close: .symbol("star"), .copy: .image(Image(systemName: "star"))])
+    theme.spacingSteps = [3: 2]
+    #expect([2, 3, 4].map(theme.space) == [10, 10, 20])
+
+    let icons = TheoremIcons([
+      .close: .symbol("star"), .copy: .image(Image(systemName: "star")),
+      .sending: .view { side in AnyView(Circle().frame(width: side)) },
+    ])
     if case .symbol(let name) = icons[.close] { #expect(name == "star") } else { Issue.record() }
 
     _ = Text("").theoremTheme(theme, appearance: .dark).theoremIcons(icons)

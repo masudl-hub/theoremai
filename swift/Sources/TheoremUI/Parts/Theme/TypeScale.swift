@@ -45,6 +45,8 @@ public struct TypeScale: Sendable, Hashable {
     style.size -= 2
     return style
   }
+  /// The weight of words that a reply marks as strong. A heading keeps its own.
+  public var strong: Font.Weight = .semibold
   /// A chart's axis words.
   public var tick: TypeStyle
   /// A chart's headline number.
@@ -165,6 +167,47 @@ public struct TypeScale: Sendable, Hashable {
     return .system(size: size, weight: style.weight, design: style.isCode ? .monospaced : .default)
   }
 
+  /// A space that no line breaks at, `width` wide: the room inside the ground of a piece of text.
+  func noBreakSpace(_ style: TypeStyle, scale: CGFloat, width: CGFloat) -> AttributedString {
+    var space = AttributedString("\u{A0}")
+    let font = platformFont(style, size: style.size * scale)
+    space.kern =
+      width - NSAttributedString(string: "\u{A0}", attributes: [.font: font]).size().width
+    return space
+  }
+
+  /// The room that `style` adds to each line of its font, `scale` times its size. It is less than
+  /// none where the style's lines are tighter than the font's own.
+  ///
+  /// why: Fonts differ in how tall their own line is, from 1.19 to 1.3 of the size and more.
+  func roomInLine(_ style: TypeStyle, scale: CGFloat = 1) -> CGFloat {
+    let size = style.size * scale
+    return style.leading * size - platformFont(style, size: size).ownLine
+  }
+
+  /// How far `style`'s words move down in their line, `scale` times their size, to stand where a
+  /// browser stands them.
+  ///
+  /// why: A browser rounds what a font has above and below its baseline to whole points, and takes
+  /// the smaller half of an odd point above.
+  public func drop(_ style: TypeStyle, scale: CGFloat = 1) -> CGFloat {
+    let size = style.size * scale
+    let font = platformFont(style, size: size)
+    let (above, below) = (font.ascender.rounded(), (-font.descender).rounded())
+    return above + ((style.leading * size - above - below) / 2).rounded(.down) - font.ascender
+  }
+
+  private func platformFont(_ style: TypeStyle, size: CGFloat) -> PlatformFont {
+    if let name = style.isCode ? codeFamily : family,
+      let font = PlatformFont(name: name, size: size)
+    {
+      return font
+    }
+    return style.isCode
+      ? .monospacedSystemFont(ofSize: size, weight: style.weight.platform)
+      : .systemFont(ofSize: size, weight: style.weight.platform)
+  }
+
   func heading(_ level: Int) -> TypeStyle {
     guard !headings.isEmpty else { return body }
     return headings[min(max(level, 1), headings.count) - 1]
@@ -208,11 +251,21 @@ struct TypeStyleModifier: ViewModifier {
     _growth = TypeGrowth(relativeTo: style.relativeTo)
   }
 
-  func body(content: Content) -> some View {
+  @ViewBuilder func body(content: Content) -> some View {
     let font = theme.type.font(style, scale: growth)
-    content
-      .font(tabular ? font.monospacedDigit() : font)
-      .lineSpacing(max(0, (style.leading - 1.2) * style.size * growth))
+    let words = content.font(tabular ? font.monospacedDigit() : font)
+    let room = theme.type.roomInLine(style, scale: growth)
+    if #available(iOS 26, macOS 26, *) {
+      // why: SwiftUI takes all of a line's extra room under its words. On the web half of it is
+      // above them, so the words move down, and the text keeps its height.
+      let drop = theme.type.drop(style, scale: growth)
+      words.lineHeight(.exact(points: style.leading * style.size * growth))
+        .padding(.top, drop).padding(.bottom, -drop)
+    } else {
+      // why: SwiftUI puts this room only between lines. On the web each line has half of it above
+      // and half below, the first and the last line too.
+      words.lineSpacing(max(0, room)).padding(.vertical, max(0, room) / 2)
+    }
   }
 }
 
@@ -221,4 +274,13 @@ extension View {
   func typeStyle(_ style: TypeStyle, tabular: Bool = false) -> some View {
     modifier(TypeStyleModifier(style: style, tabular: tabular))
   }
+}
+
+/// Ends a text that wraps as a browser wraps it.
+public enum LineEnd {
+  /// Letters with no width and no line break before them, to put after a text's last word.
+  ///
+  /// why: SwiftUI moves a word down so that a short last word does not stand alone, and has no
+  /// setting for it. It counts letters, so with these no last word is short.
+  public static let joiners = String(repeating: "\u{2060}", count: 10)
 }

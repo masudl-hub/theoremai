@@ -225,7 +225,14 @@ struct AttachButton: View {
     let sources = FileSource.available(kinds)
     Group {
       if sources.count == 1, let only = sources.first, anotherDevice == nil {
-        IconButton(.attach, label: label) { opens = only }
+        Button {
+          opens = only
+        } label: {
+          IconView(.attach)
+        }
+        .buttonStyle(RoundStyle())
+        .accessibilityLabel(label)
+        .help(label)
       } else {
         ComposerMenu(label: label) {
           ForEach(sources, id: \.self) { source in

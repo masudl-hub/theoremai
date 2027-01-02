@@ -230,7 +230,8 @@ private func words(_ block: MarkdownBlock) -> String {
 
   @Test func aHalfWrittenDefinitionIsNoAddress() {
     var document = MarkdownDocument()
-    let source = "See [Docs  page].\n\n[docs page]: https://d.example/whole\n\n[docs page]: https://no.example"
+    let source =
+      "See [Docs  page].\n\n[docs page]: https://d.example/whole\n\n[docs page]: https://no.example"
     for end in 1...source.count { document.update(String(source.prefix(end)), isStreaming: true) }
     document.update(source, isStreaming: false)
     guard case .paragraph(let text)? = document.sections.first?.blocks.first else {
@@ -252,7 +253,9 @@ private func words(_ block: MarkdownBlock) -> String {
   }
 
   /// The network goes to `attacker.example` for these, though the address names no host here.
-  @Test(arguments: ["https:attacker.example/p", "https:/attacker.example/p", "HTTP:attacker.example/p"])
+  @Test(arguments: [
+    "https:attacker.example/p", "https:/attacker.example/p", "HTTP:attacker.example/p",
+  ])
   func anAddressThatHidesItsHostIsNoPicture(_ address: String) throws {
     let url = try #require(URL(string: address))
     #expect(!PictureHosts.only(["attacker.example"]).allow(url))
@@ -366,7 +369,7 @@ extension MarkdownBlock {
 }
 
 @Suite struct MarkdownRowsTests {
-  /// A quote sets in by 16, a bullet by 12 and 8 more, and items are 2 or 4 apart.
+  /// A quote sets in by 16, a bullet by 12 and 8 more. Items are 4 apart, with 2 above and below each.
   private func rows(
     _ source: String, _ direction: LayoutDirection = .leftToRight
   ) -> [MarkdownRow] {
@@ -376,7 +379,7 @@ extension MarkdownBlock {
   private func rows(_ blocks: [MarkdownBlock], _ direction: LayoutDirection) -> [MarkdownRow] {
     var rows = MarkdownRows(
       style: .init(isCompact: false, isThought: false, headingLevelStart: 1), quoteInset: 16,
-      markerGap: 8, letterSize: 10, itemGap: { $0 ? 2 : 4 })
+      markerGap: 8, markerSide: 12, letterSize: 10, itemGap: 4, itemInset: 2)
     rows.add(blocks, under: nil, direction: direction)
     return rows.rows
   }
@@ -393,11 +396,12 @@ extension MarkdownBlock {
   @Test func aMarkerStandsByTheFirstRowOfItsItem() {
     let rows = rows("- a\n\n  more\n- - b\n- > c")
     #expect(rows.map { $0.markers.map(\.depth) } == [[0], [], [0, 1], [0]])
-    #expect(rows.map(\.room) == [0, 4, 4, 4])
+    // Each item ends and starts with its own 2, and a list in an item is one more of both.
+    #expect(rows.map(\.room) == [2, 12, 10, 10])
     #expect(rows[1].left == 20)
     #expect(rows[2].markers.map(\.before) == [0, 8])
     #expect(rows[2].left == 8)
-    #expect(rows[3].bars == [.init(isRightToLeft: false, inset: 20, top: 4)])
+    #expect(rows[3].bars == [.init(isRightToLeft: false, inset: 20, top: 10)])
     #expect(rows[3].left == 24)
   }
 
@@ -407,7 +411,7 @@ extension MarkdownBlock {
     }
     let rows = rows([.list(.init(isOrdered: false, items: items))], .leftToRight)
     #expect(rows.map(\.markers.count) == [1, 1, 1])
-    #expect(rows.map(\.room) == [0, 4, 4])
+    #expect(rows.map(\.room) == [2, 8, 8])
   }
 
   @Test func eachSideHasItsOwnRoom() {
@@ -416,6 +420,30 @@ extension MarkdownBlock {
     #expect(rows[2].markers.map(\.direction) == [.rightToLeft])
     #expect((rows[2].left, rows[2].right) == (20, 8))
     #expect(self.rows("> 123", .rightToLeft)[0].bars[0].isRightToLeft)
+  }
+
+  @Test func onlyAnOuterListOfNumbersTakesTheRoomForThem() {
+    var rows = MarkdownRows(
+      style: .init(isCompact: false, isThought: false, headingLevelStart: 1), quoteInset: 16,
+      markerGap: 8, markerSide: 12, letterSize: 10, numbersRoom: 5, itemGap: 4, itemInset: 2)
+    rows.add(whole("1. a\n   1. b\n\n- c"), under: nil, direction: .leftToRight)
+    #expect(rows.rows.flatMap { $0.markers.map(\.width) } == [17, 12, 12])
+  }
+
+  /// The room that an app gives around its blocks takes the place of Theorem's.
+  @MainActor @Test func anAppGivesTheRoomAroundItsBlocks() throws {
+    let margins = MarkdownMargins(
+      heading: .init(before: 40, after: 3), block: .init(before: 10, after: 20),
+      outer: [.top, .bottom], above: 15)
+    @MainActor func height(_ margins: MarkdownMargins?) throws -> Int {
+      try Snapshot.draw("markdown-margins") {
+        MarkdownView("# One\n\nTwo\n\nThree", labels: .test, margins: margins)
+      }.light.height / 2
+    }
+    var tight = margins
+    (tight.heading, tight.block) = (.init(before: 0, after: 0), .init(before: 0, after: 0))
+    // 25 of the heading's 40 over it, 10 under it, 20 between the two and 20 at the end.
+    #expect(try height(margins) - height(tight) == 75)
   }
 
   /// A view keeps what was opened in it only while its place stays the same.
@@ -457,7 +485,9 @@ extension MarkdownBlock {
             fetched.add(url)
             throw URLError(.badURL)
           })
-      let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [], backing: .buffered, defer: true)
+      let window = NSWindow(
+        contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [], backing: .buffered,
+        defer: true)
       window.contentView = host
       host.layoutSubtreeIfNeeded()
       for _ in 0..<40 where fetched.count <= count { try await Task.sleep(for: .milliseconds(25)) }

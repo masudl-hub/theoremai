@@ -24,6 +24,15 @@ public struct ChatTranscriptLook: Sendable, Equatable {
   public var showsLargePictures: Bool?
   /// Whether a code block with no language is coloured as the language it looks like.
   public var detectsCodeLanguage = false
+  /// What draws a failed message and a failed call. The theme's error colour when left out.
+  public var failureColor: ThemeColor?
+  /// Whether a chat without a composer says why its last turn failed. Off for an app that says so in
+  /// a composer of its own.
+  public var showsFailure = true
+  /// The room under the last message. Four steps of the theme's spacing when left out.
+  public var roomAtEnd: CGFloat?
+  /// How much higher the button that goes to the end stands, to clear what an app draws there.
+  public var endButtonLift: CGFloat = 0
   /// The profile's own words, which a card's answers are read in.
   public var labels: Client.Labels?
   public init() {}
@@ -169,6 +178,12 @@ public struct ChatTranscriptSlots: Sendable {
   /// The words of the chip for something that the person pointed at in a message. Without it, the
   /// message shows as it was typed.
   public var ref: (@MainActor (Wire.PartRef) -> String)?
+  /// What the button that goes to the end stands on, clipped to its shape. The theme's popover
+  /// colour when left out. No row draws it, so it does not count as a slot of the rows.
+  public var endButtonGround: (@MainActor () -> AnyView)?
+  /// Called with how far the messages have scrolled from their top, in points, as they move. No row
+  /// draws it, so it does not count as a slot of the rows.
+  public var onScroll: (@MainActor (Double) -> Void)?
   public init() {}
 
   var isEmpty: Bool {

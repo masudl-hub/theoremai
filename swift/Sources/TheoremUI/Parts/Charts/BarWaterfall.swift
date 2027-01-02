@@ -93,7 +93,9 @@ public struct BarWaterfall: View {
           .foregroundStyle(theme.colors.textSecondary)
           .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         if zoom != nil {
-          Button { zoom = nil } label: {
+          Button {
+            zoom = nil
+          } label: {
             HStack(spacing: theme.space(1)) {
               IconView(.zoomOut, size: 14)
               Text(verbatim: labels.reset)
@@ -102,8 +104,10 @@ public struct BarWaterfall: View {
           .buttonStyle(TheoremButtonStyle(.ghost))
         }
       }
-      ActivityStrip(activity: activity, total: total, label: labels.zoom, format: format, zoom: $zoom)
-        .padding(.leading, names)
+      ActivityStrip(
+        activity: activity, total: total, label: labels.zoom, format: format, zoom: $zoom
+      )
+      .padding(.leading, names)
       LazyVStack(spacing: 0) {
         ForEach(bars) { bar in
           WaterfallRow(
@@ -136,7 +140,9 @@ private struct WaterfallRow: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    Button { onSelect(bar) } label: {
+    Button {
+      onSelect(bar)
+    } label: {
       HStack(spacing: 0) {
         Text(verbatim: bar.name)
           .typeStyle(theme.type.tick)
@@ -146,7 +152,7 @@ private struct WaterfallRow: View {
           .padding(.trailing, theme.space(2))
           .frame(width: nameWidth, alignment: .leading)
         SpanLayout(from: share(bar.from), to: share(bar.to)) {
-          RoundedRectangle(cornerRadius: 4)
+          RoundedRectangle(cornerRadius: 4, style: .circular)
             .fill(theme.charts.style(bar.isFailed ? .failed : bar.fill, in: scheme))
             .opacity(isInRange ? opacity : 0)
         }

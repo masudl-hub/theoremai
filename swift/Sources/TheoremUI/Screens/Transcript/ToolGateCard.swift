@@ -179,7 +179,7 @@ private struct KeyField: View {
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.element)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
     VStack(alignment: .leading, spacing: theme.space(1.5)) {
       Text(verbatim: field.name).typeStyle(theme.type.label).accessibilityHidden(true)
       Group {

@@ -131,6 +131,17 @@ public enum ComposerVoice {
   /// Lets the app write in the field.
   public var field: ComposerField?
   public var layout = ComposerLayout.stacked
+  /// How wide and tall the round buttons are, before the person's text size.
+  public var pressSize: CGFloat = 32
+  /// The room between the composer's edge and what is in it. 12 when left out.
+  public var padding: CGFloat?
+  /// The composer's own corner. The theme's `radius.chat` when left out.
+  public var cornerRadius: CGFloat?
+  /// Draws what is behind the composer, such as a blur. It is cut to the composer's shape and keeps
+  /// the theme's shadow. The theme's `popover` colour when left out.
+  public var ground: (@MainActor () -> AnyView)?
+  /// Whether the button for files shows. In the row layout, its change can be animated.
+  public var showsAttach = true
   /// Characters that open a list of suggestions, such as `@`.
   public var triggers: [ComposerTrigger] = []
   /// Writes a ref as words. `TheoremChatComposer` uses the chat's own when this is left out.
@@ -149,6 +160,11 @@ public enum ComposerVoice {
   /// Draws the status. `dismiss` clears it, where it is the composer's to clear.
   public var status:
     (@MainActor (_ status: ComposerStatus, _ dismiss: (@MainActor () -> Void)?) -> AnyView)?
+  /// What the pills stand on. The theme's `popover` colour when left out.
+  public var pillFill: ThemeColor?
+  /// Whether the pills stand over what is behind them and take no room of their own, as over a
+  /// conversation that scrolls under them. The row layout's pills take room when this is off.
+  public var pillsFloat = false
   /// Draws the words of Theorem's pills.
   public var pillWords: (@MainActor (ComposerPillWords) -> AnyView)?
   /// One width for the words of the pill of a running reply, so that it stays still when they

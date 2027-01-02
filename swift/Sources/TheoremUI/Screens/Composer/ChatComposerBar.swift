@@ -102,7 +102,10 @@ private struct ComposerFrame: View {
     VStack(spacing: isRow ? 0 : theme.space(2)) {
       if isRow {
         // Each piece brings the gap under it, so none is left where a piece is missing.
-        PillRow(model: model, hint: hint).padding(.bottom, theme.space(2))
+        PillRow(model: model, hint: hint)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.bottom, theme.space(2))
+          .frame(height: model.options.pillsFloat ? 0 : nil, alignment: .bottom)
           .zIndex(1)
         ComposerFold(tray, gap: theme.space(2)) {
           ComposerTray(tray: $0, model: model, layout: .row)
@@ -126,10 +129,17 @@ private struct ComposerFrame: View {
           }
         }
       }
+      .environment(\.composerPress, model.options.pressSize)
       .background {
-        shape.fill(theme.colors.popover).themeShadow(theme.shadows.low)
+        if let ground = model.options.ground {
+          ground().clipShape(shape).themeShadow(theme.shadows.low)
+        } else {
+          shape.fill(theme.colors.popover).themeShadow(theme.shadows.low)
+        }
       }
-      .overlay { if isDropping, model.takesDrops { shape.strokeBorder(theme.colors.accent, lineWidth: 2) } }
+      .overlay {
+        if isDropping, model.takesDrops { shape.strokeBorder(theme.colors.accent, lineWidth: 2) }
+      }
       .overlay(alignment: .topLeading) {
         if card == nil {
           // It stands on the composer's upper edge, over whatever is there.
@@ -144,7 +154,10 @@ private struct ComposerFrame: View {
     .modifier(TakesDrops(model: model, isOver: $isDropping))
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.chat) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(
+      cornerRadius: model.options.cornerRadius ?? theme.radius.chat, style: .circular)
+  }
 
   private func cover(_ card: AskModel?) -> Cover? {
     if model.isCovered, let since = model.notes.since { return .recorder(since) }
@@ -237,9 +250,16 @@ private struct ComposerFace: View {
     let hasText = model.content.profile.inputs.text
     switch model.options.layout {
     case .row:
-      RowLayout(gap: theme.space(1)) {
-        Group { attach }.layoutValue(key: RowSlot.self, value: .attach)
-        Group { if hasText { field } }.layoutValue(key: RowSlot.self, value: .field)
+      RowLayout(gap: theme.space(1), press: model.options.pressSize) {
+        Group { attach }
+          .opacity(model.options.showsAttach ? 1 : 0)
+          .disabled(!model.options.showsAttach)
+          // why: The button alone still reads out in the row after `accessibilityHidden`.
+          .accessibilityElement(children: model.options.showsAttach ? .contain : .ignore)
+          .accessibilityHidden(!model.options.showsAttach)
+          .layoutValue(key: RowSlot.self, value: model.options.showsAttach ? .attach : .away)
+        Group { if hasText { field.padding(.horizontal, theme.space(1)) } }
+          .layoutValue(key: RowSlot.self, value: .field)
         HStack(spacing: theme.space(1)) {
           GenerationMenus(model: model)
           record
@@ -247,12 +267,12 @@ private struct ComposerFace: View {
         }
         .layoutValue(key: RowSlot.self, value: .controls)
       }
-      .padding(theme.space(3))
+      .padding(model.options.padding ?? theme.space(3))
     case .stacked:
       VStack(alignment: .leading, spacing: theme.space(2)) {
-        if model.content.profile.inputs.attachments != nil || hint != nil {
+        if showsAttach || hint != nil {
           HStack(spacing: theme.space(2)) {
-            attach
+            if showsAttach { attach }
             Spacer(minLength: 0)
             if let hint { ComposerHintRow(hint: hint) { model.run(.stash) } }
           }
@@ -268,8 +288,12 @@ private struct ComposerFace: View {
           mainButton
         }
       }
-      .padding(theme.space(3))
+      .padding(model.options.padding ?? theme.space(3))
     }
+  }
+
+  private var showsAttach: Bool {
+    model.content.profile.inputs.attachments != nil && model.options.showsAttach
   }
 
   private var field: some View {
@@ -325,6 +349,7 @@ private struct ComposerFace: View {
 /// The mark of an open microphone, which grows with the voice.
 private struct RecordingMark: View {
   let notes: VoiceNotes
+  @Environment(\.composerPress) private var press
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -333,7 +358,7 @@ private struct RecordingMark: View {
       IconView(.recording)
         .background {
           Circle().fill(theme.colors.errorMuted)
-            .frame(width: 32, height: 32)
+            .frame(width: press, height: press)
             .scaleEffect(reducesMotion ? 1 : 1 + 0.35 * CGFloat(notes.level))
         }
     }
@@ -350,7 +375,9 @@ struct SendButton: View {
     let label = words(.astryxChatSendButtonSend)
     Button(action: action) { IconView(.send) }
       .buttonStyle(RoundStyle(isMain: true))
-      .opacity(isOff ? 0.4 : 1)
+      // The button dims as one piece, so its icon stays as clear on its ground.
+      .compositingGroup()
+      .opacity(isOff ? 0.5 : 1)
       .disabled(isOff && !isHeard)
       .accessibilityLabel(label)
       .help(label)
@@ -362,7 +389,7 @@ private struct StopButton: View {
 
   var body: some View {
     let label = words(.astryxChatSendButtonStop)
-    Button(action: model.stop) { IconView(.composerStop, size: 14) }
+    Button(action: model.stop) { IconView(.stopReply, size: 14) }
       .buttonStyle(RoundStyle(isMain: true))
       .accessibilityLabel(label)
       .help(label)
@@ -371,6 +398,8 @@ private struct StopButton: View {
 
 private enum RowSlot: LayoutValueKey {
   case attach, field, controls
+  /// Attach while it is hidden. It takes no room, and stays the same view.
+  case away
   static let defaultValue = RowSlot.field
 }
 
@@ -379,6 +408,8 @@ private enum RowSlot: LayoutValueKey {
 /// The field is the same view in both, so the keyboard and the caret stay.
 private struct RowLayout: Layout {
   let gap: CGFloat
+  /// The least a line is tall.
+  let press: CGFloat
 
   private struct Plan {
     var frames: [Int: CGRect] = [:]
@@ -396,7 +427,7 @@ private struct RowLayout: Layout {
     let controlSize =
       controls.map { views[$0].sizeThatFits(ProposedViewSize(width: most, height: nil)) } ?? .zero
     let inline = max(40, width - lead - controlSize.width - gap)
-    let lineHeight = max(32, controlSize.height, attachSize.height)
+    let lineHeight = max(press, controlSize.height, attachSize.height)
     let text = field.map { views[$0].sizeThatFits(ProposedViewSize(width: inline, height: nil)) }
     let one = field.map { views[$0][LineHeight.self] } ?? 0
     if let field, let text, text.height > one * 1.5 {
@@ -405,7 +436,7 @@ private struct RowLayout: Layout {
         controls.map {
           views[$0].sizeThatFits(ProposedViewSize(width: width - lead, height: nil))
         } ?? .zero
-      let line = max(32, full.height, attachSize.height)
+      let line = max(press, full.height, attachSize.height)
       let top = whole.height + gap * 2
       plan.frames[field] = CGRect(x: 0, y: 0, width: width, height: whole.height)
       if let attach {
@@ -450,7 +481,12 @@ private struct RowLayout: Layout {
   func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
   ) {
-    for (index, frame) in plan(bounds.width, subviews).frames {
+    let frames = plan(bounds.width, subviews).frames
+    for index in subviews.indices where frames[index] == nil {
+      subviews[index].place(
+        at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: .unspecified)
+    }
+    for (index, frame) in frames {
       subviews[index].place(
         at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
         proposal: ProposedViewSize(frame.size))

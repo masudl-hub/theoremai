@@ -135,7 +135,7 @@ public struct ComposerMorph<ID: Hashable, Cover: View, Content: View>: View {
         }
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: radius ?? theme.radius.chat))
+    .clipShape(RoundedRectangle(cornerRadius: radius ?? theme.radius.chat, style: .circular))
     .animation(theme.motion.ease(theme.motion.medium, reduced: reducesMotion), value: cover)
   }
 }

@@ -116,7 +116,9 @@ public struct ChartCard<Aside: View, Content: View>: View {
     }
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.page) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.page, style: .circular)
+  }
 }
 
 extension ChartCard where Aside == EmptyView {
@@ -153,7 +155,7 @@ struct ChartSwatch: View {
   @TypeGrowth(relativeTo: .footnote) private var growth: CGFloat
 
   var body: some View {
-    RoundedRectangle(cornerRadius: 2).fill(style).frame(width: 10, height: 10)
+    RoundedRectangle(cornerRadius: 2, style: .circular).fill(style).frame(width: 10, height: 10)
       // Keeps to the middle of the capitals as they grow.
       .alignmentGuide(.firstTextBaseline) { [growth] in $0[.bottom] + 4.5 * (growth - 1) }
       .accessibilityHidden(true)

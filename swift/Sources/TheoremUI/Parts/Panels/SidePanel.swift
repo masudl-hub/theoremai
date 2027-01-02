@@ -66,7 +66,7 @@ struct SplitPair<Main: View, Side: View>: View {
   private var handle: some View {
     ZStack {
       Color.clear.frame(width: 12).contentShape(Rectangle())
-      Capsule()
+      Capsule(style: .circular)
         .fill(theme.colors.borderStrong)
         .frame(width: 4, height: 32)
         .opacity(start == nil ? 0.5 : 1)
@@ -78,7 +78,8 @@ struct SplitPair<Main: View, Side: View>: View {
           let from = start ?? shown
           start = from
           let isMirrored = direction == .rightToLeft
-          let out = (edge == .trailing) != isMirrored ? -drag.translation.width : drag.translation.width
+          let out =
+            (edge == .trailing) != isMirrored ? -drag.translation.width : drag.translation.width
           width = Self.held(from + out, room: room, least: least, most: most)
         }
         .onEnded { _ in start = nil }
@@ -90,7 +91,8 @@ struct SplitPair<Main: View, Side: View>: View {
     .accessibilityElement()
     .accessibilityLabel(label)
     .accessibilityValue(
-      Formats.percent(Double(shown / max(room, 1))))
+      Formats.percent(Double(shown / max(room, 1)))
+    )
     .accessibilityAdjustableAction { way in
       let by: CGFloat = way == .increment ? 40 : -40
       width = Self.held(shown + by, room: room, least: least, most: most)
@@ -134,7 +136,9 @@ public struct SidePanel<Content: View, Panel: View>: View {
       ) {
         content
       } side: {
-        PanelCard(edges: edge == .trailing ? [.top, .bottom, .trailing] : [.top, .bottom, .leading]) {
+        PanelCard(
+          edges: edge == .trailing ? [.top, .bottom, .trailing] : [.top, .bottom, .leading]
+        ) {
           panel()
         }
         .accessibilityElement(children: .contain)
@@ -189,7 +193,7 @@ public struct PanelCard<Content: View>: View {
   }
 
   public var body: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.page)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.page, style: .circular)
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .background(theme.colors.card, in: shape)
@@ -331,6 +335,7 @@ public struct PanePanel<Content: View>: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(theme.space(3))
-    .background(theme.colors.surface, in: RoundedRectangle(cornerRadius: theme.radius.card))
+    .background(
+      theme.colors.surface, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .circular))
   }
 }

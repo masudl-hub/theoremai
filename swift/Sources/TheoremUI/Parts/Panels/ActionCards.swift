@@ -65,7 +65,9 @@ public struct ActionCard<Tag: View, Content: View, Actions: View>: View {
     if isStill { words } else { words.accessibilityFocused($isTitleFocused) }
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.chat) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.chat, style: .circular)
+  }
 }
 
 /// What a tool may do.

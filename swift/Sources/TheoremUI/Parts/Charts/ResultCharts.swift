@@ -170,9 +170,13 @@ public struct TimeChart: View {
             return series.count > 1 ? "\(one.name)  \(reading)" : reading
           }
         )
-        .background(theme.colors.popover, in: RoundedRectangle(cornerRadius: theme.radius.element))
+        .background(
+          theme.colors.popover,
+          in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+        )
         .overlay(
-          RoundedRectangle(cornerRadius: theme.radius.element).strokeBorder(theme.colors.border))
+          RoundedRectangle(cornerRadius: theme.radius.element, style: .circular).strokeBorder(
+            theme.colors.border))
       }
   }
 

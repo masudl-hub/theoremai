@@ -47,7 +47,7 @@ public struct LiveCallTile: View {
   }
 
   @ViewBuilder private var card: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.container)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
     let drawn =
       content
       .clipShape(shape)

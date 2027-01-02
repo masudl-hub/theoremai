@@ -124,7 +124,9 @@ private struct ResultPicture: View {
     }
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.container) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
+  }
 }
 
 /// A number of a chart: two decimals at most, with its unit.

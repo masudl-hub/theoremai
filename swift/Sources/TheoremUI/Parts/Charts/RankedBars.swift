@@ -58,13 +58,21 @@ private struct RankedBar: View {
 
   var body: some View {
     if let onSelect {
-      Button { onSelect(row) } label: { face }.buttonStyle(PressableRowStyle())
+      Button {
+        onSelect(row)
+      } label: {
+        face
+      }.buttonStyle(PressableRowStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.name)
         .accessibilityValue(spoken)
         .accessibilityAddTraits(.isButton)
     } else if row.detail != nil {
-      Button { isOpen = true } label: { face }.buttonStyle(PressableRowStyle())
+      Button {
+        isOpen = true
+      } label: {
+        face
+      }.buttonStyle(PressableRowStyle())
         .popover(isPresented: $isOpen) {
           ChartTip(title: row.name, lines: [value] + (row.detail.map { [$0] } ?? []))
         }
@@ -91,7 +99,7 @@ private struct RankedBar: View {
         .lineLimit(1)
         .frame(width: 104 * min(growth, 1.6), alignment: .leading)
       BarTrack(span: span) {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: 4, style: .circular)
           .fill(theme.charts.style(row, or: .clear, in: scheme))
           .frame(height: 14)
       }

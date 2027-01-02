@@ -74,12 +74,12 @@ struct UserRow: View {
   }
 }
 
-/// Holds a sent message to nine tenths of the row, at its end.
+/// Holds a sent message to four fifths of the row, at its end.
 private struct BubbleSide<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    ShareOfWidth(share: 0.9) { content }.frame(maxWidth: .infinity, alignment: .trailing)
+    ShareOfWidth(share: 0.8) { content }.frame(maxWidth: .infinity, alignment: .trailing)
   }
 }
 
@@ -102,6 +102,28 @@ struct ShareOfWidth: Layout {
   ) { subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
 }
 
+/// Gives words the width of one line where they fit on it, and else all the width there is.
+///
+/// why: A text that wraps asks for the width of its longest line only. A bubble on the web keeps
+/// its whole width then.
+private struct FitWords: Layout {
+  private func size(_ proposal: ProposedViewSize, _ words: LayoutSubview?) -> CGSize {
+    guard let words else { return .zero }
+    let one = words.sizeThatFits(.unspecified)
+    guard let width = proposal.width, width.isFinite, one.width > width else { return one }
+    return CGSize(
+      width: width, height: words.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+  }
+
+  func sizeThatFits(
+    proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
+  ) -> CGSize { size(proposal, subviews.first) }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void
+  ) { subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+}
+
 private struct UserBubble<After: View, Details: View>: View {
   let text: Wire.TranscriptBlockUserText
   @ViewBuilder let after: After
@@ -110,16 +132,17 @@ private struct UserBubble<After: View, Details: View>: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let isCompact = transcript.look.density == .compact
     VStack(alignment: .trailing, spacing: theme.space(1)) {
       VStack(alignment: .leading, spacing: theme.space(2)) {
-        said.foregroundStyle(theme.colors.text).fixedSize(horizontal: false, vertical: true)
+        FitWords { said.foregroundStyle(theme.colors.text) }
         after
       }
-      .padding(.vertical, theme.space(isCompact ? 2 : 3))
-      .padding(.horizontal, theme.space(isCompact ? 3 : 4))
-      .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: theme.radius.chat))
-      details.padding(.horizontal, theme.space(isCompact ? 3 : 4))
+      .padding(.vertical, theme.space(3))
+      .padding(.horizontal, theme.space(4))
+      .background(
+        theme.colors.neutral,
+        in: RoundedRectangle(cornerRadius: theme.radius.chat, style: .circular))
+      details.padding(.horizontal, theme.space(4))
     }
   }
 
@@ -134,7 +157,7 @@ private struct UserBubble<After: View, Details: View>: View {
           }
         })
     } else {
-      Text(verbatim: text.text).typeStyle(theme.type.body).textSelection(.enabled)
+      Text(verbatim: text.text + LineEnd.joiners).typeStyle(theme.type.body).textSelection(.enabled)
     }
   }
 }

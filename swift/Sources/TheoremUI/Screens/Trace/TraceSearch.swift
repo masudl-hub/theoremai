@@ -116,7 +116,9 @@ struct TraceSearch: View {
           .astryxPowersearchSheetRemoveFilter, ["field": .string(filter.field.label)]), size: 12
       ) { model.remove(filter.id) }
     }
-    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: theme.radius.element))
+    .background(
+      theme.colors.neutral,
+      in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular))
   }
 }
 

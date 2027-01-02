@@ -110,7 +110,7 @@ struct LiveStage: View {
             slots.notices.fill(call) { LiveNotices(call) }
             if showsCamera, call.state.isVideoOn {
               LiveVideoPreview(call, options: video)
-                .clipShape(RoundedRectangle(cornerRadius: theme.radius.container))
+                .clipShape(RoundedRectangle(cornerRadius: theme.radius.container, style: .circular))
                 .frame(maxHeight: room.size.height * 0.6)
                 .frame(maxWidth: .infinity)
             }

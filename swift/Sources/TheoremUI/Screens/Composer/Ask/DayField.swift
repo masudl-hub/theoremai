@@ -82,7 +82,7 @@ struct DayField: View {
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .background {
-          let shape = RoundedRectangle(cornerRadius: 8)
+          let shape = RoundedRectangle(cornerRadius: 8, style: .circular)
           if isEnd {
             shape.fill(theme.colors.accent)
           } else if isInside {

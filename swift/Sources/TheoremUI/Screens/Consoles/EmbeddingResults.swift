@@ -283,7 +283,7 @@ private struct Pointed: ViewModifier {
       .padding(.vertical, theme.space(1))
       .background(
         pointed == index ? AnyShapeStyle(theme.colors.muted) : AnyShapeStyle(.clear),
-        in: RoundedRectangle(cornerRadius: theme.radius.container)
+        in: RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
       )
       .contentShape(Rectangle())
       .onHover { isOver in

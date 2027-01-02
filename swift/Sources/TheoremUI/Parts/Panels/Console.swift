@@ -78,7 +78,8 @@ public struct ConsoleSection<Content: View>: View {
     VStack(alignment: .leading, spacing: theme.space(3)) { content }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(theme.space(isInset ? 4 : 0))
-      .background(theme.colors.muted, in: RoundedRectangle(cornerRadius: theme.radius.card))
+      .background(
+        theme.colors.muted, in: RoundedRectangle(cornerRadius: theme.radius.card, style: .circular))
   }
 }
 
@@ -197,7 +198,7 @@ public struct JsonRequest: View {
   }
 
   public var body: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.element)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
     let line = theme.type.code.size * theme.type.code.leading * growth
     editor
       .font(theme.type.font(theme.type.code, scale: growth))

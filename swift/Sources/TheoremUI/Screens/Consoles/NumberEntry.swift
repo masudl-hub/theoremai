@@ -61,7 +61,7 @@ struct EntryField: View {
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.element)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
     HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
       field.frame(maxWidth: .infinity, alignment: .leading)
       if let suffix {

@@ -15,6 +15,11 @@ struct DeliveryMark: View {
       }
       .typeStyle(theme.type.supporting)
       .foregroundStyle(theme.colors.textSecondary)
+      .phaseAnimator(status == .sending && !reducesMotion ? [1, 0.5] : [1]) {
+        $0.opacity($1)
+      } animation: { _ in
+        .easeInOut(duration: 0.75)
+      }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         words(
@@ -35,20 +40,9 @@ struct DeliveryMark: View {
 
   @ViewBuilder private var icon: some View {
     switch status {
-    case .sending:
-      Image(systemName: "clock").imageScale(.small)
-        .phaseAnimator([1, 0.4]) {
-          $0.opacity(reducesMotion ? 1 : $1)
-        } animation: { _ in
-          .easeInOut(duration: 0.8)
-        }
-    case .sent: IconView(.check, size: 10)
-    case .delivered, .read:
-      HStack(spacing: -5) {
-        IconView(.check, size: 10)
-        IconView(.check, size: 10)
-      }
-      .foregroundStyle(status == .read ? theme.colors.accent : theme.colors.textSecondary)
+    case .sending: IconView(.sending, size: 12)
+    case .sent: IconView(.check, size: 12)
+    case .delivered, .read: IconView(.delivered, size: 12)
     case .unknown: EmptyView()
     }
   }
@@ -58,6 +52,7 @@ struct DeliveryMark: View {
 struct NoticeLine: View {
   let notice: Client.TurnNotice
   var alignment: HorizontalAlignment = .leading
+  @Environment(\.transcript) private var transcript
   @Environment(\.theoremTheme) private var theme
   @Environment(\.hasPointer) private var hasPointer
 
@@ -66,7 +61,8 @@ struct NoticeLine: View {
     case .failed:
       let reason = notice.text.trimmingCharacters(in: .whitespacesAndNewlines)
       VStack(alignment: alignment, spacing: theme.space(0.5)) {
-        line(.error, words(.transcriptFailed)).foregroundStyle(theme.colors.error)
+        line(.error, words(.transcriptFailed))
+          .foregroundStyle(transcript.look.failureColor ?? theme.colors.error)
           .help(reason)
         if !hasPointer, !reason.isEmpty { written(reason) }
       }
@@ -103,14 +99,13 @@ struct NotSentLine: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    VStack(alignment: alignment, spacing: theme.space(0.5)) {
-      FlowLayout(gap: theme.space(2), lineGap: 0) {
+    VStack(alignment: alignment, spacing: theme.space(2)) {
+      HStack(spacing: theme.space(2)) {
         HStack(spacing: theme.space(1)) {
           IconView(.warning, size: 12).accessibilityHidden(true)
           Text(verbatim: words(.transcriptNotSent))
         }
-        .foregroundStyle(theme.colors.error)
-        .frame(minHeight: 24)
+        .foregroundStyle(transcript.look.failureColor ?? theme.colors.error)
         TranscriptLink(.transcriptRetry) { transcript.calls.actions.retry?(notice.id) }
           .disabled(!transcript.canRetry)
         if notice.isEditable, transcript.canEdit {
@@ -140,9 +135,9 @@ struct TranscriptLink: View {
 
   var body: some View {
     Button(action: action) {
-      Text(verbatim: words(key)).underline().foregroundStyle(theme.colors.text)
-        .frame(minHeight: 24)
-        .touchTarget(24)
+      Text(verbatim: words(key)).foregroundStyle(theme.colors.text)
+        // A finger reaches past the words, which keep the line their own height.
+        .contentShape(.rect.inset(by: -4))
     }
     .buttonStyle(PressableRowStyle())
   }
@@ -217,25 +212,38 @@ struct MessageChrome: View {
     } else {
       let isShown = reveal?.isShown ?? true
       FlowLayout(gap: theme.space(1), lineGap: 0) {
-        if sender == .assistant { copy }
-        MessageTime(at: at, isShown: isShown)
-        if let details = transcript.slots.details {
-          details(ChatMessageDetails(sender: sender, blocks: blocks(), host: host))
-        }
-        if sender == .user { copy }
-        if let notice {
-          dot
-          NoticeLine(notice: notice, alignment: side)
-        } else {
-          if let usage {
+        // Each side reads from its own edge: the copy button and the time stand nearest to it.
+        if sender == .user {
+          if let notice {
+            NoticeLine(notice: notice, alignment: side)
             dot
-            Text(verbatim: shared("") { try Client.usageLine(usage) })
-              .typeStyle(theme.type.supporting, tabular: true)
-              .foregroundStyle(theme.colors.textSecondary)
+          } else {
+            if let status {
+              DeliveryMark(status: status)
+              dot
+            }
+            if let usage {
+              spent(usage)
+              dot
+            }
           }
-          if let status {
+          time(isShown)
+          copy
+        } else {
+          copy
+          time(isShown)
+          if let notice {
             dot
-            DeliveryMark(status: status)
+            NoticeLine(notice: notice, alignment: side)
+          } else {
+            if let usage {
+              dot
+              spent(usage)
+            }
+            if let status {
+              dot
+              DeliveryMark(status: status)
+            }
           }
         }
       }
@@ -247,6 +255,19 @@ struct MessageChrome: View {
 
   private var side: HorizontalAlignment { sender == .user ? .trailing : .leading }
 
+  @ViewBuilder private func time(_ isShown: Bool) -> some View {
+    MessageTime(at: at, isShown: isShown)
+    if let details = transcript.slots.details {
+      details(ChatMessageDetails(sender: sender, blocks: blocks(), host: host))
+    }
+  }
+
+  private func spent(_ usage: Client.TurnUsage) -> some View {
+    Text(verbatim: shared("") { try Client.usageLine(usage) })
+      .typeStyle(theme.type.supporting, tabular: true)
+      .foregroundStyle(theme.colors.textSecondary)
+  }
+
   private var dot: some View {
     Text(verbatim: "·").typeStyle(theme.type.supporting)
       .foregroundStyle(theme.colors.textSecondary).accessibilityHidden(true)
@@ -256,7 +277,7 @@ struct MessageChrome: View {
     if copyText.contains(where: { !$0.isWhitespace }) {
       CopyButton(
         text: copyText, label: words(.transcriptCopy), copiedLabel: words(.transcriptCopied),
-        size: 12)
+        size: 12, side: 28)
     }
   }
 }

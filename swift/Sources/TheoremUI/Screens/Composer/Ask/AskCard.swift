@@ -97,8 +97,10 @@ public struct AskComposer: View {
       AskCardFace(card: model, slots: slots) { EmptyView() }
         .id(model.draft.step)
         .background {
-          RoundedRectangle(cornerRadius: theme.radius.chat).fill(theme.colors.popover)
-            .themeShadow(theme.shadows.low)
+          RoundedRectangle(cornerRadius: theme.radius.chat, style: .circular).fill(
+            theme.colors.popover
+          )
+          .themeShadow(theme.shadows.low)
         }
       if let status = model.status {
         ComposerStatusRow(status: status, dismiss: nil, layout: .stacked, draw: nil)
@@ -323,7 +325,7 @@ struct LineField: View {
     .lineLimit(1)
     .padding(.horizontal, theme.space(2))
     .padding(.vertical, theme.space(1.5))
-    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8))
+    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: 8, style: .circular))
   }
 }
 

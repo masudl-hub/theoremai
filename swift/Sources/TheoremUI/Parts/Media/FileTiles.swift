@@ -41,7 +41,7 @@ public struct FileToken: View {
     .padding(.leading, theme.space(2.5))
     .padding(.trailing, onRemove == nil ? theme.space(2.5) : theme.space(1))
     .padding(.vertical, onRemove == nil ? theme.space(1) : 2)
-    .background(theme.colors.neutral, in: Capsule())
+    .background(theme.colors.neutral, in: Capsule(style: .circular))
     .help(detail ?? name)
   }
 }
@@ -135,5 +135,7 @@ public struct FileTile: View {
   }
 
   private var isVideo: Bool { mimeType?.lowercased().hasPrefix("video/") ?? false }
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.element) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+  }
 }

@@ -46,7 +46,9 @@ public struct ChartStat: View {
     .accessibilityElement(children: .combine)
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.card) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.card, style: .circular)
+  }
 }
 
 /// Figures beside one another, as many in a row as fit.

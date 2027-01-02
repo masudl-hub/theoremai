@@ -17,7 +17,10 @@ struct SegmentedChoice: View {
       VStack(spacing: theme.space(0.5)) { segments(isStacked: true) }
     }
     .padding(theme.space(0.5))
-    .background(theme.colors.neutral, in: RoundedRectangle(cornerRadius: theme.radius.element))
+    .background(
+      theme.colors.neutral,
+      in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+    )
     .accessibilityElement(children: .contain)
     .accessibilityLabel(label)
   }
@@ -25,7 +28,7 @@ struct SegmentedChoice: View {
   private func segments(isStacked: Bool) -> some View {
     ForEach(options, id: \.id) { option in
       let isPicked = option.id == picked
-      let shape = RoundedRectangle(cornerRadius: theme.radius.element - 2)
+      let shape = RoundedRectangle(cornerRadius: theme.radius.element - 2, style: .circular)
       Button {
         onPick(option.id)
       } label: {
@@ -78,7 +81,7 @@ struct MenuChoice: View {
   @Environment(\.theoremTheme) private var theme
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: theme.radius.element)
+    let shape = RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
     let chosen = options.first { $0.id == picked }
     Button {
       isOpen = true
@@ -189,7 +192,7 @@ struct CheckRow: View {
   var body: some View {
     Button(action: toggle) {
       HStack(alignment: .top, spacing: theme.space(2)) {
-        let box = RoundedRectangle(cornerRadius: 4)
+        let box = RoundedRectangle(cornerRadius: 4, style: .circular)
         box
           .fill(isOn ? theme.colors.text : theme.colors.body)
           .overlay(box.strokeBorder(isOn ? theme.colors.text : theme.colors.borderControl))

@@ -47,23 +47,32 @@ struct MarkdownRows {
   let quoteInset: CGFloat
   let markerGap: CGFloat
   /// The room between a list's items.
-  let itemGap: (_ isCompact: Bool) -> CGFloat
+  let itemGap: CGFloat
+  /// The room above and below what each item holds.
+  let itemInset: CGFloat
+  /// The room that a bullet, a box or a short number stands in.
+  let markerSide: CGFloat
   /// The size of a list's letters.
   let letterSize: CGFloat
+  /// What an outer list's numbers take beside `markerSide`.
+  let numbersRoom: CGFloat
 
   private(set) var rows: [MarkdownRow] = []
-  /// The room above the next row.
-  private var room: CGFloat = 0
+  /// The room above the next row, and under the last one.
+  private(set) var room: CGFloat = 0
 
   init(
-    style: MarkdownStyle, quoteInset: CGFloat, markerGap: CGFloat, letterSize: CGFloat,
-    itemGap: @escaping (_ isCompact: Bool) -> CGFloat
+    style: MarkdownStyle, quoteInset: CGFloat, markerGap: CGFloat, markerSide: CGFloat,
+    letterSize: CGFloat, numbersRoom: CGFloat = 0, itemGap: CGFloat, itemInset: CGFloat
   ) {
     self.style = style
     self.quoteInset = quoteInset
     self.markerGap = markerGap
     self.letterSize = letterSize
+    self.numbersRoom = numbersRoom
     self.itemGap = itemGap
+    self.itemInset = itemInset
+    self.markerSide = markerSide
   }
 
   /// What the blocks around a row put beside it.
@@ -116,20 +125,23 @@ struct MarkdownRows {
   private mutating func add(_ list: MarkdownList, in place: Place) {
     let width = markerWidth(list, place.depth)
     for (index, item) in list.items.enumerated() {
-      if index > 0 { room += itemGap(place.style.isCompact) }
+      room += index > 0 ? itemGap + itemInset : itemInset
       let marker = MarkdownRow.Marker(
         list: list, item: item, depth: place.depth, isQuiet: place.isQuiet, width: width,
         before: 0, direction: place.direction)
       var inner = place
       inner.id.append(index)
       inner.depth += 1
-      // What a list item holds sits closer than what stands alone.
-      inner.style.isCompact = true
       inner.pieces.append(.item(marker, start: rows.count))
       let count = rows.count
       add(item.blocks, under: nil, in: inner)
       // An item with nothing in it still shows its marker.
       if rows.count == count { close(.paragraph(AttributedString(" ")), in: inner) }
+      // Blocks in an item keep the room under the last of them, where the app gave their margins.
+      if style.given != nil, item.blocks.count > 1, let last = item.blocks.last {
+        room += style.margins(of: last).after
+      }
+      room += itemInset
     }
   }
 
@@ -173,12 +185,18 @@ struct MarkdownRows {
     let letters =
       list.isOrdered
       ? list.items.map { ListNumber.text($0.number, depth).count }.max() ?? 1 : 1
-    return max(1.2, CGFloat(min(letters, 10)) * 0.62 + 0.3) * letterSize
+    // why: A longer number reaches out of its room, as on the web, but no further than the room's
+    // own width, so it stays on the screen. Then the room grows.
+    let width = (CGFloat(min(letters, 10) - 1) * 0.6 + 0.3) * letterSize
+    let extra = list.isOrdered && depth == 0 ? numbersRoom : 0
+    return max(markerSide + extra, width - markerSide)
   }
 }
 
 /// The bars of the quotes around a row.
 struct QuoteBars: Shape {
+  static let width: CGFloat = 2
+
   let bars: [MarkdownRow.Bar]
   /// The pixels in a point. A bar between two of them would blur.
   let scale: CGFloat
@@ -189,8 +207,8 @@ struct QuoteBars: Shape {
         let inset = (bar.inset * scale).rounded() / scale
         path.addRect(
           CGRect(
-            x: bar.isRightToLeft ? rect.maxX - inset - 2 : rect.minX + inset,
-            y: rect.minY + bar.top, width: 2, height: max(0, rect.height - bar.top)))
+            x: bar.isRightToLeft ? rect.maxX - inset - Self.width : rect.minX + inset,
+            y: rect.minY + bar.top, width: Self.width, height: max(0, rect.height - bar.top)))
       }
     }
   }

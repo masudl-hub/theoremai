@@ -147,7 +147,9 @@ private struct HostConsoleView: View {
         isRunning: shown?.isRunning == true, runLabel: words(.hostRun),
         runningLabel: words(.hostRunning), stopLabel: words(.hostStop),
         onRun: {
-          guard check.standing.isReady, let input = check.input, shown?.isRunning != true else { return }
+          guard check.standing.isReady, let input = check.input, shown?.isRunning != true else {
+            return
+          }
           run(tool, input)
         },
         onStop: { if let shown { host.cancel(shown.id) } })
@@ -214,7 +216,7 @@ private struct ToolPicker: View {
           .padding(.vertical, theme.space(0.5))
           .background(
             isDestructive ? theme.colors.errorMuted : theme.colors.warningMuted,
-            in: RoundedRectangle(cornerRadius: theme.radius.inner))
+            in: RoundedRectangle(cornerRadius: theme.radius.inner, style: .circular))
       }
     }
   }

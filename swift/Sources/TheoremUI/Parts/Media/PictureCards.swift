@@ -229,7 +229,9 @@ struct PictureTile: View {
     .accessibilityAddTraits(.isImage)
   }
 
-  private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.container) }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
+  }
 }
 
 /// The mark on a video that is not playing.
@@ -254,7 +256,7 @@ struct PicturePulse: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
   var body: some View {
-    RoundedRectangle(cornerRadius: theme.radius.container)
+    RoundedRectangle(cornerRadius: theme.radius.container, style: .circular)
       .fill(theme.colors.skeleton)
       .aspectRatio(ratio.isFinite ? min(max(ratio, 0.05), 20) : 1, contentMode: .fit)
       .opacity(isFaint ? 0.4 : 1)

@@ -43,10 +43,11 @@ private struct ButtonFace: View {
       .padding(.vertical, theme.space(1.5))
       .frame(minHeight: 32)
       .foregroundStyle(ink)
-      .background(fill, in: RoundedRectangle(cornerRadius: theme.radius.element))
+      .background(fill, in: RoundedRectangle(cornerRadius: theme.radius.element, style: .circular))
       .overlay {
         if configuration.isPressed {
-          RoundedRectangle(cornerRadius: theme.radius.element).fill(theme.colors.pressed)
+          RoundedRectangle(cornerRadius: theme.radius.element, style: .circular).fill(
+            theme.colors.pressed)
         }
       }
       .opacity(isEnabled || isLoading ? 1 : 0.5)
@@ -90,19 +91,24 @@ public struct IconButton: View {
   private let icon: TheoremIcon
   private let label: String
   private let size: CGFloat
+  private let side: CGFloat
   private let action: () -> Void
 
-  public init(_ icon: TheoremIcon, label: String, size: CGFloat = 16, action: @escaping () -> Void)
-  {
+  /// `side` is the button's own, twice the icon's where it is left out.
+  public init(
+    _ icon: TheoremIcon, label: String, size: CGFloat = 16, side: CGFloat? = nil,
+    action: @escaping () -> Void
+  ) {
     self.icon = icon
     self.label = label
     self.size = size
+    self.side = side ?? size * 2
     self.action = action
   }
 
   public var body: some View {
     Button(action: action) { IconView(icon, size: size) }
-      .buttonStyle(IconButtonStyle(side: size * 2))
+      .buttonStyle(IconButtonStyle(side: side))
       .accessibilityLabel(label)
       .help(label)
   }
@@ -120,7 +126,8 @@ struct IconButtonStyle: ButtonStyle {
       .foregroundStyle(theme.colors.iconSecondary)
       .frame(minWidth: side, minHeight: side)
       .background(
-        configuration.isPressed ? theme.colors.pressed : ThemeColor(.clear), in: Capsule()
+        configuration.isPressed ? theme.colors.pressed : ThemeColor(.clear),
+        in: Capsule(style: .circular)
       )
       .touchTarget(side)
   }
@@ -162,19 +169,30 @@ public struct CopyButton: View {
   private let text: String
   private let label: String
   private let copiedLabel: String
+  private let icon: TheoremIcon
+  private let doneIcon: TheoremIcon
   private let size: CGFloat
+  private let side: CGFloat?
   @State private var copies = 0
   @State private var isCopied = false
 
-  public init(text: String, label: String, copiedLabel: String, size: CGFloat = 14) {
+  public init(
+    text: String, label: String, copiedLabel: String, icon: TheoremIcon = .copy,
+    doneIcon: TheoremIcon = .copied, size: CGFloat = 14, side: CGFloat? = nil
+  ) {
     self.text = text
     self.label = label
     self.copiedLabel = copiedLabel
+    self.icon = icon
+    self.doneIcon = doneIcon
     self.size = size
+    self.side = side
   }
 
   public var body: some View {
-    IconButton(isCopied ? .copied : .copy, label: isCopied ? copiedLabel : label, size: size) {
+    IconButton(
+      isCopied ? doneIcon : icon, label: isCopied ? copiedLabel : label, size: size, side: side
+    ) {
       copyToPasteboard(text)
       AccessibilityNotification.Announcement(copiedLabel).post()
       isCopied = true

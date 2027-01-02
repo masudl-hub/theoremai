@@ -205,6 +205,23 @@ struct ThemedChat: View {
 
 The package does not include the Figtree font of the web theme, and the default is the system font. To use Figtree, add the font to your app and set `family` as above.
 
+If the spacing of your app has fewer steps than the theme, name the steps to replace. Each step is four points. This example draws each gap of 12 points as 8 points, and each gap of 20 points as 16 points:
+
+```swift
+struct CloserChat: View {
+  let chat: ChatController
+  private var theme: TheoremTheme {
+    var theme = TheoremTheme.standard
+    theme.spacingSteps = [3: 2, 5: 4]
+    return theme
+  }
+
+  var body: some View { TheoremChat(chat).theoremTheme(theme) }
+}
+```
+
+To match the code blocks to your cards, set `syntax.outline` and `syntax.inset` on the theme.
+
 An app can replace each line of text, for each language. A line that you leave out keeps Theorem's words.
 
 ```swift
@@ -233,6 +250,28 @@ struct OwnFailureChat: View {
 ```
 
 To put a view of your own under each reply, set `reply`.
+
+If your app draws over the end of the messages, such as a bar with a blur, keep the last message clear of it. `ChatTranscriptLook` has the measures, and the slots draw the rest:
+
+| To do this | Set |
+| --- | --- |
+| Keep room under the last message | `ChatTranscriptLook.roomAtEnd` |
+| Raise the button that goes to the end | `ChatTranscriptLook.endButtonLift` |
+| Draw what that button stands on | `ChatTranscriptSlots.endButtonGround` |
+| Follow how far the messages have scrolled | `ChatTranscriptSlots.onScroll` |
+| Choose the color of a failed message or call | `ChatTranscriptLook.failureColor` |
+| Say why a turn failed in your own composer only | `ChatTranscriptLook.showsFailure` |
+
+To fit the composer to your design, change these fields of `ComposerOptions`:
+
+| To do this | Set |
+| --- | --- |
+| Make the round buttons larger for a finger | `pressSize` |
+| Change the room inside the composer, or its corner | `padding`, `cornerRadius` |
+| Draw a blur or a picture behind the composer | `ground` |
+| Hide the button for files | `showsAttach` |
+| Change what the pills stand on | `pillFill` |
+| Let the messages scroll behind the pills | `pillsFloat` |
 
 While a reply runs, the row composer shows a pill that says what the reply does and for how long: "Thinking" or "Working". Each of the three states has its own label: the model thinks, a tool runs, or neither. To draw the words yourself, set `ComposerOptions.pillWords`. It gets a `ComposerWorking` with the state, the time and the tools that run. To keep the pill at one width when its words change, set `ComposerOptions.workingWidth`.
 

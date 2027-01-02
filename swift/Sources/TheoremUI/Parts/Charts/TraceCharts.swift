@@ -28,7 +28,7 @@ public struct ShareChart: View {
           }
         }
         .frame(height: 12)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .circular))
         .accessibilityHidden(true)
         ChartKey(
           entries: rows.filter { $0.length > 0 }.map { row in
@@ -253,6 +253,6 @@ private struct ColumnBar: View {
           .frame(height: CGFloat(max(1, room * value / max(column.total, .leastNonzeroMagnitude))))
       }
     }
-    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
+    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4, style: .circular))
   }
 }

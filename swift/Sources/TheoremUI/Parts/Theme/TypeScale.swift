@@ -254,18 +254,29 @@ struct TypeStyleModifier: ViewModifier {
   @ViewBuilder func body(content: Content) -> some View {
     let font = theme.type.font(style, scale: growth)
     let words = content.font(tabular ? font.monospacedDigit() : font)
-    let room = theme.type.roomInLine(style, scale: growth)
-    if #available(iOS 26, macOS 26, *) {
-      // why: SwiftUI takes all of a line's extra room under its words. On the web half of it is
-      // above them, so the words move down, and the text keeps its height.
-      let drop = theme.type.drop(style, scale: growth)
-      words.lineHeight(.exact(points: style.leading * style.size * growth))
-        .padding(.top, drop).padding(.bottom, -drop)
-    } else {
-      // why: SwiftUI puts this room only between lines. On the web each line has half of it above
-      // and half below, the first and the last line too.
-      words.lineSpacing(max(0, room)).padding(.vertical, max(0, room) / 2)
-    }
+    #if compiler(>=6.2)
+      if #available(iOS 26, macOS 26, *) {
+        // why: SwiftUI takes all of a line's extra room under its words. On the web half of it is
+        // above them, so the words move down, and the text keeps its height.
+        let drop = theme.type.drop(style, scale: growth)
+        words.lineHeight(.exact(points: style.leading * style.size * growth))
+          .padding(.top, drop).padding(.bottom, -drop)
+      } else {
+        spaced(words)
+      }
+    #else
+      // why: the SDK of Xcode 16 has no lineHeight.
+      spaced(words)
+    #endif
+  }
+
+  /// A line's extra room, where SwiftUI cannot set its height.
+  ///
+  /// why: SwiftUI puts this room only between lines. On the web each line has half of it above and
+  /// half below, the first and the last line too.
+  private func spaced(_ words: some View) -> some View {
+    let room = max(0, theme.type.roomInLine(style, scale: growth))
+    return words.lineSpacing(room).padding(.vertical, room / 2)
   }
 }
 

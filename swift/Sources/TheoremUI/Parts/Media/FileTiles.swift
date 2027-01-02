@@ -46,7 +46,7 @@ public struct FileToken: View {
   }
 }
 
-/// A file as a square with its picture or its icon, and its name under it.
+/// A file as a square with its picture or its icon. VoiceOver reads its name.
 public struct FileTile: View {
   private let name: String
   private let label: String
@@ -55,7 +55,6 @@ public struct FileTile: View {
   private let removeLabel: String
   private let onRemove: (() -> Void)?
   private let onOpen: (() -> Void)?
-  @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
 
   /// `url` is the picture to show, for a file that is one. `label` is the type and size of the file.
@@ -73,30 +72,22 @@ public struct FileTile: View {
   }
 
   public var body: some View {
-    VStack(spacing: theme.space(1)) {
-      face
-        .overlay(alignment: .topTrailing) {
-          if let onRemove {
-            Button(action: onRemove) {
-              IconView(.close, size: 9)
-                .foregroundStyle(.white)
-                .frame(width: 20, height: 20)
-                .background(.black.opacity(0.6), in: Circle())
-                .touchTarget(20)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(removeLabel)
-            .padding(theme.space(1))
+    face
+      .frame(width: 64)
+      .overlay(alignment: .topTrailing) {
+        if let onRemove {
+          Button(action: onRemove) {
+            IconView(.close, size: 12)
+              .foregroundStyle(.white)
+              .frame(width: 20, height: 20)
+              .background(theme.colors.overlay, in: Circle())
+              .touchTarget(20)
           }
+          .buttonStyle(.plain)
+          .accessibilityLabel(removeLabel)
+          .padding(theme.space(1))
         }
-      Text(verbatim: name)
-        .typeStyle(theme.type.supporting)
-        .foregroundStyle(theme.colors.textSecondary)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .accessibilityHidden(true)
-    }
-    .frame(width: 72 * min(max(growth, 1), 1.6))
+      }
   }
 
   @ViewBuilder private var face: some View {
@@ -130,12 +121,12 @@ public struct FileTile: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.colors.border))
+        .overlay(shape.strokeBorder(theme.colors.tileBorder))
     }
   }
 
   private var isVideo: Bool { mimeType?.lowercased().hasPrefix("video/") ?? false }
   private var shape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: theme.radius.element, style: .circular)
+    RoundedRectangle(cornerRadius: theme.radius.tile, style: .circular)
   }
 }

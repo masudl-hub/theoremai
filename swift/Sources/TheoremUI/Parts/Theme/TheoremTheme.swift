@@ -78,6 +78,8 @@ extension TheoremTheme {
     public var border = ThemeDefaults.colorBorder
     public var borderStrong = ThemeDefaults.colorBorderStrong
     public var borderControl = ThemeDefaults.colorBorderControl
+    /// The line around a file's square. No web token: a web theme sets it on the thumbnail.
+    public var tileBorder = ThemeDefaults.colorBorder
     public var skeleton = ThemeDefaults.colorSkeleton
     public var track = ThemeDefaults.colorTrack
     /// The fills of coloured tags, each with the colour of the text on it.
@@ -96,6 +98,8 @@ extension TheoremTheme {
   public struct Radius: Sendable, Equatable {
     public var inner: CGFloat = ThemeDefaults.radiusInner
     public var element: CGFloat = ThemeDefaults.radiusElement
+    /// A file's square. No web token: the web gives it the element's.
+    public var tile: CGFloat = ThemeDefaults.radiusElement
     public var container: CGFloat = ThemeDefaults.radiusContainer
     /// No web token: the web has no card radius of its own.
     public var card: CGFloat = 16
